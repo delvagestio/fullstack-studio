@@ -215,6 +215,22 @@ node path/to/fullstack-studio/scripts/studio.mjs watch --open
 
 `--open` launches `http://127.0.0.1:4173` automatically in your default browser (if a watch instance is already running for that project, `.studio/.watch.json` prevents duplicate servers and tabs). When working with an AI agent on any project that already has `.studio/`, the agent automatically starts `studio.mjs watch --open` in the background (auto-picking the next free port if `4173` is busy) and shares the `http://127.0.0.1:<port>` link.
 
+### Auto-Launch on Every Session (Antigravity Hook)
+
+To guarantee the watch server and browser open deterministically every time you start a new Antigravity chat in a `.studio/` project (even before the first model reply), copy `resources/hooks-template.json` into `~/.gemini/config/hooks.json`:
+
+```powershell
+# Windows PowerShell
+Copy-Item "$env:USERPROFILE\.gemini\config\skills\fullstack-studio\resources\hooks-template.json" "$env:USERPROFILE\.gemini\config\hooks.json"
+```
+
+```bash
+# macOS / Linux
+cp "$HOME/.gemini/config/skills/fullstack-studio/resources/hooks-template.json" "$HOME/.gemini/config/hooks.json"
+```
+
+This runs `scripts/auto-watch-hook.mjs` automatically on every `SessionStart`, skips non-`.studio/` folders silently, and reuses `.studio/.watch.json` so duplicate tabs never open.
+
 ## CLI reference
 
 | Command | Purpose |
@@ -236,8 +252,8 @@ node path/to/fullstack-studio/scripts/studio.mjs watch --open
 ```
 SKILL.md              Skill entry point
 references/           Stage guides, loaded on demand
-resources/            PRD, AGENTS and prompt templates plus JSON schemas
-scripts/              studio.mjs CLI and board renderers
+resources/            PRD, AGENTS, hooks template, and JSON schemas
+scripts/              studio.mjs CLI, board renderers, and SessionStart hook
 assets/logo.svg       Project logo
 assets/screenshots/   README preview screenshots of board.html
 ```

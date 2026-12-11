@@ -1567,6 +1567,7 @@ function isPidAlive(pid) {
 }
 
 function openInDefaultBrowser(url) {
+  if (process.env.FULLSTACK_STUDIO_NO_OPEN === "1") return;
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d{2,5}\/?$/.test(url)) return;
   try {
     if (process.platform === "win32") {
