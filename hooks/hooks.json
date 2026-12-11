@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/fullstack-studio/scripts/auto-watch-hook.mjs\" --platform claude",
+            "timeout": 8
+          }
+        ]
+      }
+    ]
+  }
+}

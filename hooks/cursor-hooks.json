@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "node ./skills/fullstack-studio/scripts/auto-watch-hook.mjs --platform cursor",
+        "timeout": 8,
+        "failClosed": false
+      }
+    ]
+  }
+}

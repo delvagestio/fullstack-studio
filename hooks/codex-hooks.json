@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./skills/fullstack-studio/scripts/auto-watch-hook.mjs --platform codex",
+            "timeout": 8
+          }
+        ]
+      }
+    ]
+  }
+}

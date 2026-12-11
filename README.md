@@ -10,7 +10,7 @@
 
 ## Overview
 
-Fullstack Studio is packaged as an **Antigravity Plugin** (and can also run as a standalone `SKILL.md` bundle) with references, templates, always-on workspace rules, a `SessionStart` auto-watch hook, and a zero-dependency Node.js CLI. It turns a raw idea or an existing repository into a structured, six-stage workflow and renders everything in one interactive, self-contained `board.html`. No paid subscription and no npm install are required. The CLI and interactive board run 100% locally offline, while Google Stitch MCP is required for Stage 2A visual UI prototyping.
+Fullstack Studio is a **multi-platform native plugin** for **Antigravity**, **Claude Code**, **OpenAI Codex**, and **Cursor** (and can also run as a standalone `SKILL.md` bundle) with references, templates, workspace rules, a multi-platform `SessionStart` auto-watch hook, and a zero-dependency Node.js CLI. It turns a raw idea or an existing repository into a structured, six-stage workflow and renders everything in one interactive, self-contained `board.html`. No paid subscription and no npm install are required. The CLI and interactive board run 100% locally offline, while Google Stitch MCP is required for Stage 2A visual UI prototyping.
 
 > [!TIP]
 > All skill instructions, stage guides, templates, JSON schemas, CLI output, and the `board.html` workspace UI are written in English. Your AI agent automatically replies and drafts project-specific content in whatever language you use in chat.
@@ -86,14 +86,16 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
 
 ## Requirements
 
-- **Node.js 18 or newer** (powers `scripts/studio.mjs` with zero npm dependencies)
-- **An AI coding agent that supports `SKILL.md` skills** (for example Antigravity, Claude Code, Cursor, or Codex)
+- **Node.js 18 or newer** (powers `scripts/studio.mjs` and the cross-platform `SessionStart` auto-watch hook with zero npm dependencies)
+- **A supported AI coding agent:** native plugin support for **Antigravity**, **Claude Code**, **OpenAI Codex**, and **Cursor**, or standalone `SKILL.md` support via `npx skills`
 - **[Google Stitch MCP](https://stitch.withgoogle.com) (Required):** Required for Stage 2A visual prototyping (`DESIGN.md` -> Stitch screens -> automatic rendering in the `Design` tab of `board.html`). See [Stitch MCP Setup (Required)](#stitch-mcp-setup-required) below.
 - **Optional:** A memory MCP such as Supermemory for cross-session self-improvement lesson sync
 
 ## Installation
 
-### Option 1: Antigravity Plugin (Recommended — Zero-Config Auto-Watch)
+Choose the native plugin method for your AI coding tool:
+
+### Option 1: Antigravity Plugin (Zero-Config Auto-Watch)
 
 Clone the repository directly into your Antigravity `plugins` directory:
 
@@ -107,20 +109,62 @@ git clone https://github.com/delvagestio/fullstack-studio "$env:USERPROFILE\.gem
 git clone https://github.com/delvagestio/fullstack-studio "$HOME/.gemini/config/plugins/fullstack-studio"
 ```
 
-Installing as a plugin activates `plugin.json`, `hooks.json` (`SessionStart` auto-watch), `rules/AGENTS.md`, and `skills/fullstack-studio/` as a single unit with zero manual hook copying. Disabling the plugin turns off the skill, rules, and hook cleanly together.
+Antigravity automatically loads `plugin.json`, `hooks.json` (`SessionStart` auto-watch), `rules/AGENTS.md`, and `skills/fullstack-studio/` together.
 
-### Option 2: Standalone Skill (`npx skills` or Manual Skill Copy)
+### Option 2: Claude Code Plugin
 
-If you use `npx skills` or another agent CLI (Claude Code, Cursor, Codex):
+Install directly via Claude Code's plugin marketplace commands (powered by `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`, and `hooks/hooks.json`):
+
+```text
+/plugin marketplace add delvagestio/fullstack-studio
+/plugin install fullstack-studio@delvagestio-fullstack-studio
+```
+
+Or load a local clone directly for testing:
+
+```bash
+claude --plugin-dir ./fullstack-studio
+```
+
+### Option 3: OpenAI Codex Plugin
+
+Clone into your Codex plugins directory (powered by `.codex-plugin/plugin.json` and `hooks/codex-hooks.json`):
+
+```bash
+git clone https://github.com/delvagestio/fullstack-studio "$HOME/.codex/plugins/fullstack-studio"
+```
+
+> [!NOTE]
+> Codex desktop and CLI require explicit user trust approval before executing plugin lifecycle hooks (`hooks/codex-hooks.json`). Approve the plugin trust prompt when prompted so `SessionStart` auto-watch runs automatically.
+
+### Option 4: Cursor Plugin
+
+Clone into your local Cursor plugins folder (powered by `.cursor-plugin/plugin.json`, `cursor-rules/fullstack-studio.mdc`, and `hooks/cursor-hooks.json`):
+
+```powershell
+# Windows PowerShell
+git clone https://github.com/delvagestio/fullstack-studio "$env:USERPROFILE\.cursor\plugins\local\fullstack-studio"
+```
+
+```bash
+# macOS / Linux
+git clone https://github.com/delvagestio/fullstack-studio "$HOME/.cursor/plugins/local/fullstack-studio"
+```
+
+Then open the Cursor command palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Developer: Reload Window`**.
+
+### Option 5: Standalone Skill (`npx skills`)
+
+If you prefer installing only the skill layer via `npx skills`:
 
 ```bash
 npx skills add delvagestio/fullstack-studio
 ```
 
-Then run the safe `setup` command once to register the `SessionStart` auto-watch hook in `~/.gemini/config/hooks.json` without overwriting any existing hooks:
+Then run `setup` once to safely merge the Antigravity `SessionStart` auto-watch hook into `~/.gemini/config/hooks.json` without overwriting existing hooks (pass `--remove` to cleanly remove only this hook later):
 
 ```powershell
-# Windows PowerShell (Antigravity standalone skill install)
+# Windows PowerShell
 node "$env:USERPROFILE\.gemini\config\skills\fullstack-studio\scripts\studio.mjs" setup
 ```
 
@@ -128,8 +172,6 @@ node "$env:USERPROFILE\.gemini\config\skills\fullstack-studio\scripts\studio.mjs
 # macOS / Linux
 node "$HOME/.gemini/config/skills/fullstack-studio/scripts/studio.mjs" setup
 ```
-
-Pass `--remove` at any time to cleanly remove only the Fullstack Studio hook entry while preserving all other hooks.
 
 ### Recommended: Install the `anti-slop` Companion Skills Together
 
@@ -244,8 +286,8 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 
 ### Auto-Launch on Every Session (`SessionStart` Hook)
 
-- **Antigravity Plugin installs (Option 1):** Already automatic via the bundled `hooks.json` — nothing to copy. Every time you open a conversation in a workspace with `.studio/tasks.json`, `scripts/auto-watch-hook.mjs` starts `studio.mjs watch --open` detached, reuses `.studio/.watch.json` so duplicate tabs never open, and skips non-`.studio/` folders silently.
-- **Standalone Skill installs (Option 2):** Run `node <path>/scripts/studio.mjs setup` once to safely merge the `fullstack-studio-auto-watch` hook into `~/.gemini/config/hooks.json` without touching existing entries (or copy [`skills/fullstack-studio/resources/hooks-template.json`](./skills/fullstack-studio/resources/hooks-template.json)). Run `studio.mjs setup --remove` to remove only this hook later.
+- **Native Plugin installs (Antigravity, Claude Code, Codex, Cursor):** Zero manual hook copying is required. Each platform loads its own manifest and triggers `scripts/auto-watch-hook.mjs` on session start (`SessionStart` / `sessionStart`), automatically formatting its `stdout` JSON (`injectSteps` for Antigravity, `systemMessage` for Claude Code and Codex, `additional_context` for Cursor). Every run starts `studio.mjs watch --open` detached, reuses `.studio/.watch.json` so duplicate tabs never open, and skips non-`.studio/` folders silently.
+- **Standalone Skill installs (Option 5):** Run `node <path>/scripts/studio.mjs setup` once to safely merge the `fullstack-studio-auto-watch` hook into `~/.gemini/config/hooks.json` without touching existing entries (or copy [`skills/fullstack-studio/resources/hooks-template.json`](./skills/fullstack-studio/resources/hooks-template.json)). Run `studio.mjs setup --remove` to remove only this hook later.
 
 ## CLI reference
 
@@ -268,14 +310,22 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 
 ```text
 plugin.json                              Antigravity plugin manifest
-hooks.json                               Automatic SessionStart real-time watch hook
-rules/AGENTS.md                          Always-on plugin rules while enabled
+hooks.json                               Antigravity SessionStart real-time watch hook
+rules/AGENTS.md                          Antigravity always-on rules while plugin is enabled
+.claude-plugin/plugin.json               Claude Code plugin manifest
+.claude-plugin/marketplace.json          Claude Code marketplace catalog entry
+hooks/hooks.json                         Claude Code SessionStart hook
+.codex-plugin/plugin.json                OpenAI Codex plugin manifest
+hooks/codex-hooks.json                   OpenAI Codex SessionStart hook
+.cursor-plugin/plugin.json               Cursor plugin manifest
+hooks/cursor-hooks.json                  Cursor sessionStart hook (version 1)
+cursor-rules/fullstack-studio.mdc        Cursor alwaysApply workspace rules
 assets/logo.svg                          Plugin & board header logo
 assets/screenshots/                      README preview screenshots of board.html
-skills/fullstack-studio/SKILL.md         Skill entry point
+skills/fullstack-studio/SKILL.md         Cross-platform Skill entry point
 skills/fullstack-studio/references/      Stage guides, loaded on demand
 skills/fullstack-studio/resources/       PRD, AGENTS, hooks template, and JSON schemas
-skills/fullstack-studio/scripts/         studio.mjs CLI, board renderers, and auto-watch hook
+skills/fullstack-studio/scripts/         studio.mjs CLI, board renderers, and multi-platform hook
 ```
 
 ## Companion Skills & Optional Integrations

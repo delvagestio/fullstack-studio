@@ -46,10 +46,43 @@ async function readStdinJson() {
   });
 }
 
-function buildInjectOutput(url, resumed) {
+function parsePlatformArg(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--platform=")) {
+      return a.slice("--platform=".length).trim().toLowerCase();
+    }
+    if (a === "--platform" && argv[i + 1]) {
+      return String(argv[i + 1]).trim().toLowerCase();
+    }
+  }
+  return "";
+}
+
+function detectPlatform(explicitPlatform, input) {
+  if (explicitPlatform === "antigravity" || explicitPlatform === "claude" || explicitPlatform === "codex" || explicitPlatform === "cursor") {
+    return explicitPlatform;
+  }
+  if (Array.isArray(input.workspace_roots) || input.hook_event_name === "sessionStart") {
+    return "cursor";
+  }
+  if (input.hook_event_name === "SessionStart" || typeof input.session_id === "string") {
+    return "claude";
+  }
+  return "antigravity";
+}
+
+function buildPlatformOutput(platform, url, resumed) {
   const statusText = resumed
     ? `Fullstack Studio Live Watch is already running at ${url}. Keep .studio/tasks.json updated with studio.mjs.`
     : `Fullstack Studio Live Watch started for this workspace at ${url} and opened in the browser. Keep .studio/tasks.json updated with studio.mjs.`;
+
+  if (platform === "claude" || platform === "codex") {
+    return { systemMessage: statusText };
+  }
+  if (platform === "cursor") {
+    return { additional_context: statusText };
+  }
   return {
     injectSteps: [
       {
@@ -66,15 +99,25 @@ function buildInjectOutput(url, resumed) {
 
 async function main() {
   try {
+    const explicitPlatform = parsePlatformArg(process.argv.slice(2));
     const input = await readStdinJson();
+    const platform = detectPlatform(explicitPlatform, input);
     const candidates = [];
     if (Array.isArray(input.workspacePaths)) {
       for (const p of input.workspacePaths) {
         if (typeof p === "string" && p.trim()) candidates.push(resolve(p));
       }
     }
+    if (Array.isArray(input.workspace_roots)) {
+      for (const p of input.workspace_roots) {
+        if (typeof p === "string" && p.trim()) candidates.push(resolve(p));
+      }
+    }
     if (typeof input.cwd === "string" && input.cwd.trim()) {
       candidates.push(resolve(input.cwd));
+    }
+    if (typeof input.project_dir === "string" && input.project_dir.trim()) {
+      candidates.push(resolve(input.project_dir));
     }
 
     const uniqueRoots = [...new Set(candidates)];
@@ -103,7 +146,7 @@ async function main() {
     const watchLockFile = join(activeDir, ".watch.json");
     const existing = readJsonSafe(watchLockFile);
     if (existing && isPidAlive(existing.pid) && existing.url) {
-      process.stdout.write(JSON.stringify(buildInjectOutput(existing.url, true)) + "\n");
+      process.stdout.write(JSON.stringify(buildPlatformOutput(platform, existing.url, true)) + "\n");
       return;
     }
 
@@ -128,7 +171,7 @@ async function main() {
     }
 
     if (liveUrl) {
-      process.stdout.write(JSON.stringify(buildInjectOutput(liveUrl, false)) + "\n");
+      process.stdout.write(JSON.stringify(buildPlatformOutput(platform, liveUrl, false)) + "\n");
     } else {
       process.stdout.write("{}\n");
     }

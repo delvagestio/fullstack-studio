@@ -1,0 +1,14 @@
+{
+  "name": "fullstack-studio",
+  "version": "1.0.0",
+  "description": "100% local, offline six-stage fullstack engineering workflow with interactive Roadmap, Tech Stack, ERD, Kanban, Stitch Design board, parallel subagent dispatch, and automatic real-time SSE watch.",
+  "skills": "./skills/",
+  "hooks": "./hooks/codex-hooks.json",
+  "extensions": {
+    "com.openai": {
+      "presentation": {
+        "displayName": "Fullstack Studio"
+      }
+    }
+  }
+}

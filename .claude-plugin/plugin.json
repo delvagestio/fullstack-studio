@@ -1,0 +1,21 @@
+{
+  "name": "fullstack-studio",
+  "version": "1.0.0",
+  "description": "100% local, offline six-stage fullstack engineering workflow with interactive Roadmap, Tech Stack, ERD, Kanban, Stitch Design board, parallel subagent dispatch, and automatic real-time SSE watch.",
+  "author": {
+    "name": "delvagestio",
+    "url": "https://github.com/delvagestio"
+  },
+  "homepage": "https://github.com/delvagestio/fullstack-studio",
+  "repository": "https://github.com/delvagestio/fullstack-studio",
+  "license": "MIT",
+  "keywords": [
+    "fullstack",
+    "workflow",
+    "kanban",
+    "roadmap",
+    "erd",
+    "stitch",
+    "subagents"
+  ]
+}
