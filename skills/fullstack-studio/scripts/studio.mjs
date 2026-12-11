@@ -3,7 +3,8 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { basename, dirname, extname, join, relative, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderStudioHtml } from "./render-studio-ui.mjs";
 
@@ -1769,6 +1770,85 @@ function cmdWatch(paths, flags) {
   startListening(port, 20);
 }
 
+function cmdSetup(flags) {
+  const hookKey = "fullstack-studio-auto-watch";
+  const hooksFile = typeof flags["hooks-file"] === "string"
+    ? resolve(flags["hooks-file"])
+    : join(homedir(), ".gemini", "config", "hooks.json");
+  const hookScriptAbs = resolve(SCRIPT_DIR, "auto-watch-hook.mjs");
+  const rel = relative(dirname(hooksFile), hookScriptAbs);
+  const useRelative = Boolean(rel) && !rel.startsWith("..") && !isAbsolute(rel);
+  const command = useRelative
+    ? `node ./${rel.replace(/\\/g, "/")}`
+    : `node "${hookScriptAbs.replace(/\\/g, "/")}"`;
+
+  let hooksObj = {};
+  const fileExists = existsSync(hooksFile);
+  if (fileExists) {
+    const raw = readFileSync(hooksFile, "utf8").replace(/^\uFEFF/, "").trim();
+    if (raw) {
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (err) {
+        failExit(`Invalid JSON in ${hooksFile}: ${err.message}. Aborting without overwriting.`);
+      }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        failExit(`Expected a JSON object in ${hooksFile}. Aborting without overwriting.`);
+      }
+      hooksObj = parsed;
+    }
+  }
+
+  if (flags.remove) {
+    const hadKey = Object.prototype.hasOwnProperty.call(hooksObj, hookKey);
+    let action = "not_found";
+    if (hadKey) {
+      delete hooksObj[hookKey];
+      writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
+      action = "removed";
+    }
+    if (flags.json) {
+      console.log(JSON.stringify({ action, hookKey, hooksFile }, null, 2));
+      return;
+    }
+    printVisualCard(
+      hadKey ? "HOOK REMOVED" : "HOOK NOT FOUND",
+      hooksFile,
+      [
+        hadKey
+          ? `Removed '${hookKey}' while keeping all other hook entries intact.`
+          : `No '${hookKey}' entry was found in ${hooksFile}.`,
+      ],
+    );
+    return;
+  }
+
+  const existed = Object.prototype.hasOwnProperty.call(hooksObj, hookKey);
+  hooksObj[hookKey] = {
+    SessionStart: [
+      {
+        type: "command",
+        command,
+        timeout: 8,
+      },
+    ],
+  };
+  mkdirSync(dirname(hooksFile), { recursive: true });
+  writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
+
+  const action = existed ? "updated" : "installed";
+  if (flags.json) {
+    console.log(JSON.stringify({ action, hookKey, hooksFile, command }, null, 2));
+    return;
+  }
+  printVisualCard("AUTO-WATCH HOOK READY", hooksFile, [
+    `Status  : ${existed ? "Updated existing hook" : "Installed SessionStart hook"}`,
+    `Command : ${command}`,
+    `Note    : All existing entries in hooks.json were preserved.`,
+  ]);
+}
+
 function printHelp() {
   console.log(`Fullstack Studio CLI (100% offline, zero-dependency)
 
@@ -1791,6 +1871,7 @@ Commands:
   reset <ref> ["reason"] [--yes]    Return task to 'todo' (--yes required if done)
   board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
   watch [--port 4173] [--open]      Start live localhost SSE server (--open launches browser)
+  setup [--remove] [--hooks-file] [--json] Merge/remove SessionStart auto-watch hook in hooks.json
 `);
 }
 
@@ -1846,6 +1927,9 @@ switch (cmd) {
     break;
   case "lesson":
     cmdLesson(paths, positional[0] || "list", flags);
+    break;
+  case "setup":
+    cmdSetup(flags);
     break;
   default:
     printHelp();

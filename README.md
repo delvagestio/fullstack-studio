@@ -10,7 +10,7 @@
 
 ## Overview
 
-Fullstack Studio is an agent skill (a `SKILL.md` plus references, templates and a Node.js CLI). It turns a raw idea or an existing repository into a structured, six-stage workflow and renders everything in one interactive, self-contained `board.html`. No paid subscription and no npm install are required. The CLI and interactive board run 100% locally offline, while Google Stitch MCP is required for Stage 2A visual UI prototyping.
+Fullstack Studio is packaged as an **Antigravity Plugin** (and can also run as a standalone `SKILL.md` bundle) with references, templates, always-on workspace rules, a `SessionStart` auto-watch hook, and a zero-dependency Node.js CLI. It turns a raw idea or an existing repository into a structured, six-stage workflow and renders everything in one interactive, self-contained `board.html`. No paid subscription and no npm install are required. The CLI and interactive board run 100% locally offline, while Google Stitch MCP is required for Stage 2A visual UI prototyping.
 
 > [!TIP]
 > All skill instructions, stage guides, templates, JSON schemas, CLI output, and the `board.html` workspace UI are written in English. Your AI agent automatically replies and drafts project-specific content in whatever language you use in chat.
@@ -93,17 +93,43 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
 
 ## Installation
 
-Copy this folder into your agent skills directory:
+### Option 1: Antigravity Plugin (Recommended — Zero-Config Auto-Watch)
 
-```bash
-# Antigravity (Windows PowerShell)
-git clone https://github.com/delvagestio/fullstack-studio "$env:USERPROFILE\.gemini\config\skills\fullstack-studio"
+Clone the repository directly into your Antigravity `plugins` directory:
 
-# macOS / Linux
-git clone https://github.com/delvagestio/fullstack-studio "$HOME/.gemini/config/skills/fullstack-studio"
+```powershell
+# Windows PowerShell
+git clone https://github.com/delvagestio/fullstack-studio "$env:USERPROFILE\.gemini\config\plugins\fullstack-studio"
 ```
 
-Or use the skills installer: `npx skills add delvagestio/fullstack-studio`.
+```bash
+# macOS / Linux
+git clone https://github.com/delvagestio/fullstack-studio "$HOME/.gemini/config/plugins/fullstack-studio"
+```
+
+Installing as a plugin activates `plugin.json`, `hooks.json` (`SessionStart` auto-watch), `rules/AGENTS.md`, and `skills/fullstack-studio/` as a single unit with zero manual hook copying. Disabling the plugin turns off the skill, rules, and hook cleanly together.
+
+### Option 2: Standalone Skill (`npx skills` or Manual Skill Copy)
+
+If you use `npx skills` or another agent CLI (Claude Code, Cursor, Codex):
+
+```bash
+npx skills add delvagestio/fullstack-studio
+```
+
+Then run the safe `setup` command once to register the `SessionStart` auto-watch hook in `~/.gemini/config/hooks.json` without overwriting any existing hooks:
+
+```powershell
+# Windows PowerShell (Antigravity standalone skill install)
+node "$env:USERPROFILE\.gemini\config\skills\fullstack-studio\scripts\studio.mjs" setup
+```
+
+```bash
+# macOS / Linux
+node "$HOME/.gemini/config/skills/fullstack-studio/scripts/studio.mjs" setup
+```
+
+Pass `--remove` at any time to cleanly remove only the Fullstack Studio hook entry while preserving all other hooks.
 
 ### Recommended: Install the `anti-slop` Companion Skills Together
 
@@ -203,33 +229,23 @@ If your environment requires Google Cloud OAuth instead of an API key, authentic
 Ask your agent to use `/fullstack-studio` in a project folder, or call the CLI directly from the project root:
 
 ```bash
-node path/to/fullstack-studio/scripts/studio.mjs init --name "My App"
-node path/to/fullstack-studio/scripts/studio.mjs board
+# Antigravity Plugin path (or ~/.gemini/config/skills/fullstack-studio/... for standalone skill installs)
+node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs init --name "My App"
+node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs board
 ```
 
 Open `.studio/board.html` directly in any browser (toggle `Offline · Auto` for 5s auto-reload), or start the flicker-free real-time watch server:
 
 ```bash
-node path/to/fullstack-studio/scripts/studio.mjs watch --open
+node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs watch --open
 ```
 
 `--open` launches `http://127.0.0.1:4173` automatically in your default browser (if a watch instance is already running for that project, `.studio/.watch.json` prevents duplicate servers and tabs). When working with an AI agent on any project that already has `.studio/`, the agent automatically starts `studio.mjs watch --open` in the background (auto-picking the next free port if `4173` is busy) and shares the `http://127.0.0.1:<port>` link.
 
-### Auto-Launch on Every Session (Antigravity Hook)
+### Auto-Launch on Every Session (`SessionStart` Hook)
 
-To guarantee the watch server and browser open deterministically every time you start a new Antigravity chat in a `.studio/` project (even before the first model reply), copy `resources/hooks-template.json` into `~/.gemini/config/hooks.json`:
-
-```powershell
-# Windows PowerShell
-Copy-Item "$env:USERPROFILE\.gemini\config\skills\fullstack-studio\resources\hooks-template.json" "$env:USERPROFILE\.gemini\config\hooks.json"
-```
-
-```bash
-# macOS / Linux
-cp "$HOME/.gemini/config/skills/fullstack-studio/resources/hooks-template.json" "$HOME/.gemini/config/hooks.json"
-```
-
-This runs `scripts/auto-watch-hook.mjs` automatically on every `SessionStart`, skips non-`.studio/` folders silently, and reuses `.studio/.watch.json` so duplicate tabs never open.
+- **Antigravity Plugin installs (Option 1):** Already automatic via the bundled `hooks.json` — nothing to copy. Every time you open a conversation in a workspace with `.studio/tasks.json`, `scripts/auto-watch-hook.mjs` starts `studio.mjs watch --open` detached, reuses `.studio/.watch.json` so duplicate tabs never open, and skips non-`.studio/` folders silently.
+- **Standalone Skill installs (Option 2):** Run `node <path>/scripts/studio.mjs setup` once to safely merge the `fullstack-studio-auto-watch` hook into `~/.gemini/config/hooks.json` without touching existing entries (or copy [`skills/fullstack-studio/resources/hooks-template.json`](./skills/fullstack-studio/resources/hooks-template.json)). Run `studio.mjs setup --remove` to remove only this hook later.
 
 ## CLI reference
 
@@ -241,6 +257,7 @@ This runs `scripts/auto-watch-hook.mjs` automatically on every `SessionStart`, s
 | `roadmap [--json]` | Sync Roadmap and render the board |
 | `board` | Re-render `board.html` |
 | `watch [--port 4173] [--open]` | Start localhost SSE server (`--open` launches browser) |
+| `setup [--remove] [--hooks-file <path>]` | Safely merge or remove the `SessionStart` auto-watch hook in `hooks.json` |
 | `validate` / `status [--json]` | Validate and summarize the project |
 | `next [--parallel] [--max 4] [--json]` / `get <ref>` | Pick the next task, a parallel batch, or inspect details |
 | `start <ref> [--parallel] [--agent "<name>"]` | Start a single or parallel subagent task |
@@ -249,13 +266,16 @@ This runs `scripts/auto-watch-hook.mjs` automatically on every `SessionStart`, s
 
 ## Repository layout
 
-```
-SKILL.md              Skill entry point
-references/           Stage guides, loaded on demand
-resources/            PRD, AGENTS, hooks template, and JSON schemas
-scripts/              studio.mjs CLI, board renderers, and SessionStart hook
-assets/logo.svg       Project logo
-assets/screenshots/   README preview screenshots of board.html
+```text
+plugin.json                              Antigravity plugin manifest
+hooks.json                               Automatic SessionStart real-time watch hook
+rules/AGENTS.md                          Always-on plugin rules while enabled
+assets/logo.svg                          Plugin & board header logo
+assets/screenshots/                      README preview screenshots of board.html
+skills/fullstack-studio/SKILL.md         Skill entry point
+skills/fullstack-studio/references/      Stage guides, loaded on demand
+skills/fullstack-studio/resources/       PRD, AGENTS, hooks template, and JSON schemas
+skills/fullstack-studio/scripts/         studio.mjs CLI, board renderers, and auto-watch hook
 ```
 
 ## Companion Skills & Optional Integrations

@@ -1,0 +1,18 @@
+{
+  "name": "fullstack-studio",
+  "displayName": "Fullstack Studio",
+  "version": "1.0.0",
+  "description": "100% local, offline six-stage fullstack engineering workflow with interactive Roadmap, Tech Stack, ERD, Kanban, Stitch Design board, parallel subagent dispatch, and automatic real-time SSE watch.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "delvagestio",
+    "url": "https://github.com/delvagestio"
+  },
+  "homepage": "https://github.com/delvagestio/fullstack-studio",
+  "repository": "https://github.com/delvagestio/fullstack-studio",
+  "suggestedPrompts": [
+    "Start planning a new fullstack application with Fullstack Studio: scan context, draft PRD, design RDBMS ERD, and map the 7-layer tech stack.",
+    "Discover independent Kanban tasks with studio.mjs next --parallel and execute them concurrently with live subagent monitoring.",
+    "Generate or update Stitch UI prototypes from DESIGN.md and sync every screen into the .studio/board.html Design tab."
+  ]
+}
