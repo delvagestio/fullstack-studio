@@ -1,0 +1,122 @@
+{
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "summary": "Alur kerja arsitektur Tech Stack bergaya n8n yang menjelaskan fungsi dan keterkaitan antara Frontend, API Layer, Auth, Backend, Database, serta Testing dan Deploy.",
+  "layers": [
+    {
+      "id": "frontend",
+      "title": "Frontend",
+      "subtitle": "Layar Pengguna",
+      "accent": "#38bdf8",
+      "col": 1,
+      "row": 1,
+      "description": "Menampilkan halaman, tombol, dan formulir di layar pengguna secara responsif serta menyimpan cache lokal agar aplikasi terasa cepat.",
+      "items": [
+        { "name": "React 19", "icon": "react", "role": "Library pembangun komponen UI interaktif" },
+        { "name": "Tailwind CSS", "icon": "tailwind", "role": "Pengatur tampilan, warna, dan tata letak" },
+        { "name": "TypeScript", "icon": "typescript", "role": "Penjaga keamanan tipe data di layar" }
+      ]
+    },
+    {
+      "id": "api",
+      "title": "API Layer",
+      "subtitle": "Jembatan Data",
+      "accent": "#a855f7",
+      "col": 2,
+      "row": 1,
+      "description": "Menjadi kurir terstandar antara layar Frontend dan mesin Backend memakai format JSON agar permintaan data cepat dan rapi.",
+      "items": [
+        { "name": "REST JSON API", "icon": "api", "role": "Kontrak alamat endpoint data terstruktur" },
+        { "name": "TanStack Query", "icon": "query", "role": "Penyelaras cache dan pembaruan data otomatis" }
+      ]
+    },
+    {
+      "id": "auth",
+      "title": "Auth Layer",
+      "subtitle": "Gerbang Keamanan",
+      "accent": "#f59e0b",
+      "col": 2,
+      "row": 2,
+      "description": "Memeriksa identitas pengguna, mengacak kata sandi, dan mengunci akses halaman rahasia agar hanya pihak berwenang yang boleh mengubah data.",
+      "items": [
+        { "name": "Session & Cookie", "icon": "auth", "role": "Pelindung sesi masuk pengguna" },
+        { "name": "Zod Validation", "icon": "zod", "role": "Penyaring input agar data rusak ditolak" }
+      ]
+    },
+    {
+      "id": "backend",
+      "title": "Backend",
+      "subtitle": "Otak Server",
+      "accent": "#6366f1",
+      "col": 3,
+      "row": 1,
+      "description": "Memproses seluruh logika bisnis aplikasi, menghitung aturan sistem, dan mengatur baca tulis data menuju basis data.",
+      "items": [
+        { "name": "Node.js", "icon": "nodejs", "role": "Mesin eksekusi server utama" },
+        { "name": "Next.js / Express", "icon": "nextjs", "role": "Pengatur rute layanan dan logika server" }
+      ]
+    },
+    {
+      "id": "database",
+      "title": "Database",
+      "subtitle": "Gudang RDBMS",
+      "accent": "#10b981",
+      "col": 4,
+      "row": 1,
+      "description": "Menyimpan data permanen dalam bentuk tabel saling terhubung agar riwayat transaksi dan akun tidak hilang atau rusak.",
+      "items": [
+        { "name": "PostgreSQL", "icon": "postgres", "role": "Basis data relasional utama berkeutuhan tinggi" }
+      ]
+    },
+    {
+      "id": "deploy-testing",
+      "title": "Testing & Deploy",
+      "subtitle": "Uji & Rilis Live",
+      "accent": "#f43f5e",
+      "col": 4,
+      "row": 2,
+      "description": "Menguji ketahanan fitur secara otomatis lalu mengemas aplikasi ke server produksi agar aman diakses pengguna nyata.",
+      "items": [
+        { "name": "Vitest", "icon": "vitest", "role": "Uji unit dan logika otomatis" },
+        { "name": "Docker", "icon": "docker", "role": "Kontainer server siap rilis" }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "frontend",
+      "to": "api",
+      "label": "Kirim Request",
+      "description": "Layar pengguna meminta atau mengirim data ke jalur API."
+    },
+    {
+      "from": "frontend",
+      "to": "auth",
+      "label": "Bawa Sesi",
+      "description": "Permintaan menyertakan tanda pengenal sesi untuk verifikasi izin."
+    },
+    {
+      "from": "api",
+      "to": "backend",
+      "label": "Teruskan Data",
+      "description": "Permintaan yang valid masuk ke logika server."
+    },
+    {
+      "from": "auth",
+      "to": "backend",
+      "label": "Lolos Izin",
+      "description": "Gerbang keamanan mengizinkan akses ke fungsi backend."
+    },
+    {
+      "from": "backend",
+      "to": "database",
+      "label": "Query SQL",
+      "description": "Server membaca dan menulis catatan permanen ke tabel database."
+    },
+    {
+      "from": "backend",
+      "to": "deploy-testing",
+      "label": "Uji & Rilis",
+      "description": "Aplikasi diverifikasi otomatis lalu dikemas ke server produksi."
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "engine": "PostgreSQL",
+  "engineReason": "Dipilih sebagai RDBMS utama karena menjaga konsistensi transaksi relasional, mendukung skema terstruktur sekaligus tipe JSONB yang fleksibel, serta stabil untuk aplikasi web maupun skala pertumbuhan jangka panjang.",
+  "tables": [
+    {
+      "id": "users",
+      "name": "users",
+      "label": "Pengguna & Akun",
+      "col": 1,
+      "row": 1,
+      "comment": "Menyimpan identitas pengguna, peran akses, dan kredensial agar setiap aksi dan transaksi memiliki pemilik yang jelas.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "comment": "Nomor identitas unik permanen untuk setiap pengguna."
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "unique": true,
+          "comment": "Alamat email unik untuk login dan pengiriman notifikasi akun."
+        },
+        {
+          "name": "full_name",
+          "type": "varchar(120)",
+          "comment": "Nama lengkap yang ditampilkan di antarmuka aplikasi."
+        },
+        {
+          "name": "role",
+          "type": "varchar(30)",
+          "comment": "Peran pengguna seperti admin atau member untuk membatasi hak akses."
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "comment": "Waktu pendaftaran akun agar riwayat audit tercatat."
+        }
+      ]
+    },
+    {
+      "id": "orders",
+      "name": "orders",
+      "label": "Pesanan Transaksi",
+      "col": 2,
+      "row": 1,
+      "comment": "Mencatat header setiap pesanan milik pengguna tanpa menyalin ulang biodata pengguna ke tabel transaksi.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "comment": "Nomor identitas unik untuk setiap transaksi pesanan."
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "fk": "users.id",
+          "comment": "Penghubung ke tabel users untuk mengetahui pemilik pesanan."
+        },
+        {
+          "name": "order_code",
+          "type": "varchar(40)",
+          "unique": true,
+          "comment": "Kode pesanan yang mudah dibaca pelanggan pada struk."
+        },
+        {
+          "name": "status",
+          "type": "varchar(24)",
+          "comment": "Status pesanan seperti draft, paid, shipped, atau cancelled."
+        },
+        {
+          "name": "total_amount",
+          "type": "numeric(14,2)",
+          "comment": "Total nilai transaksi dalam angka presisi agar tidak salah hitung."
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "comment": "Tanggal dan jam pesanan dibuat."
+        }
+      ]
+    },
+    {
+      "id": "order_items",
+      "name": "order_items",
+      "label": "Rincian Barang Pesanan",
+      "col": 3,
+      "row": 1,
+      "comment": "Menyimpan daftar baris barang di dalam satu pesanan beserta harga saat dibeli agar riwayat harga tetap akurat.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "comment": "Nomor identitas unik untuk satu baris item pesanan."
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "fk": "orders.id",
+          "comment": "Penghubung ke tabel orders agar item terikat ke pesanan induknya."
+        },
+        {
+          "name": "item_name",
+          "type": "varchar(180)",
+          "comment": "Salinan nama produk saat dibeli agar riwayat lama tidak berubah."
+        },
+        {
+          "name": "qty",
+          "type": "integer",
+          "comment": "Jumlah unit barang yang dipesan."
+        },
+        {
+          "name": "unit_price",
+          "type": "numeric(14,2)",
+          "comment": "Harga satuan saat transaksi terjadi."
+        },
+        {
+          "name": "note",
+          "type": "text",
+          "nullable": true,
+          "comment": "Catatan opsional pembeli untuk baris barang ini."
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "from": "users",
+      "fromCol": "id",
+      "to": "orders",
+      "toCol": "user_id",
+      "cardinality": "1:N",
+      "label": "membuat",
+      "comment": "Satu pengguna dapat membuat banyak pesanan, tetapi satu pesanan hanya dimiliki satu pengguna."
+    },
+    {
+      "from": "orders",
+      "fromCol": "id",
+      "to": "order_items",
+      "toCol": "order_id",
+      "cardinality": "1:N",
+      "label": "memiliki rincian",
+      "comment": "Satu pesanan dapat berisi banyak baris barang, dan setiap baris barang milik satu pesanan."
+    }
+  ]
+}

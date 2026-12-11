@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="fsBg" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="fsTop" x1="10" y1="8" x2="30" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#60a5fa"/>
+    </linearGradient>
+    <linearGradient id="fsMid" x1="9" y1="17" x2="31" y2="25" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="fsBot" x1="9" y1="24" x2="31" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="36" height="36" rx="10" fill="url(#fsBg)" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.4"/>
+  <path d="M20 9L30.5 14.5L20 20L9.5 14.5L20 9Z" fill="url(#fsTop)"/>
+  <path d="M9.5 19.6L20 25.1L30.5 19.6" stroke="url(#fsMid)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M9.5 25.4L20 30.9L30.5 25.4" stroke="url(#fsBot)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,115 @@
+{
+  "version": 2,
+  "project": "NamaProyek",
+  "executionMode": "checkpoint",
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "lastCompleted": null,
+  "features": [
+    {
+      "id": "autentikasi",
+      "name": "Autentikasi Pengguna",
+      "phase": 1,
+      "description": "Login, register, dan proteksi sesi pengguna.",
+      "subFeatures": [
+        "Halaman Masuk & Validasi Form",
+        "Registrasi Akun Baru",
+        "Manajemen Sesi & Logout",
+        "Pemulihan Kata Sandi"
+      ]
+    },
+    {
+      "id": "dashboard-inti",
+      "name": "Dashboard Utama",
+      "phase": 2,
+      "description": "Ringkasan aktivitas harian dan metrik utama pengguna.",
+      "subFeatures": [
+        "Kartu Ringkasan Real-time",
+        "Filter Rentang Tanggal",
+        "Tindakan Cepat Harian"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "ref": "autentikasi/desain-stitch-login",
+      "title": "Susun DESIGN.md & prototipe Stitch layar login",
+      "feature": "autentikasi",
+      "phase": 1,
+      "layer": "prototype",
+      "position": 1,
+      "status": "todo",
+      "description": "Tulis DESIGN.md lalu buat prototipe visual halaman login di Stitch MCP sesuai persetujuan pengguna.",
+      "dependsOn": [],
+      "acceptanceCriteria": [
+        "File DESIGN.md disetujui pengguna",
+        "Layar login berhasil dibuat di Stitch MCP dan direview pengguna"
+      ],
+      "log": []
+    },
+    {
+      "ref": "autentikasi/buat-halaman-login",
+      "title": "Bangun halaman login dengan data tiruan",
+      "feature": "autentikasi",
+      "phase": 1,
+      "layer": "frontend",
+      "position": 1,
+      "status": "todo",
+      "description": "Bangun UI halaman login sesuai stack frontend pilihan dengan validasi form, state loading/error, dan mock auth sementara.",
+      "dependsOn": ["autentikasi/desain-stitch-login"],
+      "acceptanceCriteria": [
+        "Form email dan password responsif di desktop dan mobile",
+        "Validasi input kosong menampilkan pesan error jelas"
+      ],
+      "log": []
+    },
+    {
+      "ref": "autentikasi/skema-dan-api-login",
+      "title": "Buat skema tabel users, migrasi, & API login aman",
+      "feature": "autentikasi",
+      "phase": 1,
+      "layer": "backend",
+      "position": 1,
+      "status": "todo",
+      "description": "Implementasikan tabel database, migrasi, endpoint login, validasi input, dan sesi aman setelah rancangan disetujui.",
+      "dependsOn": ["autentikasi/buat-halaman-login"],
+      "acceptanceCriteria": [
+        "Migrasi database berhasil dijalankan di lokal",
+        "Kredensial valid mengembalikan sesi aktif, salah mengembalikan HTTP 401"
+      ],
+      "log": []
+    },
+    {
+      "ref": "autentikasi/integrasi-login-nyata",
+      "title": "Sambungkan UI login ke endpoint nyata & hapus mock",
+      "feature": "autentikasi",
+      "phase": 1,
+      "layer": "integration",
+      "position": 1,
+      "status": "todo",
+      "description": "Hubungkan form login ke API backend nyata, hapus mock auth, dan hentikan seeding data palsu.",
+      "dependsOn": ["autentikasi/skema-dan-api-login"],
+      "acceptanceCriteria": [
+        "Tidak ada lagi data dummy pada modul autentikasi",
+        "Login dan logout berjalan end-to-end dengan database nyata"
+      ],
+      "log": []
+    },
+    {
+      "ref": "dashboard-inti/prototipe-dashboard",
+      "title": "Buat prototipe & UI dashboard memakai data tiruan",
+      "feature": "dashboard-inti",
+      "phase": 2,
+      "layer": "frontend",
+      "position": 1,
+      "status": "todo",
+      "description": "Bangun komponen kartu ringkasan dan filter tanggal dengan data mock sementara.",
+      "dependsOn": ["autentikasi/integrasi-login-nyata"],
+      "acceptanceCriteria": [
+        "Kartu metrik tampil rapi di desktop dan mobile",
+        "Filter tanggal mengubah tampilan ringkasan secara instan"
+      ],
+      "log": []
+    }
+  ]
+}
