@@ -10,7 +10,7 @@
 
 ## Overview
 
-Fullstack Studio is an agent skill (a `SKILL.md` plus references, templates and a Node.js CLI). It turns a raw idea or an existing repository into a structured, six-stage workflow and renders everything in one interactive, self-contained `board.html`. No subscription, no cloud service and no npm install are required.
+Fullstack Studio is an agent skill (a `SKILL.md` plus references, templates and a Node.js CLI). It turns a raw idea or an existing repository into a structured, six-stage workflow and renders everything in one interactive, self-contained `board.html`. No paid subscription and no npm install are required. The CLI and interactive board run 100% locally offline, while Google Stitch MCP is required for Stage 2A visual UI prototyping.
 
 > [!TIP]
 > All skill instructions, stage guides, templates, JSON schemas, CLI output, and the `board.html` workspace UI are written in English. Your AI agent automatically replies and drafts project-specific content in whatever language you use in chat.
@@ -31,10 +31,10 @@ Fullstack Studio is an agent skill (a `SKILL.md` plus references, templates and 
 
 ## Requirements
 
-- Node.js 18 or newer
-- An agent that supports `SKILL.md` skills (for example Antigravity, Claude Code or Codex)
-- Optional: [Stitch MCP](https://stitch.withgoogle.com) for the Design tab
-- Optional: a memory MCP such as Supermemory for lesson sync
+- **Node.js 18 or newer** (powers `scripts/studio.mjs` with zero npm dependencies)
+- **An AI coding agent that supports `SKILL.md` skills** (for example Antigravity, Claude Code, Cursor, or Codex)
+- **[Google Stitch MCP](https://stitch.withgoogle.com) (Required):** Required for Stage 2A visual prototyping (`DESIGN.md` -> Stitch screens -> automatic rendering in the `Design` tab of `board.html`). See [Stitch MCP Setup (Required)](#stitch-mcp-setup-required) below.
+- **Optional:** A memory MCP such as Supermemory for cross-session self-improvement lesson sync
 
 ## Installation
 
@@ -59,6 +59,89 @@ npx skills add miqdadbadjuber/anti-slop
 # or via its interactive installer:
 npx antislop-ai
 ```
+
+## Stitch MCP Setup (Required)
+
+Fullstack Studio requires **Google Stitch MCP** so your agent can turn `DESIGN.md` into visual screen prototypes during Stage 2A and display them automatically inside `.studio/board.html`.
+
+### Step 1: Generate a Stitch API Key
+
+1. Open [stitch.withgoogle.com](https://stitch.withgoogle.com) and sign in with your Google account.
+2. Click your profile picture in the top-right corner, then open **Stitch settings**.
+3. Scroll to the **API Keys** section and click **Create Key**.
+4. Copy the generated key right away and store it securely (Stitch only displays the key once).
+
+### Step 2: Add Stitch MCP to Your AI Agent
+
+Choose your AI coding tool below and add the Stitch MCP configuration:
+
+- **Antigravity:** Open `~/.gemini/config/mcp_config.json` (on Windows: `%USERPROFILE%\.gemini\config\mcp_config.json`, or go to *Agent Panel -> MCP Servers -> Manage MCP Servers -> View raw config*) and add:
+
+```json
+{
+  "mcpServers": {
+    "StitchMCP": {
+      "serverUrl": "https://stitch.googleapis.com/mcp",
+      "headers": {
+        "X-Goog-Api-Key": "YOUR_STITCH_API_KEY"
+      }
+    }
+  }
+}
+```
+
+- **Claude Code (CLI):** Run this command in your terminal:
+
+```bash
+claude mcp add stitch --transport http https://stitch.googleapis.com/mcp --header "X-Goog-Api-Key: YOUR_STITCH_API_KEY" -s user
+```
+
+- **Cursor / Generic MCP JSON** (`.cursor/mcp.json` or `~/.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "stitch": {
+      "type": "remote",
+      "url": "https://stitch.googleapis.com/mcp",
+      "headers": {
+        "X-Goog-Api-Key": "YOUR_STITCH_API_KEY"
+      }
+    }
+  }
+}
+```
+
+> [!CAUTION]
+> Always replace `YOUR_STITCH_API_KEY` with your real key and never commit API keys or local MCP config files to Git.
+
+<details>
+<summary>Alternative: Using Google Cloud OAuth proxy (for setups that do not use an API key)</summary>
+
+If your environment requires Google Cloud OAuth instead of an API key, authenticate with the Google Cloud CLI (`gcloud auth application-default login`, `gcloud config set project YOUR_PROJECT_ID`, and `gcloud services enable stitch.googleapis.com --project=YOUR_PROJECT_ID`), then configure the local proxy in `mcp_config.json` (use `"npx.cmd"` on Windows):
+
+```json
+{
+  "mcpServers": {
+    "StitchMCP": {
+      "command": "npx",
+      "args": ["-y", "@_davideast/stitch-mcp@latest", "proxy"],
+      "env": {
+        "STITCH_USE_SYSTEM_GCLOUD": "1",
+        "GOOGLE_CLOUD_PROJECT": "YOUR_PROJECT_ID"
+      }
+    }
+  }
+}
+```
+
+</details>
+
+### Step 3: Restart and Verify the Connection
+
+1. Restart your IDE or CLI (or reload MCP servers).
+2. Ask your AI agent: `"List my Google Stitch projects."`
+3. If the agent returns your Stitch projects (or an empty list without authentication errors), Stitch MCP is ready for Fullstack Studio Stage 2A.
 
 ## Usage
 
@@ -113,7 +196,6 @@ assets/logo.svg       Project logo
 
 ### Other Optional Integrations
 
-- **[Stitch MCP](https://stitch.withgoogle.com):** Generates visual prototypes from `DESIGN.md` that automatically render inside the `Design` tab of `board.html`.
 - **Additional UI polish skills (`impeccable`, `design-taste-frontend`):** Optional design critique and landing-page polish passes in Stage 2B if installed.
 - **Memory MCP (e.g. Supermemory):** Optional cross-session sync for self-improvement entries recorded by `studio.mjs lesson add`.
 
