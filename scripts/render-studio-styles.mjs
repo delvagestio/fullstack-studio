@@ -513,7 +513,7 @@ export function renderStudioStyles() {
       position: relative; height: 340px; overflow: hidden; background: var(--bg);
       display: flex; justify-content: center; align-items: flex-start;
     }
-    .design-iframe-scaler { transform-origin: top center; pointer-events: none; border: 0; background: #ffffff; }
+    .design-iframe-scaler { flex-shrink: 0; transform-origin: top center; pointer-events: none; border: 0; background: #ffffff; }
     .design-preview-img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
     .design-empty-preview {
       padding: 24px; text-align: center; color: var(--muted); font-size: 12.5px;

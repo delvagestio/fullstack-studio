@@ -15,6 +15,59 @@ Fullstack Studio is an agent skill (a `SKILL.md` plus references, templates and 
 > [!TIP]
 > All skill instructions, stage guides, templates, JSON schemas, CLI output, and the `board.html` workspace UI are written in English. Your AI agent automatically replies and drafts project-specific content in whatever language you use in chat.
 
+## Workspace Preview
+
+Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS project (`PulseOps SaaS`) showing each interactive tab and theme:
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <a href="./assets/screenshots/01-roadmap.png"><img src="./assets/screenshots/01-roadmap.png" alt="Roadmap tab preview" width="100%" /></a>
+      <br />
+      <strong>Roadmap</strong>
+      <br />
+      <sub>Interactive 4-level map linking Phases, Features, Sub-Features, and Tasks with animated flow wires, free drag-and-move, and Auto Align.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <a href="./assets/screenshots/02-techstack.png"><img src="./assets/screenshots/02-techstack.png" alt="Tech Stack tab preview" width="100%" /></a>
+      <br />
+      <strong>Tech Stack</strong>
+      <br />
+      <sub>n8n-style architecture node graph with original brand logos, animated connection wires, and beginner-friendly layer explanations.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <a href="./assets/screenshots/03-erd.png"><img src="./assets/screenshots/03-erd.png" alt="ERD tab preview" width="100%" /></a>
+      <br />
+      <strong>ERD</strong>
+      <br />
+      <sub>Relational database cards with cluster color coding, animated cardinality wires, key badges (<code>PK</code>/<code>FK</code>/<code>UQ</code>), and column inspector notes.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <a href="./assets/screenshots/04-kanban.png"><img src="./assets/screenshots/04-kanban.png" alt="Kanban tab preview" width="100%" /></a>
+      <br />
+      <strong>Kanban</strong>
+      <br />
+      <sub>Four-column atomic task board (<code>Task Created</code>, <code>In Progress</code>, <code>Task Done</code>, <code>Task Failed</code>) with transition animations and auto-retry recovery.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <a href="./assets/screenshots/05-design.png"><img src="./assets/screenshots/05-design.png" alt="Design tab preview" width="100%" /></a>
+      <br />
+      <strong>Design (Stitch Prototypes)</strong>
+      <br />
+      <sub>Automatically renders desktop and mobile Stage 2A Stitch screens from <code>.stitch/designs/</code> alongside full-screen preview and <code>DESIGN.md</code>.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <a href="./assets/screenshots/06-light-drawer.png"><img src="./assets/screenshots/06-light-drawer.png" alt="Light theme and inspector drawer preview" width="100%" /></a>
+      <br />
+      <strong>Light Theme &amp; Inspector Drawer</strong>
+      <br />
+      <sub>Adaptive System/Dark/Light theming with collapsible PRD &amp; Wiki sidebar, one-click CLI commands, and user correction notes.</sub>
+    </td>
+  </tr>
+</table>
+
 ## Features
 
 - **Six-stage workflow:** Planning, Frontend Prototype, Frontend Code, Backend, Integration, Testing, Deploy. Stage guides load on demand to save tokens.
@@ -176,6 +229,7 @@ references/           Stage guides, loaded on demand
 resources/            PRD, AGENTS and prompt templates plus JSON schemas
 scripts/              studio.mjs CLI and board renderers
 assets/logo.svg       Project logo
+assets/screenshots/   README preview screenshots of board.html
 ```
 
 ## Companion Skills & Optional Integrations
