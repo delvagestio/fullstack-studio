@@ -1,128 +1,128 @@
 {
   "updatedAt": "2026-01-01T00:00:00.000Z",
   "engine": "PostgreSQL",
-  "engineReason": "Dipilih sebagai RDBMS utama karena menjaga konsistensi transaksi relasional, mendukung skema terstruktur sekaligus tipe JSONB yang fleksibel, serta stabil untuk aplikasi web maupun skala pertumbuhan jangka panjang.",
+  "engineReason": "Chosen as the primary RDBMS because it preserves relational transaction consistency, supports a structured schema together with the flexible JSONB type, and stays reliable for web applications and long-term growth.",
   "tables": [
     {
       "id": "users",
       "name": "users",
-      "label": "Pengguna & Akun",
+      "label": "Users & Accounts",
       "col": 1,
       "row": 1,
-      "comment": "Menyimpan identitas pengguna, peran akses, dan kredensial agar setiap aksi dan transaksi memiliki pemilik yang jelas.",
+      "comment": "Stores user identity, access roles, and credentials so every action and transaction has a clear owner.",
       "columns": [
         {
           "name": "id",
           "type": "uuid",
           "pk": true,
-          "comment": "Nomor identitas unik permanen untuk setiap pengguna."
+          "comment": "Permanent unique identifier for each user."
         },
         {
           "name": "email",
           "type": "varchar(255)",
           "unique": true,
-          "comment": "Alamat email unik untuk login dan pengiriman notifikasi akun."
+          "comment": "Unique email address used for login and account notifications."
         },
         {
           "name": "full_name",
           "type": "varchar(120)",
-          "comment": "Nama lengkap yang ditampilkan di antarmuka aplikasi."
+          "comment": "Full name shown in the application interface."
         },
         {
           "name": "role",
           "type": "varchar(30)",
-          "comment": "Peran pengguna seperti admin atau member untuk membatasi hak akses."
+          "comment": "User role such as admin or member, used to restrict access rights."
         },
         {
           "name": "created_at",
           "type": "timestamptz",
-          "comment": "Waktu pendaftaran akun agar riwayat audit tercatat."
+          "comment": "Account registration time so the audit history is recorded."
         }
       ]
     },
     {
       "id": "orders",
       "name": "orders",
-      "label": "Pesanan Transaksi",
+      "label": "Transaction Orders",
       "col": 2,
       "row": 1,
-      "comment": "Mencatat header setiap pesanan milik pengguna tanpa menyalin ulang biodata pengguna ke tabel transaksi.",
+      "comment": "Records the header of each order owned by a user, without copying user details into the transaction table.",
       "columns": [
         {
           "name": "id",
           "type": "uuid",
           "pk": true,
-          "comment": "Nomor identitas unik untuk setiap transaksi pesanan."
+          "comment": "Unique identifier for each order transaction."
         },
         {
           "name": "user_id",
           "type": "uuid",
           "fk": "users.id",
-          "comment": "Penghubung ke tabel users untuk mengetahui pemilik pesanan."
+          "comment": "Link to the users table to identify the order owner."
         },
         {
           "name": "order_code",
           "type": "varchar(40)",
           "unique": true,
-          "comment": "Kode pesanan yang mudah dibaca pelanggan pada struk."
+          "comment": "Order code that customers can easily read on the receipt."
         },
         {
           "name": "status",
           "type": "varchar(24)",
-          "comment": "Status pesanan seperti draft, paid, shipped, atau cancelled."
+          "comment": "Order status such as draft, paid, shipped, or cancelled."
         },
         {
           "name": "total_amount",
           "type": "numeric(14,2)",
-          "comment": "Total nilai transaksi dalam angka presisi agar tidak salah hitung."
+          "comment": "Total transaction value stored as a precise number to avoid calculation errors."
         },
         {
           "name": "created_at",
           "type": "timestamptz",
-          "comment": "Tanggal dan jam pesanan dibuat."
+          "comment": "Date and time the order was created."
         }
       ]
     },
     {
       "id": "order_items",
       "name": "order_items",
-      "label": "Rincian Barang Pesanan",
+      "label": "Order Line Items",
       "col": 3,
       "row": 1,
-      "comment": "Menyimpan daftar baris barang di dalam satu pesanan beserta harga saat dibeli agar riwayat harga tetap akurat.",
+      "comment": "Stores the list of item lines within one order along with the price at purchase time so price history stays accurate.",
       "columns": [
         {
           "name": "id",
           "type": "uuid",
           "pk": true,
-          "comment": "Nomor identitas unik untuk satu baris item pesanan."
+          "comment": "Unique identifier for a single order item line."
         },
         {
           "name": "order_id",
           "type": "uuid",
           "fk": "orders.id",
-          "comment": "Penghubung ke tabel orders agar item terikat ke pesanan induknya."
+          "comment": "Link to the orders table so each item is tied to its parent order."
         },
         {
           "name": "item_name",
           "type": "varchar(180)",
-          "comment": "Salinan nama produk saat dibeli agar riwayat lama tidak berubah."
+          "comment": "Copy of the product name at purchase time so old history does not change."
         },
         {
           "name": "qty",
           "type": "integer",
-          "comment": "Jumlah unit barang yang dipesan."
+          "comment": "Number of units ordered."
         },
         {
           "name": "unit_price",
           "type": "numeric(14,2)",
-          "comment": "Harga satuan saat transaksi terjadi."
+          "comment": "Unit price at the time of the transaction."
         },
         {
           "name": "note",
           "type": "text",
           "nullable": true,
-          "comment": "Catatan opsional pembeli untuk baris barang ini."
+          "comment": "Optional buyer note for this item line."
         }
       ]
     }
@@ -134,8 +134,8 @@
       "to": "orders",
       "toCol": "user_id",
       "cardinality": "1:N",
-      "label": "membuat",
-      "comment": "Satu pengguna dapat membuat banyak pesanan, tetapi satu pesanan hanya dimiliki satu pengguna."
+      "label": "places",
+      "comment": "One user can place many orders, but one order belongs to only one user."
     },
     {
       "from": "orders",
@@ -143,8 +143,8 @@
       "to": "order_items",
       "toCol": "order_id",
       "cardinality": "1:N",
-      "label": "memiliki rincian",
-      "comment": "Satu pesanan dapat berisi banyak baris barang, dan setiap baris barang milik satu pesanan."
+      "label": "has items",
+      "comment": "One order can contain many item lines, and each item line belongs to one order."
     }
   ]
 }

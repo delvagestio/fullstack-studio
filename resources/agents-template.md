@@ -1,45 +1,45 @@
-# AGENTS.md — <Nama Proyek>
+# AGENTS.md — <Project Name>
 
-> Kontrak ringkas untuk AI coding agent. Baca dokumen di *On-Demand Index* **hanya** saat relevan dengan task aktif agar hemat token.
+> A concise contract for AI coding agents. Read the documents in the *On-Demand Index* **only** when they are relevant to the active task, to save tokens.
 
-## 1. Ringkasan Proyek & Tech Stack
-- **Aplikasi:** <1 kalimat tujuan aplikasi>
-- **Frontend:** <misal: React + Vite / Next.js / SvelteKit / Flutter>
-- **Backend & API:** <misal: Express / Hono / Laravel / Fastify>
-- **Database & ORM:** <misal: PostgreSQL + Drizzle / SQLite>
-- **Testing & Deploy:** <misal: Vitest + agent-browser / VPS Docker>
+## 1. Project Summary & Tech Stack
+- **Application:** <1-sentence purpose of the application>
+- **Frontend:** <e.g. React + Vite / Next.js / SvelteKit / Flutter>
+- **Backend & API:** <e.g. Express / Hono / Laravel / Fastify>
+- **Database & ORM:** <e.g. PostgreSQL + Drizzle / SQLite>
+- **Testing & Deploy:** <e.g. Vitest + agent-browser / VPS Docker>
 
 ## 2. Build, Test & Lint Commands
 ```bash
 # Install dependencies
 <npm install>
 
-# Jalankan mode dev
+# Run dev mode
 <npm run dev>
 
-# Cek tipe / lint / test / build sebelum menandai task selesai
+# Run type check / lint / test / build before marking a task done
 <npm run typecheck>
 <npm run lint>
 <npm run test>
 <npm run build>
 ```
 
-## 3. Konvensi Arsitektur
-- Pisahkan kode UI, layanan integrasi API, logika bisnis/service, dan akses basis data.
-- Ikuti pola penamaan dan struktur folder yang sudah ada sebelum membuat pola baru.
-- Buat perubahan sekecil mungkin sesuai ruang lingkup task aktif.
+## 3. Architecture Conventions
+- Keep UI code, API integration services, business logic/services, and database access separate.
+- Follow existing naming patterns and folder structure before introducing new ones.
+- Make the smallest possible change that fits the scope of the active task.
 
-## 4. Guardrails ("Jangan Lakukan Ini")
-- Jangan hardcode API key, password, atau rahasia apa pun (selalu gunakan `.env` + `.env.example`).
-- Jangan mengganti tech stack, library utama, atau struktur folder tanpa izin pengguna.
-- Jangan mengerjakan fitur di luar `.studio/PRD.md` (patuhi bagian **Non-Goals**).
-- Jangan menandai task selesai sebelum menjalankan perintah verifikasi di bagian 2.
+## 4. Guardrails ("Do Not Do This")
+- Never hardcode API keys, passwords, or any secret (always use `.env` + `.env.example`).
+- Never change the tech stack, core libraries, or folder structure without user permission.
+- Never work on features outside `.studio/PRD.md` (respect the **Non-Goals** section).
+- Never mark a task as done before running the verification commands in section 2.
 
 ## 5. On-Demand Knowledge Index
-Baca file berikut **hanya ketika dibutuhkan** oleh task yang sedang dikerjakan:
-- `.studio/PRD.md` — Spesifikasi lengkap (baca hemat token lewat `node $STUDIO prd --outline` lalu `--section <n>`).
-- `.studio/wiki/` — Ringkasan codebase dan alur aplikasi (jika proyek eksisting).
-- `DESIGN.md` — Sumber kebenaran visual untuk Stitch MCP dan UI.
-- `docs/feature-map.md` — Diagram alur modul fitur, entitas data, dan integrasi eksternal.
-- `docs/prompt-guide.md` — Panduan prompt bertahap untuk pengguna.
-- `.studio/BOARD.md` & `.studio/board.html` — Status progres task saat ini.
+Read the following files **only when needed** by the task you are working on:
+- `.studio/PRD.md` — Full specification (read it token-efficiently with `node $STUDIO prd --outline`, then `--section <n>`).
+- `.studio/wiki/` — Codebase summary and application flows (for existing projects).
+- `DESIGN.md` — Visual source of truth for Stitch MCP and the UI.
+- `docs/feature-map.md` — Flow diagram of feature modules, data entities, and external integrations.
+- `docs/prompt-guide.md` — Step-by-step prompt guide for users.
+- `.studio/BOARD.md` & `.studio/board.html` — Current task progress status.

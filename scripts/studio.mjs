@@ -88,13 +88,13 @@ function failExit(msg) {
 
 function readTasks(paths) {
   if (!existsSync(paths.tasks)) {
-    failExit(`File ${paths.dirName}/${TASKS_FILE} belum ada. Jalankan "init" terlebih dahulu.`);
+    failExit(`File ${paths.dirName}/${TASKS_FILE} does not exist yet. Run "init" first.`);
   }
   try {
     const raw = readFileSync(paths.tasks, "utf8").replace(/^\uFEFF/, "");
     return JSON.parse(raw);
   } catch (err) {
-    failExit(`Gagal parse ${paths.dirName}/${TASKS_FILE}: ${err.message}`);
+    failExit(`Failed to parse ${paths.dirName}/${TASKS_FILE}: ${err.message}`);
   }
 }
 
@@ -167,84 +167,84 @@ function detectTechStack(paths, erdData, prdMarkdown) {
   };
 
   const feItems = [];
-  if (allDeps.has("next")) addUnique(feItems, { name: "Next.js", icon: "nextjs", role: "Framework React fullstack" });
-  if (allDeps.has("react")) addUnique(feItems, { name: "React 19", icon: "react", role: "Antarmuka komponen interaktif" });
-  if (allDeps.has("vite")) addUnique(feItems, { name: "Vite", icon: "vite", role: "Bundler cepat pengembangan & produksi" });
-  if (allDeps.has("tailwindcss") || allDeps.has("@tailwindcss/vite")) addUnique(feItems, { name: "Tailwind CSS", icon: "tailwind", role: "Desain responsif & tema adaptif" });
-  if (allDeps.has("typescript")) addUnique(feItems, { name: "TypeScript", icon: "typescript", role: "Validasi tipe data antarmuka" });
-  if (allDeps.has("vite-plugin-pwa") || prdLower.includes("pwa")) addUnique(feItems, { name: "PWA Offline", icon: "pwa", role: "Cache offline & instalasi web" });
-  if (allDeps.has("@capacitor/core")) addUnique(feItems, { name: "Capacitor Android", icon: "android", role: "Pembungkus APK Android native" });
-  if (allDeps.has("@types/chrome") || prdLower.includes("extension")) addUnique(feItems, { name: "Chrome Extension", icon: "chrome", role: "Popup & background ekstensi" });
-  if (prdLower.includes("indexeddb")) addUnique(feItems, { name: "IndexedDB", icon: "indexeddb", role: "Penyimpanan lokal perangkat" });
-  if (feItems.length === 0) addUnique(feItems, { name: "HTML / JavaScript UI", icon: "javascript", role: "Antarmuka pengguna aplikasi" });
+  if (allDeps.has("next")) addUnique(feItems, { name: "Next.js", icon: "nextjs", role: "Fullstack React framework" });
+  if (allDeps.has("react")) addUnique(feItems, { name: "React 19", icon: "react", role: "Interactive component UI" });
+  if (allDeps.has("vite")) addUnique(feItems, { name: "Vite", icon: "vite", role: "Fast bundler for development & production" });
+  if (allDeps.has("tailwindcss") || allDeps.has("@tailwindcss/vite")) addUnique(feItems, { name: "Tailwind CSS", icon: "tailwind", role: "Responsive design & adaptive themes" });
+  if (allDeps.has("typescript")) addUnique(feItems, { name: "TypeScript", icon: "typescript", role: "UI type validation" });
+  if (allDeps.has("vite-plugin-pwa") || prdLower.includes("pwa")) addUnique(feItems, { name: "PWA Offline", icon: "pwa", role: "Offline cache & web install" });
+  if (allDeps.has("@capacitor/core")) addUnique(feItems, { name: "Capacitor Android", icon: "android", role: "Native Android APK wrapper" });
+  if (allDeps.has("@types/chrome") || prdLower.includes("extension")) addUnique(feItems, { name: "Chrome Extension", icon: "chrome", role: "Extension popup & background" });
+  if (prdLower.includes("indexeddb")) addUnique(feItems, { name: "IndexedDB", icon: "indexeddb", role: "On-device local storage" });
+  if (feItems.length === 0) addUnique(feItems, { name: "HTML / JavaScript UI", icon: "javascript", role: "Application user interface" });
 
   const apiItems = [];
-  if (allDeps.has("@tanstack/react-query")) addUnique(apiItems, { name: "TanStack Query", icon: "query", role: "Sinkronisasi data klien & cache" });
-  if (allDeps.has("openapi-typescript") || cargoText.includes("utoipa") || prdLower.includes("openapi")) addUnique(apiItems, { name: "REST OpenAPI", icon: "api", role: "Kontrak endpoint terstandar" });
-  if (apiItems.length === 0) addUnique(apiItems, { name: "REST JSON API", icon: "api", role: "Pertukaran data terstruktur" });
+  if (allDeps.has("@tanstack/react-query")) addUnique(apiItems, { name: "TanStack Query", icon: "query", role: "Client data sync & cache" });
+  if (allDeps.has("openapi-typescript") || cargoText.includes("utoipa") || prdLower.includes("openapi")) addUnique(apiItems, { name: "REST OpenAPI", icon: "api", role: "Standardized endpoint contract" });
+  if (apiItems.length === 0) addUnique(apiItems, { name: "REST JSON API", icon: "api", role: "Structured data exchange" });
 
   const authItems = [];
-  if (cargoText.includes("argon2") || prdLower.includes("argon2")) addUnique(authItems, { name: "Argon2id Hash", icon: "auth", role: "Pengacakan password standar aman" });
+  if (cargoText.includes("argon2") || prdLower.includes("argon2")) addUnique(authItems, { name: "Argon2id Hash", icon: "auth", role: "Secure standard password hashing" });
   if (prdLower.includes("httponly") || prdLower.includes("session") || prdLower.includes("rbac") || prdLower.includes("auth")) {
-    addUnique(authItems, { name: "HttpOnly Cookie & RBAC", icon: "auth", role: "Pelindung sesi & hak akses" });
+    addUnique(authItems, { name: "HttpOnly Cookie & RBAC", icon: "auth", role: "Session & access protection" });
   }
-  if (allDeps.has("zod") || prdLower.includes("zod")) addUnique(authItems, { name: "Zod Validation", icon: "zod", role: "Penyaring input tidak valid" });
-  if (prdLower.includes("csrf")) addUnique(authItems, { name: "CSRF Guard", icon: "auth", role: "Penolak permintaan lintas situs palsu" });
-  if (authItems.length === 0) addUnique(authItems, { name: "Input & Auth Guard", icon: "auth", role: "Validasi data dan keamanan akses" });
+  if (allDeps.has("zod") || prdLower.includes("zod")) addUnique(authItems, { name: "Zod Validation", icon: "zod", role: "Invalid input filter" });
+  if (prdLower.includes("csrf")) addUnique(authItems, { name: "CSRF Guard", icon: "auth", role: "Cross-site request forgery blocker" });
+  if (authItems.length === 0) addUnique(authItems, { name: "Input & Auth Guard", icon: "auth", role: "Data validation and access security" });
 
   const beItems = [];
-  if (cargoText.includes("axum")) addUnique(beItems, { name: "Rust + Axum", icon: "axum", role: "API server performa tinggi & aman" });
-  else if (cargos.length > 0) addUnique(beItems, { name: "Rust", icon: "rust", role: "Runtime backend hemat memori" });
-  if (cargoText.includes("tokio")) addUnique(beItems, { name: "Tokio Async", icon: "tokio", role: "Penanganan koneksi paralel" });
-  if (allDeps.has("express")) addUnique(beItems, { name: "Node + Express", icon: "express", role: "Middleware & routing HTTP" });
-  if (allDeps.has("hono")) addUnique(beItems, { name: "Hono Server", icon: "nodejs", role: "API ringan ultra cepat" });
-  if (compText.includes("laravel")) addUnique(beItems, { name: "Laravel PHP", icon: "laravel", role: "Backend MVC & artisan" });
-  if (beItems.length === 0 && pkgs.length > 0) addUnique(beItems, { name: "Node.js", icon: "nodejs", role: "Runtime server & skrip aplikasi" });
-  if (beItems.length === 0) addUnique(beItems, { name: "Local / Serverless", icon: "nodejs", role: "Logika aplikasi" });
+  if (cargoText.includes("axum")) addUnique(beItems, { name: "Rust + Axum", icon: "axum", role: "High-performance, safe API server" });
+  else if (cargos.length > 0) addUnique(beItems, { name: "Rust", icon: "rust", role: "Memory-efficient backend runtime" });
+  if (cargoText.includes("tokio")) addUnique(beItems, { name: "Tokio Async", icon: "tokio", role: "Concurrent connection handling" });
+  if (allDeps.has("express")) addUnique(beItems, { name: "Node + Express", icon: "express", role: "HTTP middleware & routing" });
+  if (allDeps.has("hono")) addUnique(beItems, { name: "Hono Server", icon: "nodejs", role: "Ultra-fast lightweight API" });
+  if (compText.includes("laravel")) addUnique(beItems, { name: "Laravel PHP", icon: "laravel", role: "MVC backend & artisan" });
+  if (beItems.length === 0 && pkgs.length > 0) addUnique(beItems, { name: "Node.js", icon: "nodejs", role: "Server runtime & app scripts" });
+  if (beItems.length === 0) addUnique(beItems, { name: "Local / Serverless", icon: "nodejs", role: "Application logic" });
 
   const dbItems = [];
   const eng = String(erdData?.engine || "").toLowerCase();
   if (eng.includes("postgres") || cargoText.includes("postgres") || prdLower.includes("postgresql")) {
-    addUnique(dbItems, { name: "PostgreSQL", icon: "postgres", role: "RDBMS utama berkeutuhan tinggi" });
+    addUnique(dbItems, { name: "PostgreSQL", icon: "postgres", role: "Primary high-integrity RDBMS" });
   } else if (eng.includes("mysql") || eng.includes("mariadb") || prdLower.includes("mysql")) {
-    addUnique(dbItems, { name: "MySQL / MariaDB", icon: "mysql", role: "Basis data relasional server" });
+    addUnique(dbItems, { name: "MySQL / MariaDB", icon: "mysql", role: "Server relational database" });
   } else if (eng.includes("sqlite") || prdLower.includes("sqlite")) {
-    addUnique(dbItems, { name: "SQLite", icon: "sqlite", role: "Basis data relasional satu berkas" });
+    addUnique(dbItems, { name: "SQLite", icon: "sqlite", role: "Single-file relational database" });
   }
-  if (cargoText.includes("sqlx")) addUnique(dbItems, { name: "SQLx Queries", icon: "sqlx", role: "Query SQL terverifikasi compile-time" });
-  if (allDeps.has("drizzle-orm")) addUnique(dbItems, { name: "Drizzle ORM", icon: "drizzle", role: "Skema & query TypeScript" });
-  if (allDeps.has("prisma") || allDeps.has("@prisma/client")) addUnique(dbItems, { name: "Prisma ORM", icon: "prisma", role: "Migrasi & akses basis data" });
-  if (dbItems.length === 0) addUnique(dbItems, { name: erdData?.engine || "RDBMS", icon: "postgres", role: "Penyimpanan data terstruktur" });
+  if (cargoText.includes("sqlx")) addUnique(dbItems, { name: "SQLx Queries", icon: "sqlx", role: "Compile-time verified SQL queries" });
+  if (allDeps.has("drizzle-orm")) addUnique(dbItems, { name: "Drizzle ORM", icon: "drizzle", role: "TypeScript schema & queries" });
+  if (allDeps.has("prisma") || allDeps.has("@prisma/client")) addUnique(dbItems, { name: "Prisma ORM", icon: "prisma", role: "Migrations & database access" });
+  if (dbItems.length === 0) addUnique(dbItems, { name: erdData?.engine || "RDBMS", icon: "postgres", role: "Structured data storage" });
 
   const opsItems = [];
-  if (allDeps.has("vitest")) addUnique(opsItems, { name: "Vitest", icon: "vitest", role: "Uji unit & logika domain otomatis" });
-  if (cargos.length > 0) addUnique(opsItems, { name: "Cargo Test", icon: "rust", role: "Uji integrasi & keamanan backend" });
-  if (prdLower.includes("k6")) addUnique(opsItems, { name: "k6 Load Test", icon: "k6", role: "Uji ketahanan beban server" });
-  if (allDeps.has("playwright") || prdLower.includes("agent-browser")) addUnique(opsItems, { name: "Browser QA", icon: "chrome", role: "Uji antarmuka nyata di peramban" });
+  if (allDeps.has("vitest")) addUnique(opsItems, { name: "Vitest", icon: "vitest", role: "Automated unit & domain logic tests" });
+  if (cargos.length > 0) addUnique(opsItems, { name: "Cargo Test", icon: "rust", role: "Backend integration & security tests" });
+  if (prdLower.includes("k6")) addUnique(opsItems, { name: "k6 Load Test", icon: "k6", role: "Server load resilience tests" });
+  if (allDeps.has("playwright") || prdLower.includes("agent-browser")) addUnique(opsItems, { name: "Browser QA", icon: "chrome", role: "Real UI tests in the browser" });
   const hasDeployDir = existsSync(join(paths.root, "deploy")) || existsSync(join(paths.root, "Dockerfile")) || existsSync(join(paths.root, "docker-compose.yml"));
-  if (hasDeployDir || prdLower.includes("docker")) addUnique(opsItems, { name: "Docker & Proxy", icon: "docker", role: "Kontainer & HTTPS server" });
-  if (existsSync(join(paths.root, ".github", "workflows")) || prdLower.includes("github actions")) addUnique(opsItems, { name: "GitHub Actions", icon: "github", role: "Build & CI/CD otomatis" });
-  if (prdLower.includes("cloudflare")) addUnique(opsItems, { name: "Cloudflare", icon: "cloudflare", role: "Terowongan & proteksi TLS" });
-  if (opsItems.length === 0) addUnique(opsItems, { name: "Automated QA & Build", icon: "vitest", role: "Verifikasi uji & paket rilis" });
+  if (hasDeployDir || prdLower.includes("docker")) addUnique(opsItems, { name: "Docker & Proxy", icon: "docker", role: "Containers & HTTPS server" });
+  if (existsSync(join(paths.root, ".github", "workflows")) || prdLower.includes("github actions")) addUnique(opsItems, { name: "GitHub Actions", icon: "github", role: "Automated build & CI/CD" });
+  if (prdLower.includes("cloudflare")) addUnique(opsItems, { name: "Cloudflare", icon: "cloudflare", role: "Tunnel & TLS protection" });
+  if (opsItems.length === 0) addUnique(opsItems, { name: "Automated QA & Build", icon: "vitest", role: "Test verification & release package" });
 
   return {
     updatedAt: nowIso(),
-    summary: "Alur kerja arsitektur Tech Stack bergaya node n8n yang menjelaskan cara Frontend, API Layer, Auth, Backend, Database, dan Deploy saling bekerja bersama.",
+    summary: "n8n-style node workflow of the Tech Stack architecture, showing how Frontend, API Layer, Auth, Backend, Database, and Deploy work together.",
     layers: [
-      { id: "frontend", title: "Frontend", subtitle: "Layar Pengguna", accent: "#38bdf8", col: 1, row: 1, description: "Menampilkan halaman, tombol, dan formulir di browser atau ponsel, sekaligus menyimpan cache offline agar tetap lancar dibuka.", items: feItems },
-      { id: "api", title: "API Layer", subtitle: "Jembatan Data", accent: "#a855f7", col: 2, row: 1, description: "Menjadi kurir antara Frontend dan Backend melalui kontrak endpoint JSON sehingga pertukaran data konsisten dan terstruktur.", items: apiItems },
-      { id: "auth", title: "Auth & Security Layer", subtitle: "Gerbang Keamanan", accent: "#f59e0b", col: 2, row: 2, description: "Memeriksa sesi masuk, mengacak kata sandi, dan menyaring input berbahaya sebelum permintaan menyentuh server atau database.", items: authItems },
-      { id: "backend", title: "Backend", subtitle: "Otak Server", accent: "#6366f1", col: 3, row: 1, description: "Memproses seluruh aturan bisnis inti, otorisasi peran admin, dan mengorkestrasi pembacaan maupun penyimpanan data.", items: beItems },
-      { id: "database", title: "Database", subtitle: "Gudang RDBMS", accent: "#10b981", col: 4, row: 1, description: "Menyimpan data permanen dalam tabel yang saling terhubung agar riwayat transaksi dan integritas data tetap terjaga.", items: dbItems },
-      { id: "deploy-testing", title: "Testing & Deploy", subtitle: "Uji & Rilis Live", accent: "#f43f5e", col: 4, row: 2, description: "Menguji fitur otomatis, memeriksa ketahanan beban server, lalu mengemas aplikasi ke homeserver, cloud, atau APK.", items: opsItems },
+      { id: "frontend", title: "Frontend", subtitle: "User Screens", accent: "#38bdf8", col: 1, row: 1, description: "Renders pages, buttons, and forms in the browser or on a phone, and keeps an offline cache so the app opens smoothly.", items: feItems },
+      { id: "api", title: "API Layer", subtitle: "Data Bridge", accent: "#a855f7", col: 2, row: 1, description: "Acts as the courier between Frontend and Backend through a JSON endpoint contract, keeping data exchange consistent and structured.", items: apiItems },
+      { id: "auth", title: "Auth & Security Layer", subtitle: "Security Gate", accent: "#f59e0b", col: 2, row: 2, description: "Checks login sessions, hashes passwords, and filters harmful input before a request reaches the server or database.", items: authItems },
+      { id: "backend", title: "Backend", subtitle: "Server Brain", accent: "#6366f1", col: 3, row: 1, description: "Runs all core business rules, admin role authorization, and orchestrates data reads and writes.", items: beItems },
+      { id: "database", title: "Database", subtitle: "RDBMS Warehouse", accent: "#10b981", col: 4, row: 1, description: "Stores permanent data in linked tables so transaction history and data integrity stay intact.", items: dbItems },
+      { id: "deploy-testing", title: "Testing & Deploy", subtitle: "Test & Go Live", accent: "#f43f5e", col: 4, row: 2, description: "Runs automated feature tests, checks server load resilience, then packages the app for a home server, cloud, or APK.", items: opsItems },
     ],
     connections: [
-      { from: "frontend", to: "api", label: "Kirim Request", description: "Frontend meminta dan mengirim data JSON ke jalur API." },
-      { from: "frontend", to: "auth", label: "Bawa Sesi", description: "Setiap aksi sensitif melewati pemeriksaan sesi dan validasi input." },
-      { from: "api", to: "backend", label: "Masuk Server", description: "Permintaan data dari API diteruskan ke logika Backend." },
-      { from: "auth", to: "backend", label: "Lolos Izin", description: "Hanya permintaan terverifikasi yang diizinkan menjalankan aksi Backend." },
-      { from: "backend", to: "database", label: "Query SQL", description: "Backend membaca dan menulis data persisten ke tabel database." },
-      { from: "backend", to: "deploy-testing", label: "Uji & Rilis", description: "Seluruh sistem diuji otomatis dan dikemas menuju server live." },
+      { from: "frontend", to: "api", label: "Send Request", description: "Frontend requests and sends JSON data through the API route." },
+      { from: "frontend", to: "auth", label: "Carry Session", description: "Every sensitive action passes session checks and input validation." },
+      { from: "api", to: "backend", label: "Enter Server", description: "Data requests from the API are forwarded to the Backend logic." },
+      { from: "auth", to: "backend", label: "Pass Permission", description: "Only verified requests may run Backend actions." },
+      { from: "backend", to: "database", label: "Query SQL", description: "Backend reads and writes persistent data to database tables." },
+      { from: "backend", to: "deploy-testing", label: "Test & Release", description: "The whole system is tested automatically and packaged for the live server." },
     ],
   };
 }
@@ -281,7 +281,7 @@ function loadDesignPages(paths) {
     if (id) usedKeys.add(id);
     pages.push({
       id: id || `screen-${pages.length + 1}`,
-      title: s.title || id || "Layar Desain",
+      title: s.title || id || "Design Screen",
       deviceType: s.deviceType || "MOBILE",
       width: Number(s.width) || 390,
       height: Number(s.height) || 844,
@@ -350,12 +350,12 @@ function writeErdMd(paths, erdData) {
   const relations = Array.isArray(erdData?.relations) ? erdData.relations : [];
   if (tables.length === 0 && !existsSync(paths.erdJson)) return;
   const lines = [];
-  lines.push(`# Desain ERD & Pilihan RDBMS`);
+  lines.push(`# ERD Design & RDBMS Choice`);
   lines.push("");
-  lines.push(`> Auto-generated from \`${paths.dirName}/${ERD_JSON_FILE}\` | Visual interaktif: \`${paths.dirName}/${BOARD_HTML_FILE}\``);
+  lines.push(`> Auto-generated from \`${paths.dirName}/${ERD_JSON_FILE}\` | Interactive visual: \`${paths.dirName}/${BOARD_HTML_FILE}\``);
   lines.push("");
-  lines.push(`- **RDBMS Pilihan:** ${erdData.engine || "Belum dipilih"}`);
-  if (erdData.engineReason) lines.push(`- **Alasan Pemilihan:** ${erdData.engineReason}`);
+  lines.push(`- **Chosen RDBMS:** ${erdData.engine || "Not chosen yet"}`);
+  if (erdData.engineReason) lines.push(`- **Selection Reason:** ${erdData.engineReason}`);
   lines.push("");
   lines.push("```mermaid");
   lines.push("erDiagram");
@@ -365,7 +365,7 @@ function writeErdMd(paths, erdData) {
     return "||--o{";
   };
   for (const r of relations) {
-    lines.push(`    ${r.from} ${cardSymbol(r.cardinality)} ${r.to} : "${String(r.label || r.cardinality || "relasi").replace(/"/g, "'")}"`);
+    lines.push(`    ${r.from} ${cardSymbol(r.cardinality)} ${r.to} : "${String(r.label || r.cardinality || "relation").replace(/"/g, "'")}"`);
   }
   for (const t of tables) {
     lines.push(`    ${t.name} {`);
@@ -379,10 +379,10 @@ function writeErdMd(paths, erdData) {
   lines.push("```");
   lines.push("");
   for (const t of tables) {
-    lines.push(`### Tabel \`${t.name}\`${t.label ? ` — ${t.label}` : ""}`);
+    lines.push(`### Table \`${t.name}\`${t.label ? ` — ${t.label}` : ""}`);
     if (t.comment) lines.push(t.comment);
     lines.push("");
-    lines.push("| Kolom | Tipe | Kunci | Penjelasan |");
+    lines.push("| Column | Type | Key | Description |");
     lines.push("| --- | --- | --- | --- |");
     for (const c of t.columns ?? []) {
       const key = c.pk ? "PK" : c.fk ? `FK -> ${c.fk}` : c.unique ? "Unique" : "-";
@@ -397,19 +397,19 @@ function writeLessonsMd(paths, lessonsData) {
   const entries = Array.isArray(lessonsData?.entries) ? lessonsData.entries : [];
   if (entries.length === 0 && !existsSync(paths.lessonsJson)) return;
   const lines = [];
-  lines.push(`# Catatan Review & Pembelajaran Mandiri AI`);
+  lines.push(`# AI Review Notes & Self-Learning`);
   lines.push("");
-  lines.push(`> Auto-generated from \`${paths.dirName}/${LESSONS_JSON_FILE}\` | Total pelajaran: ${entries.length}`);
+  lines.push(`> Auto-generated from \`${paths.dirName}/${LESSONS_JSON_FILE}\` | Total lessons: ${entries.length}`);
   lines.push("");
   if (entries.length === 0) {
-    lines.push("Belum ada catatan pelajaran tersimpan. Setiap koreksi pengguna atau tinjauan fase akan dicatat otomatis di sini dan disinkronkan ke Supermemory.");
+    lines.push("No lessons recorded yet. Every user correction or phase review is logged here automatically and synced to Supermemory.");
   } else {
     for (const e of entries) {
-      lines.push(`### [Fase ${e.phase || 1}] ${e.summary}`);
-      lines.push(`- **Kategori:** ${e.category || "preference"} | **Cakupan:** ${e.scope || "project"} | **Supermemory:** ${e.supermemorySynced ? "Tersinkron" : "Lokal"}`);
-      if (e.trigger) lines.push(`- **Pemicu:** ${e.trigger}`);
-      lines.push(`- **Perubahan Perilaku AI:** ${e.action}`);
-      lines.push(`- **Dicatat:** ${e.createdAt || "-"}`);
+      lines.push(`### [Phase ${e.phase || 1}] ${e.summary}`);
+      lines.push(`- **Category:** ${e.category || "preference"} | **Scope:** ${e.scope || "project"} | **Supermemory:** ${e.supermemorySynced ? "Synced" : "Local"}`);
+      if (e.trigger) lines.push(`- **Trigger:** ${e.trigger}`);
+      lines.push(`- **AI Behavior Change:** ${e.action}`);
+      lines.push(`- **Recorded:** ${e.createdAt || "-"}`);
       lines.push("");
     }
   }
@@ -459,20 +459,20 @@ function sortTasks(data, tasks) {
 function validateData(data) {
   const errors = [];
   if (!data || typeof data !== "object") {
-    return ["Root JSON harus berupa objek."];
+    return ["Root JSON must be an object."];
   }
   if (!Array.isArray(data.features)) {
-    errors.push("Field 'features' harus berupa array.");
+    errors.push("Field 'features' must be an array.");
   }
   if (!Array.isArray(data.tasks)) {
-    errors.push("Field 'tasks' harus berupa array.");
+    errors.push("Field 'tasks' must be an array.");
     return errors;
   }
 
   const featureIds = new Set();
   for (const f of data.features ?? []) {
     if (!f?.id || !f?.name) {
-      errors.push(`Feature harus memiliki 'id' dan 'name': ${JSON.stringify(f)}`);
+      errors.push(`Feature must have 'id' and 'name': ${JSON.stringify(f)}`);
     } else if (featureIds.has(f.id)) {
       errors.push(`Duplicate feature id: ${f.id}`);
     } else {
@@ -480,7 +480,7 @@ function validateData(data) {
     }
     if (f?.subFeatures !== undefined) {
       if (!Array.isArray(f.subFeatures) || f.subFeatures.some((s) => typeof s !== "string")) {
-        errors.push(`Feature '${f?.id || "?"}' memiliki 'subFeatures' tidak valid (harus array string).`);
+        errors.push(`Feature '${f?.id || "?"}' has invalid 'subFeatures' (must be an array of strings).`);
       }
     }
   }
@@ -488,7 +488,7 @@ function validateData(data) {
   const refs = new Set();
   for (const t of data.tasks) {
     if (!t?.ref || typeof t.ref !== "string") {
-      errors.push(`Task harus memiliki string 'ref': ${JSON.stringify(t)}`);
+      errors.push(`Task must have a string 'ref': ${JSON.stringify(t)}`);
       continue;
     }
     if (refs.has(t.ref)) {
@@ -497,19 +497,19 @@ function validateData(data) {
     refs.add(t.ref);
 
     if (!t.title || typeof t.title !== "string") {
-      errors.push(`Task ${t.ref} harus memiliki 'title'.`);
+      errors.push(`Task ${t.ref} must have a 'title'.`);
     }
     if (!t.feature || (featureIds.size > 0 && !featureIds.has(t.feature))) {
-      errors.push(`Task ${t.ref} merujuk feature '${t.feature}' yang tidak terdaftar di 'features'.`);
+      errors.push(`Task ${t.ref} references feature '${t.feature}' which is not listed in 'features'.`);
     }
     if (typeof t.phase !== "number" || t.phase < 1) {
-      errors.push(`Task ${t.ref} harus memiliki 'phase' >= 1.`);
+      errors.push(`Task ${t.ref} must have 'phase' >= 1.`);
     }
     if (!LAYER_ORDER.includes(t.layer)) {
-      errors.push(`Task ${t.ref} memiliki layer tidak valid '${t.layer}' (gunakan: ${LAYER_ORDER.join(", ")}).`);
+      errors.push(`Task ${t.ref} has invalid layer '${t.layer}' (use: ${LAYER_ORDER.join(", ")}).`);
     }
     if (!VALID_STATUSES.has(t.status)) {
-      errors.push(`Task ${t.ref} memiliki status tidak valid '${t.status}'.`);
+      errors.push(`Task ${t.ref} has invalid status '${t.status}'.`);
     }
   }
 
@@ -517,10 +517,10 @@ function validateData(data) {
   for (const t of data.tasks) {
     for (const dep of t.dependsOn ?? []) {
       if (!taskMap.has(dep)) {
-        errors.push(`Task ${t.ref} bergantung pada '${dep}' yang tidak ditemukan.`);
+        errors.push(`Task ${t.ref} depends on '${dep}' which was not found.`);
       }
       if (dep === t.ref) {
-        errors.push(`Task ${t.ref} tidak boleh bergantung pada dirinya sendiri.`);
+        errors.push(`Task ${t.ref} cannot depend on itself.`);
       }
     }
   }
@@ -529,7 +529,7 @@ function validateData(data) {
   const visited = new Set();
   function dfs(ref) {
     if (visiting.has(ref)) {
-      errors.push(`Circular dependency terdeteksi pada task '${ref}'.`);
+      errors.push(`Circular dependency detected at task '${ref}'.`);
       return;
     }
     if (visited.has(ref)) return;
@@ -597,9 +597,9 @@ function writeBoard(paths, data) {
   lines.push("");
 
   if ((data.features ?? []).length > 0) {
-    lines.push("## Ringkasan Fitur");
+    lines.push("## Feature Summary");
     lines.push("");
-    lines.push("| Fitur | Status | Progress |");
+    lines.push("| Feature | Status | Progress |");
     lines.push("| --- | --- | --- |");
     for (const f of data.features) {
       const ft = tasks.filter((t) => t.feature === f.id);
@@ -641,13 +641,13 @@ function writeRoadmap(paths, data) {
   const project = data.project || basename(paths.root);
   const doneCount = tasks.filter((t) => t.status === "done").length;
   const lines = [];
-  lines.push(`# Roadmap Proyek — ${project}`);
+  lines.push(`# Project Roadmap — ${project}`);
   lines.push("");
-  lines.push(`> Tersinkron otomatis dengan \`${paths.dirName}/${TASKS_FILE}\` | Visual interaktif: \`${paths.dirName}/${BOARD_HTML_FILE}\` | Updated: ${data.updatedAt || nowIso()}`);
+  lines.push(`> Auto-synced with \`${paths.dirName}/${TASKS_FILE}\` | Interactive visual: \`${paths.dirName}/${BOARD_HTML_FILE}\` | Updated: ${data.updatedAt || nowIso()}`);
   lines.push("");
   lines.push(`**Progress:** \`${renderProgressBar(doneCount, tasks.length)}\``);
   lines.push("");
-  lines.push("## Peta Alur Roadmap");
+  lines.push("## Roadmap Flow Map");
   lines.push("");
   lines.push("```mermaid");
   lines.push("flowchart LR");
@@ -658,7 +658,7 @@ function writeRoadmap(paths, data) {
     const ft = tasks.filter((t) => t.feature === f.id);
     const fd = ft.filter((t) => t.status === "done").length;
     const fId = `F_${safeNode(f.id)}`;
-    lines.push(`    ${fId}["${safeLabel(f.name)} (Fase ${f.phase ?? 1} · ${fd}/${ft.length})"]`);
+    lines.push(`    ${fId}["${safeLabel(f.name)} (Phase ${f.phase ?? 1} · ${fd}/${ft.length})"]`);
     lines.push(`    ROOT --> ${fId}`);
     for (const t of ft) {
       const tId = `T_${safeNode(t.ref)}`;
@@ -668,22 +668,22 @@ function writeRoadmap(paths, data) {
   }
   lines.push("```");
   lines.push("");
-  lines.push("## Rincian Fitur, Sub-Fitur, dan Tasks");
+  lines.push("## Feature Details, Sub-Features, and Tasks");
   lines.push("");
 
   for (const f of data.features ?? []) {
     const ft = tasks.filter((t) => t.feature === f.id);
     const fd = ft.filter((t) => t.status === "done").length;
     const fStatus = computeFeatureStatus(ft);
-    lines.push(`### ${f.name} — Fase ${f.phase ?? 1} (${fStatus}, ${fd}/${ft.length} task)`);
-    if (f.description) lines.push(`- **Deskripsi:** ${f.description}`);
+    lines.push(`### ${f.name} — Phase ${f.phase ?? 1} (${fStatus}, ${fd}/${ft.length} tasks)`);
+    if (f.description) lines.push(`- **Description:** ${f.description}`);
     if ((f.subFeatures ?? []).length > 0) {
-      lines.push("- **Sub-Fitur:**");
+      lines.push("- **Sub-Features:**");
       for (const sf of f.subFeatures) lines.push(`  - ${sf}`);
     }
     lines.push("- **Tasks:**");
     if (ft.length === 0) {
-      lines.push("  - *(Belum ada task)*");
+      lines.push("  - *(No tasks yet)*");
     } else {
       for (const t of ft) {
         const icon = t.status === "done" ? "[x]" : t.status === "doing" ? "[~]" : t.status === "failed" ? "[!]" : "[ ]";
@@ -728,40 +728,40 @@ function cmdInit(paths, flags) {
   if (!existsSync(paths.wiki)) mkdirSync(paths.wiki, { recursive: true });
 
   if (!existsSync(paths.prd) || flags.force) {
-    const prdTemplate = `# PRD Komprehensif — ${projectName}
+    const prdTemplate = `# Comprehensive PRD — ${projectName}
 
-## 1. Ringkasan & Tujuan Produk
-- **Masalah Utama:** ...
-- **Solusi yang Dibangun:** ...
-- **Indikator Sukses:** ...
+## 1. Product Summary & Goals
+- **Core Problem:** ...
+- **Solution Being Built:** ...
+- **Success Indicators:** ...
 
-## 2. Target Pengguna & Peran (Roles)
-- **Pengguna Utama:** ...
+## 2. Target Users & Roles
+- **Primary User:** ...
 - **Admin / Owner:** ...
 
-## 3. Keputusan 7 Lapis Tech Stack
+## 3. 7-Layer Tech Stack Decisions
 - **Frontend:** ...
 - **Backend:** ...
 - **Database & ORM:** ...
 - **Backend API Layer:** ...
-- **Integrasi Frontend & Backend:** ...
+- **Frontend & Backend Integration:** ...
 - **Testing:** ...
 - **Deploy & Hosting:** ...
 
-## 4. Rancangan Visual & Prototipe (DESIGN.md -> Stitch)
+## 4. Visual Design & Prototype (DESIGN.md -> Stitch)
 - ...
 
-## 5. Daftar Fitur & Skenario Lengkap
-### Fitur 1: <Nama Fitur> (\`fitur-1\`)
-- **Tujuan:** ...
-- **Alur Pengguna:** ...
-- **Kriteria Penerimaan:**
+## 5. Feature List & Full Scenarios
+### Feature 1: <Feature Name> (\`feature-1\`)
+- **Goal:** ...
+- **User Flow:** ...
+- **Acceptance Criteria:**
   - [ ] ...
 
-## 6. Model Data & Keamanan Awal
+## 6. Data Model & Initial Security
 - ...
 
-## 7. Non-Goals (Di Luar Ruang Lingkup Saat Ini)
+## 7. Non-Goals (Out of Scope for Now)
 - ...
 `;
     writeFileSync(paths.prd, prdTemplate, "utf8");
@@ -776,8 +776,8 @@ function cmdInit(paths, flags) {
   if (!existsSync(paths.erdJson) || flags.force) {
     const templateErd = readOptionalJson(join(RESOURCES_DIR, "erd-schema.json"), {
       updatedAt: nowIso(),
-      engine: "Belum dipilih",
-      engineReason: "Diskusikan pilihan RDBMS pada Tahap 1/3 sebelum membuat tabel.",
+      engine: "Not chosen yet",
+      engineReason: "Discuss the RDBMS choice in Stage 1/3 before creating tables.",
       tables: [],
       relations: [],
     });
@@ -806,7 +806,7 @@ function cmdInit(paths, flags) {
     writeAllOutputs(paths, existing);
   }
 
-  printVisualCard("INIT", `Fullstack Studio siap di ${paths.dirName}/`, [
+  printVisualCard("INIT", `Fullstack Studio ready in ${paths.dirName}/`, [
     `PRD       : ${paths.dirName}/${PRD_FILE}`,
     `TechStack : ${paths.dirName}/${TECHSTACK_JSON_FILE}`,
     `ERD       : ${paths.dirName}/${ERD_JSON_FILE} & ${ERD_MD_FILE}`,
@@ -894,10 +894,10 @@ function cmdIndex(paths, flags) {
     return;
   }
 
-  printVisualCard("INDEX PASS 1", `Scan kode lokal selesai (${files.length} file)`, [
-    `Pending ditulis ke : ${paths.dirName}/${PENDING_FILE}`,
-    `Perlu ringkasan    : ${pending.length} (dilewati sama: ${unchanged})`,
-    `Langkah berikut    : Tulis ringkasan Bahasa Indonesia ke ${paths.dirName}/${SUMMARIES_FILE}`,
+  printVisualCard("INDEX PASS 1", `Local code scan complete (${files.length} files)`, [
+    `Pending written to : ${paths.dirName}/${PENDING_FILE}`,
+    `Needs summary     : ${pending.length} (skipped unchanged: ${unchanged})`,
+    `Next step          : Write English summaries to ${paths.dirName}/${SUMMARIES_FILE}`,
   ]);
 }
 
@@ -946,7 +946,7 @@ function parsePrdSections(raw) {
 function cmdPrd(paths, flags) {
   const prdPath = existsSync(paths.prd) ? paths.prd : (existsSync(paths.docsPrd) ? paths.docsPrd : null);
   if (!prdPath) {
-    failExit(`PRD belum ditemukan di ${paths.dirName}/${PRD_FILE} atau docs/${PRD_FILE}.`);
+    failExit(`PRD not found at ${paths.dirName}/${PRD_FILE} or docs/${PRD_FILE}.`);
   }
   const raw = readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "");
   const sections = parsePrdSections(raw);
@@ -969,7 +969,7 @@ function cmdPrd(paths, flags) {
       picks.some((p) => String(s.index) === p || s.slug === p || s.slug.includes(p)),
     );
     if (matched.length === 0) {
-      failExit(`Section '${flags.section}' tidak ditemukan. Cek dengan: prd --outline`);
+      failExit(`Section '${flags.section}' not found. Check with: prd --outline`);
     }
     for (const m of matched) {
       console.log(m.content);
@@ -985,7 +985,7 @@ function cmdValidate(paths) {
   const data = readTasks(paths);
   const errors = validateData(data);
   if (errors.length > 0) {
-    console.error(`✗ Validasi ${paths.dirName}/${TASKS_FILE} gagal:`);
+    console.error(`✗ Validation of ${paths.dirName}/${TASKS_FILE} failed:`);
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
@@ -994,7 +994,7 @@ function cmdValidate(paths) {
   const doingCount = data.tasks.filter((t) => t.status === "doing").length;
   const doneCount = data.tasks.filter((t) => t.status === "done").length;
   const failedCount = data.tasks.filter((t) => t.status === "failed").length;
-  printVisualCard("TASKS VALIDATED", `${data.features.length} fitur, ${data.tasks.length} task`, [
+  printVisualCard("TASKS VALIDATED", `${data.features.length} features, ${data.tasks.length} tasks`, [
     `Created: ${todoCount} | In Progress: ${doingCount} | Done: ${doneCount} | Failed: ${failedCount}`,
     `Roadmap  : ${paths.dirName}/${ROADMAP_FILE}`,
     `Kanban   : ${paths.dirName}/${BOARD_FILE}`,
@@ -1055,10 +1055,10 @@ function computeNext(data, flags) {
   if (prev) {
     if (runnable.phase > prev.phase) {
       crossed = true;
-      reason = `Phase ${prev.phase} selesai -> masuk Phase ${runnable.phase}`;
+      reason = `Phase ${prev.phase} complete -> entering Phase ${runnable.phase}`;
     } else if (runnable.phase === prev.phase && runnable.layer !== prev.layer) {
       crossed = true;
-      reason = `Layer ${prev.layer} (Phase ${prev.phase}) selesai -> masuk Layer ${runnable.layer}`;
+      reason = `Layer ${prev.layer} (Phase ${prev.phase}) complete -> entering Layer ${runnable.layer}`;
     }
   }
 
@@ -1089,7 +1089,7 @@ function computeNext(data, flags) {
 function cmdNext(paths, flags) {
   const data = readTasks(paths);
   const errors = validateData(data);
-  if (errors.length > 0) failExit(`tasks.json tidak valid:\n- ${errors.join("\n- ")}`);
+  if (errors.length > 0) failExit(`tasks.json is invalid:\n- ${errors.join("\n- ")}`);
 
   const result = computeNext(data, flags);
   if (flags.json) {
@@ -1098,11 +1098,11 @@ function cmdNext(paths, flags) {
   }
 
   if (result.done) {
-    printVisualCard("ALL DONE", `Semua task selesai (${result.progress.completed}/${result.progress.total})`);
+    printVisualCard("ALL DONE", `All tasks complete (${result.progress.completed}/${result.progress.total})`);
     return;
   }
   if (!result.task) {
-    printVisualCard("BLOCKED", "Tidak ada task yang siap jalan", (result.blockedBy ?? []).map((b) => `${b.ref}: ${b.reason}`));
+    printVisualCard("BLOCKED", "No task is ready to run", (result.blockedBy ?? []).map((b) => `${b.ref}: ${b.reason}`));
     return;
   }
   const t = result.task;
@@ -1121,7 +1121,7 @@ function cmdNext(paths, flags) {
 
 function findTask(paths, data, ref) {
   const task = (data.tasks ?? []).find((t) => t.ref === ref);
-  if (!task) failExit(`Task '${ref}' tidak ditemukan di ${paths.dirName}/${TASKS_FILE}.`);
+  if (!task) failExit(`Task '${ref}' not found in ${paths.dirName}/${TASKS_FILE}.`);
   return task;
 }
 
@@ -1131,7 +1131,7 @@ function appendLog(task, action, note) {
 }
 
 function cmdGet(paths, ref, flags) {
-  if (!ref) failExit("Gunakan: studio.mjs get <ref>");
+  if (!ref) failExit("Usage: studio.mjs get <ref>");
   const data = readTasks(paths);
   const task = findTask(paths, data, ref);
   if (flags.json) {
@@ -1154,23 +1154,23 @@ function cmdGet(paths, ref, flags) {
 }
 
 function cmdStart(paths, ref, flags) {
-  if (!ref) failExit("Gunakan: studio.mjs start <ref>");
+  if (!ref) failExit("Usage: studio.mjs start <ref>");
   const data = readTasks(paths);
   const active = (data.tasks ?? []).find((t) => t.status === "doing" && t.ref !== ref);
   if (active && !flags.force) {
-    failExit(`Task '${active.ref}' masih berstatus 'doing'. Selesaikan atau fail dulu sebelum memulai task baru.`);
+    failExit(`Task '${active.ref}' is still 'doing'. Complete or fail it before starting a new task.`);
   }
   const task = findTask(paths, data, ref);
   if (task.status === "done") {
-    failExit(`Task '${ref}' sudah 'done'. Gunakan 'reset' dulu bila ingin mengulang.`);
+    failExit(`Task '${ref}' is already 'done'. Use 'reset' first to repeat it.`);
   }
   const missingDeps = unmetDependencies(data, task);
   if (missingDeps.length > 0 && !flags.force) {
-    failExit(`Task '${ref}' terkunci — dependency belum done: ${missingDeps.join(", ")}`);
+    failExit(`Task '${ref}' is locked — dependencies not done yet: ${missingDeps.join(", ")}`);
   }
   task.status = "doing";
   task.startedAt = task.startedAt || nowIso();
-  appendLog(task, "start", "Task dimulai");
+  appendLog(task, "start", "Task started");
   saveTasks(paths, data);
   printVisualCard("IN PROGRESS", `${task.ref} — ${task.title}`, [
     `Phase ${task.phase} | Layer: ${task.layer} | Visual: ${paths.dirName}/${BOARD_HTML_FILE}`,
@@ -1178,12 +1178,12 @@ function cmdStart(paths, ref, flags) {
 }
 
 function cmdComplete(paths, ref, flags) {
-  if (!ref) failExit("Gunakan: studio.mjs complete <ref> [--note \"...\"]");
+  if (!ref) failExit("Usage: studio.mjs complete <ref> [--note \"...\"]");
   const data = readTasks(paths);
   const task = findTask(paths, data, ref);
   task.status = "done";
   task.completedAt = nowIso();
-  const note = typeof flags.note === "string" ? flags.note : "Task selesai diverifikasi";
+  const note = typeof flags.note === "string" ? flags.note : "Task completed and verified";
   appendLog(task, "complete", note);
   data.lastCompleted = {
     ref: task.ref,
@@ -1201,49 +1201,49 @@ function cmdComplete(paths, ref, flags) {
 }
 
 function cmdFail(paths, ref, reason) {
-  if (!ref || !reason) failExit('Gunakan: studio.mjs fail <ref> "<alasan>"');
+  if (!ref || !reason) failExit('Usage: studio.mjs fail <ref> "<reason>"');
   const data = readTasks(paths);
   const task = findTask(paths, data, ref);
   task.status = "failed";
   appendLog(task, "fail", reason);
   saveTasks(paths, data);
   printVisualCard("TASK FAILED", `${task.ref} — ${task.title}`, [
-    `Alasan: ${reason}`,
-    `Retry : node studio.mjs retry "${task.ref}" --note "Perbaikan..."`,
+    `Reason: ${reason}`,
+    `Retry : node studio.mjs retry "${task.ref}" --note "Fix applied..."`,
   ]);
 }
 
 function cmdRetry(paths, ref, flags) {
-  if (!ref) failExit('Gunakan: studio.mjs retry <ref> [--note "<perbaikan>"] [--force]');
+  if (!ref) failExit('Usage: studio.mjs retry <ref> [--note "<fix>"] [--force]');
   const data = readTasks(paths);
   const active = (data.tasks ?? []).find((t) => t.status === "doing" && t.ref !== ref);
   if (active && !flags.force) {
-    failExit(`Task '${active.ref}' masih berstatus 'doing'. Selesaikan atau fail dulu sebelum retry.`);
+    failExit(`Task '${active.ref}' is still 'doing'. Complete or fail it before retrying.`);
   }
   const task = findTask(paths, data, ref);
   if (task.status === "done" && !flags.force) {
-    failExit(`Task '${ref}' sudah 'done'. Gunakan --force bila benar-benar ingin mengulang.`);
+    failExit(`Task '${ref}' is already 'done'. Use --force if you really want to repeat it.`);
   }
-  const note = typeof flags.note === "string" ? flags.note : "Mengulangi task setelah perbaikan kendala";
+  const note = typeof flags.note === "string" ? flags.note : "Retrying task after fixing the blocker";
   task.status = "doing";
   task.startedAt = nowIso();
   appendLog(task, "retry", note);
   saveTasks(paths, data);
   printVisualCard("RETRY IN PROGRESS", `${task.ref} — ${task.title}`, [
-    `Perbaikan : ${note}`,
-    `Visual    : ${paths.dirName}/${BOARD_HTML_FILE}`,
+    `Fix    : ${note}`,
+    `Visual : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
 }
 
 function cmdReset(paths, ref, reason, flags) {
-  if (!ref) failExit('Gunakan: studio.mjs reset <ref> ["<alasan>"] [--yes]');
+  if (!ref) failExit('Usage: studio.mjs reset <ref> ["<reason>"] [--yes]');
   const data = readTasks(paths);
   const task = findTask(paths, data, ref);
   if (task.status === "done" && !flags.yes) {
-    failExit(`Task '${ref}' sudah berstatus 'done'. Tambahkan --yes setelah pengguna mengonfirmasi reset.`);
+    failExit(`Task '${ref}' is already 'done'. Add --yes after the user confirms the reset.`);
   }
   task.status = "todo";
-  appendLog(task, "reset", reason || "Dikembalikan ke todo");
+  appendLog(task, "reset", reason || "Returned to todo");
   saveTasks(paths, data);
   printVisualCard("RESET TO CREATED", `${task.ref} — ${task.title}`);
 }
@@ -1277,7 +1277,7 @@ function cmdStatus(paths, flags) {
     lines.push(`Next Up : ${next.task.ref} [Phase ${next.task.phase}/${next.task.layer}]`);
     if (next.checkpoint.crossed) lines.push(`Pause   : ${next.checkpoint.reason}`);
   } else {
-    lines.push("State   : BLOCKED (cek task failed atau dependency)");
+    lines.push("State   : BLOCKED (check failed tasks or dependencies)");
   }
   lines.push(`Roadmap : ${paths.dirName}/${ROADMAP_FILE}`);
   lines.push(`Boards  : ${paths.dirName}/${BOARD_FILE} & ${paths.dirName}/${BOARD_HTML_FILE}`);
@@ -1287,7 +1287,7 @@ function cmdStatus(paths, flags) {
 function cmdRoadmap(paths, flags) {
   const data = readTasks(paths);
   const errors = validateData(data);
-  if (errors.length > 0) failExit(`tasks.json tidak valid:\n- ${errors.join("\n- ")}`);
+  if (errors.length > 0) failExit(`tasks.json is invalid:\n- ${errors.join("\n- ")}`);
   writeAllOutputs(paths, data);
 
   const tasks = sortTasks(data, data.tasks ?? []);
@@ -1310,12 +1310,12 @@ function cmdRoadmap(paths, flags) {
     return;
   }
 
-  printVisualCard("ROADMAP SYNCED", `${data.project || basename(paths.root)} (${summary.length} fitur)`, [
+  printVisualCard("ROADMAP SYNCED", `${data.project || basename(paths.root)} (${summary.length} features)`, [
     `Markdown : ${paths.dirName}/${ROADMAP_FILE}`,
     `Visual   : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
   for (const s of summary) {
-    console.log(`- [FASE ${s.phase}] ${s.name} (${s.status}) -> ${s.subFeatures.length} sub-fitur | ${s.tasksDone}/${s.tasksTotal} tasks`);
+    console.log(`- [PHASE ${s.phase}] ${s.name} (${s.status}) -> ${s.subFeatures.length} sub-features | ${s.tasksDone}/${s.tasksTotal} tasks`);
   }
 }
 
@@ -1338,7 +1338,7 @@ function cmdLesson(paths, subcmd, flags) {
     const summary = typeof flags.summary === "string" ? flags.summary.trim() : "";
     const action = typeof flags.action === "string" ? flags.action.trim() : "";
     if (!summary || !action) {
-      failExit('Gunakan: studio.mjs lesson add --phase <n> --category <preference|mistake|guardrail|architecture> --summary "..." --action "..." [--scope project|global] [--trigger "..."] [--synced]');
+      failExit('Usage: studio.mjs lesson add --phase <n> --category <preference|mistake|guardrail|architecture> --summary "..." --action "..." [--scope project|global] [--trigger "..."] [--synced]');
     }
     const phaseNum = flags.phase ? Number(flags.phase) : 1;
     const entry = {
@@ -1358,9 +1358,9 @@ function cmdLesson(paths, subcmd, flags) {
     const taskData = existsSync(paths.tasks) ? readTasks(paths) : { project: basename(paths.root), features: [], tasks: [] };
     writeAllOutputs(paths, taskData);
     printVisualCard("LESSON LOGGED", entry.summary, [
-      `Kategori    : ${entry.category} (${entry.scope})`,
-      `Tindakan AI : ${entry.action}`,
-      `Supermemory : ${entry.supermemorySynced ? "Tersinkron" : "Lokal"}`,
+      `Category    : ${entry.category} (${entry.scope})`,
+      `AI Action   : ${entry.action}`,
+      `Supermemory : ${entry.supermemorySynced ? "Synced" : "Local"}`,
       `Visual      : ${paths.dirName}/${BOARD_HTML_FILE}`,
     ]);
     return;
@@ -1370,12 +1370,12 @@ function cmdLesson(paths, subcmd, flags) {
     console.log(JSON.stringify(current, null, 2));
     return;
   }
-  printVisualCard("LESSONS & AI SELF-IMPROVE", `${current.entries.length} catatan tersimpan`, [
+  printVisualCard("LESSONS & AI SELF-IMPROVE", `${current.entries.length} notes saved`, [
     `File JSON : ${paths.dirName}/${LESSONS_JSON_FILE}`,
     `Markdown  : ${paths.dirName}/${LESSONS_MD_FILE}`,
   ]);
   for (const e of current.entries) {
-    console.log(`- [Fase ${e.phase} · ${e.category}] ${e.summary} -> ${e.action}`);
+    console.log(`- [Phase ${e.phase} · ${e.category}] ${e.summary} -> ${e.action}`);
   }
 }
 
@@ -1385,21 +1385,21 @@ function printHelp() {
 Usage: node studio.mjs <command> [args] [options]
 
 Commands:
-  init [--name "App"] [--force]     Buat .studio/ (PRD, TechStack, ERD, Tasks, Roadmap, Board, Wiki)
-  index [--if-changed] [--json]     Scan kode lokal tahap 1 ke .studio/pending.json (bebas rahasia)
-  prd [--outline | --section <id>]  Baca PRD lengkap atau per bab agar hemat token
-  roadmap [--json]                  Sinkronkan & tampilkan pohon Roadmap (ROADMAP.md + board.html)
-  lesson add|list [options]         Catat pelajaran Self-Improve AI ke lessons.json + LESSONS.md
-  validate                          Validasi tasks.json & render semua MD + board.html
-  status [--json]                   Tampilkan visual status progres & task berikutnya
-  next [--json] [--feature <id>]    Ambil SATU task berikutnya (phase -> layer -> feature -> pos)
-  get <ref> [--json]                Tampilkan detail lengkap & log satu task
-  start <ref> [--force]             Tandai task 'doing' & perbarui Roadmap + Board
-  retry <ref> [--note "..."]        Ulangi task 'failed' menjadi 'doing' & catat perbaikan
-  complete <ref> [--note "..."]     Tandai task 'done' & perbarui Roadmap + Board
-  fail <ref> "<alasan>"             Tandai task 'failed' & perbarui Roadmap + Board
-  reset <ref> ["alasan"] [--yes]    Kembalikan task ke 'todo' (--yes wajib bila done)
-  board                             Render ulang ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
+  init [--name "App"] [--force]     Create .studio/ (PRD, TechStack, ERD, Tasks, Roadmap, Board, Wiki)
+  index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
+  prd [--outline | --section <id>]  Read the full PRD or one section to save tokens
+  roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
+  lesson add|list [options]         Log AI Self-Improve lessons to lessons.json + LESSONS.md
+  validate                          Validate tasks.json & render all MD + board.html
+  status [--json]                   Show visual progress status & the next task
+  next [--json] [--feature <id>]    Get the ONE next task (phase -> layer -> feature -> pos)
+  get <ref> [--json]                Show full details & log of one task
+  start <ref> [--force]             Mark task 'doing' & update Roadmap + Board
+  retry <ref> [--note "..."]        Turn a 'failed' task back to 'doing' & log the fix
+  complete <ref> [--note "..."]     Mark task 'done' & update Roadmap + Board
+  fail <ref> "<reason>"             Mark task 'failed' & update Roadmap + Board
+  reset <ref> ["reason"] [--yes]    Return task to 'todo' (--yes required if done)
+  board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
 `);
 }
 

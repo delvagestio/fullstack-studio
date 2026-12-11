@@ -1,40 +1,40 @@
-# Tahap 2 — Frontend Development (2A Prototype + 2B Code)
+# Stage 2 — Frontend Development (2A Prototype + 2B Code)
 
-Tahap Frontend terbagi menjadi dua gerbang yang berurutan: mengunci prototipe desain visual terlebih dahulu (2A), lalu membangun kode UI dengan data tiruan tanpa backend (2B).
+The Frontend stage has two sequential gates: first lock the visual design prototype (2A), then build the UI code with mock data and no backend (2B).
 
-## Tahap 2A — Frontend Prototype (`DESIGN.md` -> Stitch MCP)
+## Stage 2A — Frontend Prototype (`DESIGN.md` -> Stitch MCP)
 
-Jalankan tahap ini setelah tech stack frontend disetujui pada Tahap 1. Format hasil prototipe menyesuaikan tech stack pilihan pengguna dan **tidak wajib** berupa HTML dan CSS murni (bisa berupa React/TSX, Tailwind, Vue, Flutter, atau aset Stitch sesuai target stack).
+Run this stage after the frontend tech stack is approved in Stage 1. The prototype output format follows the user's chosen tech stack and is **not required** to be plain HTML and CSS (it can be React/TSX, Tailwind, Vue, Flutter, or Stitch assets depending on the target stack).
 
-1. **Tanyakan preferensi visual pengguna secara singkat (jika belum terkunci di PRD):**
-   - Suasana antarmuka (misal bersih minimal, padat data seperti dashboard SaaS, hangat editorial, atau gelap modern).
-   - Warna utama merek, jenis huruf yang disukai, atau referensi website/aplikasi yang diinginkan.
-2. **Tulis `DESIGN.md` terlebih dahulu:**
-   - Susun file `DESIGN.md` di root proyek (atau `.studio/DESIGN.md`) berisi Visual Theme & Atmosphere, Color Palette + kode Hex + peran fungsi, Typography Rules, Component Stylings, dan Layout Principles.
-   - Tunjukkan ringkasan `DESIGN.md` kepada pengguna untuk disetujui sebelum dikirim ke Stitch.
-3. **Kirim `DESIGN.md` ke Stitch MCP & buat prototipe visual:**
-   - Rujuk alur skill `stitch-ui-workflow` dan `stitch-generate-design`:
-     - Pilih atau buat proyek Stitch (`list_projects` / `create_project`).
-     - Panggil `upload_design_md` dengan konten `DESIGN.md` (base64 UTF-8).
-     - Panggil `create_design_system_from_design_md` agar sistem desain resmi terbentuk pada Stitch.
-     - Panggil `generate_screen_from_text` dengan prompt terstruktur (tanpa mengulang kode hex agar tidak bentrok dengan Design System proyek) untuk menghasilkan layar inti sesuai target `deviceType` (`DESKTOP`, `MOBILE`, `TABLET`, `AGNOSTIC`).
-     - Unduh **seluruh** HTML layar yang sudah dibuat memakai `download_file` Stitch MCP ke `.stitch/designs/<screenId>.html`, lalu jalankan `node $STUDIO board` agar setiap halaman langsung tampil otomatis pada tab **Design** di `.studio/board.html`.
-     - **Verifikasi Wajib Otomatis:** Pastikan `.stitch/designs/` terisi file `.html` (atau gambar) sesuai jumlah layar di `.stitch/metadata.json`. Jika belum muncul di tab Design, langsung unduh ulang yang kurang dan jalankan `node $STUDIO board` sampai seluruh halaman tampil tanpa perlu diminta ulang oleh pengguna.
-     - Lakukan `edit_screens` atau `generate_variants` bila pengguna meminta revisi visual, lalu unduh ulang file HTML terbarunya dan jalankan `node $STUDIO board`.
-4. **Gerbang Persetujuan 2A:** Pastikan pengguna menyetujui hasil prototipe layar pada Stitch sebelum menulis kode aplikasi di Tahap 2B.
+1. **Briefly ask the user about visual preferences (if not already locked in the PRD):**
+   - Interface mood (for example clean minimal, data-dense like a SaaS dashboard, warm editorial, or modern dark).
+   - Primary brand color, preferred typefaces, or reference websites/apps.
+2. **Write `DESIGN.md` first:**
+   - Create a `DESIGN.md` file in the project root (or `.studio/DESIGN.md`) containing Visual Theme & Atmosphere, Color Palette + Hex codes + functional roles, Typography Rules, Component Stylings, and Layout Principles.
+   - Show the user a summary of `DESIGN.md` for approval before sending it to Stitch.
+3. **Send `DESIGN.md` to Stitch MCP & generate the visual prototype:**
+   - Follow the `stitch-ui-workflow` and `stitch-generate-design` skill flows:
+     - Select or create a Stitch project (`list_projects` / `create_project`).
+     - Call `upload_design_md` with the `DESIGN.md` content (base64 UTF-8).
+     - Call `create_design_system_from_design_md` so the official design system is created in Stitch.
+     - Call `generate_screen_from_text` with a structured prompt (without repeating hex codes, to avoid conflicts with the project's Design System) to generate the core screens for the target `deviceType` (`DESKTOP`, `MOBILE`, `TABLET`, `AGNOSTIC`).
+     - Download **all** generated screen HTML using the Stitch MCP `download_file` to `.stitch/designs/<screenId>.html`, then run `node $STUDIO board` so each page appears automatically in the **Design** tab of `.studio/board.html`.
+     - **Mandatory automatic verification:** Make sure `.stitch/designs/` contains `.html` (or image) files matching the number of screens in `.stitch/metadata.json`. If any are missing from the Design tab, download the missing ones again and run `node $STUDIO board` until every page appears, without waiting for the user to ask again.
+     - Run `edit_screens` or `generate_variants` when the user requests visual revisions, then re-download the latest HTML files and run `node $STUDIO board`.
+4. **2A Approval Gate:** Make sure the user approves the screen prototypes in Stitch before writing any application code in Stage 2B.
 
-## Tahap 2B — Frontend Code (Framework Pilihan + Data Tiruan)
+## Stage 2B — Frontend Code (Chosen Framework + Mock Data)
 
-Bangun antarmuka menggunakan **tech stack frontend yang sudah disepakati pada Tahap 1** (bukan terpaku pada Next.js atau TanStack saja).
+Build the interface using the **frontend tech stack agreed in Stage 1** (not locked to Next.js or TanStack only).
 
-1. **Siapkan proyek frontend:** Scaffold atau verifikasi proyek sesuai stack pilihan (Next.js, Vite + React/Vue/Svelte, Astro, Laravel Blade/Inertia, Nuxt, Flutter, atau stack lainnya) serta terapkan token warna, huruf, dan spasi dari `DESIGN.md`.
-2. **Bangun UI per task (`layer: "frontend"`):**
-   - Pecahkan antarmuka menjadi komponen modular yang rapi dan responsif untuk desktop serta mobile (rujuk `responsive-design` dan `frontend-tailwind`/`shadcn-ui` bila memakai Tailwind).
-   - **Gunakan data tiruan/mock lokal saja:** Simpan data contoh pada file mock terpisah yang mudah dihapus nanti (misal `src/mocks/`), dengan bentuk struktur (*contract/DTO*) yang cocok dengan rancangan API pada Tahap 1 & Tahap 3.
-   - Sertakan seluruh state UI nyata: *loading skeleton*, *empty state*, *validation error*, dan *success feedback*.
-   - **Jangan** membuat migrasi database atau logika server nyata pada tahap ini agar antarmuka cepat diuji dan direvisi pengguna.
-3. **Poles & Audit Tampilan (Opsional sesuai pilihan):**
-   - Jika proyek berupa dashboard SaaS atau aplikasi web interaktif, gunakan `impeccable` (`/impeccable critique`, `polish`, `audit`) untuk membersihkan tata letak dan kontras.
-   - Jika proyek berupa halaman profil perusahaan/landing page, gunakan `design-taste-frontend`.
-    - **Anti-slop (opsional, hanya bila sudah terpasang):** Jika skill `antislop` tersedia, muat sesuai kebutuhan. `antislop-ui` untuk warna, tata letak, komponen, dan gerak. `antislop-human` untuk kontras, keyboard, dan fokus. `antislop-layoutmobile` untuk tata letak responsif. `antislop-copywriting` untuk teks antarmuka. `antislop-code` untuk membersihkan komentar kode. `antislop-pixel` hanya bila pengguna ingin meniru UI dari gambar atau tautan. Jika tidak terpasang, lewati tanpa error dan jangan mengunduhnya sendiri.
-4. **Checkpoint Lapisan Frontend:** Setelah semua task `layer: "frontend"` berstatus `done`, berhentikan eksekusi sejenak, jalankan server lokal hanya bila pengguna meminta atau izinkan pengguna mengecek langsung di browser, lalu tunggu konfirmasi sebelum masuk ke Tahap 3.
+1. **Set up the frontend project:** Scaffold or verify the project for the chosen stack (Next.js, Vite + React/Vue/Svelte, Astro, Laravel Blade/Inertia, Nuxt, Flutter, or another stack) and apply the color, typography, and spacing tokens from `DESIGN.md`.
+2. **Build the UI per task (`layer: "frontend"`):**
+   - Break the interface into clean, modular components that are responsive on desktop and mobile (see `responsive-design` and `frontend-tailwind`/`shadcn-ui` when using Tailwind).
+   - **Use local mock data only:** Keep sample data in separate mock files that are easy to remove later (for example `src/mocks/`), with a structure (*contract/DTO*) that matches the API design from Stage 1 & Stage 3.
+   - Include all real UI states: *loading skeleton*, *empty state*, *validation error*, and *success feedback*.
+   - **Do not** create database migrations or real server logic in this stage, so the interface can be tested and revised quickly by the user.
+3. **Polish & Visual Audit (optional, depending on user choice):**
+   - If the project is a SaaS dashboard or an interactive web app, use `impeccable` (`/impeccable critique`, `polish`, `audit`) to clean up layout and contrast.
+   - If the project is a company profile page or landing page, use `design-taste-frontend`.
+   - **Anti-slop (optional, only if installed):** If the `antislop` skill is available, load it as needed. `antislop-ui` for color, layout, components, and motion. `antislop-human` for contrast, keyboard, and focus. `antislop-layoutmobile` for responsive layout. `antislop-copywriting` for interface text. `antislop-code` for cleaning up code comments. `antislop-pixel` only when the user wants to replicate a UI from an image or link. If not installed, skip without error and do not download it yourself.
+4. **Frontend Layer Checkpoint:** After all `layer: "frontend"` tasks are `done`, pause execution, start a local server only if the user asks or lets you, so they can check directly in the browser, then wait for confirmation before moving on to Stage 3.

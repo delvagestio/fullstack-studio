@@ -1,24 +1,24 @@
-# Panduan Prompt Fullstack Studio — <Nama Proyek>
+# Fullstack Studio Prompt Guide — <Project Name>
 
-Gunakan prompt di bawah ini secara berurutan agar agen AI bekerja rapi, bertanya dulu sebelum mengambil keputusan besar, dan selalu terverifikasi.
+Use the prompts below in order so the AI agent works cleanly, asks before making major decisions, and always verifies its work.
 
-## Tahap 1 — Planning & Kunci Tech Stack
-> "Gunakan skill fullstack-studio Tahap 1. Tolong wawancara saya secara detail untuk menyusun PRD lengkap, Non-Goals, diagram alur, dan memilih 7 lapis tech stack beserta rekomendasinya sebelum membuat Kanban."
+## Stage 1 — Planning & Locking the Tech Stack
+> "Use the fullstack-studio skill, Stage 1. Please interview me in detail to build a complete PRD, Non-Goals, flow diagrams, and to choose the 7-layer tech stack with your recommendations before creating the Kanban."
 
-## Tahap 2A — Frontend Prototype (DESIGN.md -> Stitch)
-> "Masuk Tahap 2A. Tolong susun DESIGN.md terlebih dahulu berdasarkan preferensi saya, minta persetujuan, lalu kirim ke Stitch MCP untuk membuat prototipe layar inti."
+## Stage 2A — Frontend Prototype (DESIGN.md -> Stitch)
+> "Enter Stage 2A. Please write DESIGN.md first based on my preferences, ask for my approval, then send it to Stitch MCP to create prototypes of the core screens."
 
-## Tahap 2B — Frontend Code (Data Tiruan)
-> "Prototipe Stitch sudah cocok. Masuk Tahap 2B: pasang framework sesuai tech stack pilihan kita, bangun seluruh halaman memakai data tiruan tanpa backend dulu, lalu berhenti pada checkpoint agar saya bisa mengecek tampilannya."
+## Stage 2B — Frontend Code (Mock Data)
+> "The Stitch prototype looks right. Enter Stage 2B: install the framework for our chosen tech stack, build all pages with mock data and no backend yet, then stop at a checkpoint so I can review the UI."
 
-## Tahap 3 — Backend Development
-> "Tampilan frontend sudah oke. Masuk Tahap 3: jelaskan rancangan skema database, susunan tabel, migrasi, API layer, dan autentikasi aman beserta rekomendasinya, tunggu persetujuan saya, lalu kerjakan task backend."
+## Stage 3 — Backend Development
+> "The frontend looks good. Enter Stage 3: explain the database schema design, table layout, migrations, API layer, and secure authentication along with your recommendations, wait for my approval, then work on the backend tasks."
 
-## Tahap 4 — Integration (Data Real / Produksi)
-> "Masuk Tahap 4. Tawarkan opsi integrasi yang sesuai dengan tech stack kita, tunggu pilihan saya, lalu sambungkan semua UI ke endpoint nyata dan hapus seluruh data dummy serta hentikan seeding palsu."
+## Stage 4 — Integration (Real / Production Data)
+> "Enter Stage 4. Offer integration options that fit our tech stack, wait for my choice, then connect all UI to real endpoints, remove all dummy data, and stop any fake seeding."
 
-## Tahap 5 — Testing & Quality Gate
-> "Masuk Tahap 5. Tanyakan cakupan pengujian kepada saya (tes otomatis, audit kualitas web, QA browser, serta k6 atau pentest dasar jika perlu) lalu jalankan verifikasi sesuai pilihan saya."
+## Stage 5 — Testing & Quality Gate
+> "Enter Stage 5. Ask me for the testing scope (automated tests, web quality audit, browser QA, and basic k6 or pentest if needed), then run the verification based on my choices."
 
-## Tahap 6 — Deploy & Simpan ke Supermemory
-> "Masuk Tahap 6. Berikan rekomendasi target deploy yang cocok, verifikasi build produksi, sinkronkan seluruh dokumentasi, simpan ringkasan proyek ke Supermemory, lalu tanyakan izin sebelum git push."
+## Stage 6 — Deploy & Save to Supermemory
+> "Enter Stage 6. Recommend a suitable deploy target, verify the production build, sync all documentation, save the project summary to Supermemory, then ask for permission before git push."

@@ -13,7 +13,7 @@ description: >-
 
 A complete six-stage engineering workflow, from a raw idea or an existing repository to a release-ready app, with no paid subscription service. All planning artifacts live in `.studio/` (or `.kanban/` for legacy projects) and `docs/`.
 
-> Language note: the stage guides in `references/` and the board UI are written in Indonesian. Chat replies should follow the user's language.
+> Language note: all skill instructions, stage guides, templates, schemas, CLI output, and the interactive `board.html` UI are in English. Always reply to the user in their preferred chat language.
 
 ## Core Principles (Mandatory)
 

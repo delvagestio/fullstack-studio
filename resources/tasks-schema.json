@@ -1,113 +1,113 @@
 {
   "version": 2,
-  "project": "NamaProyek",
+  "project": "ProjectName",
   "executionMode": "checkpoint",
   "createdAt": "2026-01-01T00:00:00.000Z",
   "updatedAt": "2026-01-01T00:00:00.000Z",
   "lastCompleted": null,
   "features": [
     {
-      "id": "autentikasi",
-      "name": "Autentikasi Pengguna",
+      "id": "authentication",
+      "name": "User Authentication",
       "phase": 1,
-      "description": "Login, register, dan proteksi sesi pengguna.",
+      "description": "Login, registration, and user session protection.",
       "subFeatures": [
-        "Halaman Masuk & Validasi Form",
-        "Registrasi Akun Baru",
-        "Manajemen Sesi & Logout",
-        "Pemulihan Kata Sandi"
+        "Login Page & Form Validation",
+        "New Account Registration",
+        "Session Management & Logout",
+        "Password Recovery"
       ]
     },
     {
-      "id": "dashboard-inti",
-      "name": "Dashboard Utama",
+      "id": "core-dashboard",
+      "name": "Main Dashboard",
       "phase": 2,
-      "description": "Ringkasan aktivitas harian dan metrik utama pengguna.",
+      "description": "Summary of daily activity and key user metrics.",
       "subFeatures": [
-        "Kartu Ringkasan Real-time",
-        "Filter Rentang Tanggal",
-        "Tindakan Cepat Harian"
+        "Real-time Summary Cards",
+        "Date Range Filter",
+        "Daily Quick Actions"
       ]
     }
   ],
   "tasks": [
     {
-      "ref": "autentikasi/desain-stitch-login",
-      "title": "Susun DESIGN.md & prototipe Stitch layar login",
-      "feature": "autentikasi",
+      "ref": "authentication/stitch-login-design",
+      "title": "Write DESIGN.md & Stitch prototype of the login screen",
+      "feature": "authentication",
       "phase": 1,
       "layer": "prototype",
       "position": 1,
       "status": "todo",
-      "description": "Tulis DESIGN.md lalu buat prototipe visual halaman login di Stitch MCP sesuai persetujuan pengguna.",
+      "description": "Write DESIGN.md, then create a visual prototype of the login page in Stitch MCP as approved by the user.",
       "dependsOn": [],
       "acceptanceCriteria": [
-        "File DESIGN.md disetujui pengguna",
-        "Layar login berhasil dibuat di Stitch MCP dan direview pengguna"
+        "DESIGN.md file is approved by the user",
+        "Login screen is created in Stitch MCP and reviewed by the user"
       ],
       "log": []
     },
     {
-      "ref": "autentikasi/buat-halaman-login",
-      "title": "Bangun halaman login dengan data tiruan",
-      "feature": "autentikasi",
+      "ref": "authentication/build-login-page",
+      "title": "Build the login page with mock data",
+      "feature": "authentication",
       "phase": 1,
       "layer": "frontend",
       "position": 1,
       "status": "todo",
-      "description": "Bangun UI halaman login sesuai stack frontend pilihan dengan validasi form, state loading/error, dan mock auth sementara.",
-      "dependsOn": ["autentikasi/desain-stitch-login"],
+      "description": "Build the login page UI using the chosen frontend stack, with form validation, loading/error states, and temporary mock auth.",
+      "dependsOn": ["authentication/stitch-login-design"],
       "acceptanceCriteria": [
-        "Form email dan password responsif di desktop dan mobile",
-        "Validasi input kosong menampilkan pesan error jelas"
+        "Email and password form is responsive on desktop and mobile",
+        "Empty input validation shows a clear error message"
       ],
       "log": []
     },
     {
-      "ref": "autentikasi/skema-dan-api-login",
-      "title": "Buat skema tabel users, migrasi, & API login aman",
-      "feature": "autentikasi",
+      "ref": "authentication/login-schema-and-api",
+      "title": "Create users table schema, migration, & secure login API",
+      "feature": "authentication",
       "phase": 1,
       "layer": "backend",
       "position": 1,
       "status": "todo",
-      "description": "Implementasikan tabel database, migrasi, endpoint login, validasi input, dan sesi aman setelah rancangan disetujui.",
-      "dependsOn": ["autentikasi/buat-halaman-login"],
+      "description": "Implement the database table, migration, login endpoint, input validation, and secure session once the design is approved.",
+      "dependsOn": ["authentication/build-login-page"],
       "acceptanceCriteria": [
-        "Migrasi database berhasil dijalankan di lokal",
-        "Kredensial valid mengembalikan sesi aktif, salah mengembalikan HTTP 401"
+        "Database migration runs successfully locally",
+        "Valid credentials return an active session, invalid ones return HTTP 401"
       ],
       "log": []
     },
     {
-      "ref": "autentikasi/integrasi-login-nyata",
-      "title": "Sambungkan UI login ke endpoint nyata & hapus mock",
-      "feature": "autentikasi",
+      "ref": "authentication/live-login-integration",
+      "title": "Connect the login UI to the real endpoint & remove mocks",
+      "feature": "authentication",
       "phase": 1,
       "layer": "integration",
       "position": 1,
       "status": "todo",
-      "description": "Hubungkan form login ke API backend nyata, hapus mock auth, dan hentikan seeding data palsu.",
-      "dependsOn": ["autentikasi/skema-dan-api-login"],
+      "description": "Connect the login form to the real backend API, remove mock auth, and stop seeding fake data.",
+      "dependsOn": ["authentication/login-schema-and-api"],
       "acceptanceCriteria": [
-        "Tidak ada lagi data dummy pada modul autentikasi",
-        "Login dan logout berjalan end-to-end dengan database nyata"
+        "No dummy data remains in the authentication module",
+        "Login and logout work end-to-end with a real database"
       ],
       "log": []
     },
     {
-      "ref": "dashboard-inti/prototipe-dashboard",
-      "title": "Buat prototipe & UI dashboard memakai data tiruan",
-      "feature": "dashboard-inti",
+      "ref": "core-dashboard/dashboard-prototype",
+      "title": "Build the dashboard prototype & UI with mock data",
+      "feature": "core-dashboard",
       "phase": 2,
       "layer": "frontend",
       "position": 1,
       "status": "todo",
-      "description": "Bangun komponen kartu ringkasan dan filter tanggal dengan data mock sementara.",
-      "dependsOn": ["autentikasi/integrasi-login-nyata"],
+      "description": "Build the summary card components and date filter with temporary mock data.",
+      "dependsOn": ["authentication/live-login-integration"],
       "acceptanceCriteria": [
-        "Kartu metrik tampil rapi di desktop dan mobile",
-        "Filter tanggal mengubah tampilan ringkasan secara instan"
+        "Metric cards display cleanly on desktop and mobile",
+        "Date filter updates the summary view instantly"
       ],
       "log": []
     }

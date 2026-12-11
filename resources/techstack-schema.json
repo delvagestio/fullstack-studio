@@ -1,83 +1,83 @@
 {
   "updatedAt": "2026-01-01T00:00:00.000Z",
-  "summary": "Alur kerja arsitektur Tech Stack bergaya n8n yang menjelaskan fungsi dan keterkaitan antara Frontend, API Layer, Auth, Backend, Database, serta Testing dan Deploy.",
+  "summary": "An n8n-style Tech Stack architecture flow that explains the function and relationships between Frontend, API Layer, Auth, Backend, Database, and Testing and Deploy.",
   "layers": [
     {
       "id": "frontend",
       "title": "Frontend",
-      "subtitle": "Layar Pengguna",
+      "subtitle": "User Screen",
       "accent": "#38bdf8",
       "col": 1,
       "row": 1,
-      "description": "Menampilkan halaman, tombol, dan formulir di layar pengguna secara responsif serta menyimpan cache lokal agar aplikasi terasa cepat.",
+      "description": "Displays pages, buttons, and forms responsively on the user's screen and keeps a local cache so the app feels fast.",
       "items": [
-        { "name": "React 19", "icon": "react", "role": "Library pembangun komponen UI interaktif" },
-        { "name": "Tailwind CSS", "icon": "tailwind", "role": "Pengatur tampilan, warna, dan tata letak" },
-        { "name": "TypeScript", "icon": "typescript", "role": "Penjaga keamanan tipe data di layar" }
+        { "name": "React 19", "icon": "react", "role": "Library for building interactive UI components" },
+        { "name": "Tailwind CSS", "icon": "tailwind", "role": "Controls appearance, colors, and layout" },
+        { "name": "TypeScript", "icon": "typescript", "role": "Guards data type safety on the screen" }
       ]
     },
     {
       "id": "api",
       "title": "API Layer",
-      "subtitle": "Jembatan Data",
+      "subtitle": "Data Bridge",
       "accent": "#a855f7",
       "col": 2,
       "row": 1,
-      "description": "Menjadi kurir terstandar antara layar Frontend dan mesin Backend memakai format JSON agar permintaan data cepat dan rapi.",
+      "description": "Acts as a standardized courier between the Frontend screen and the Backend engine using JSON so data requests stay fast and tidy.",
       "items": [
-        { "name": "REST JSON API", "icon": "api", "role": "Kontrak alamat endpoint data terstruktur" },
-        { "name": "TanStack Query", "icon": "query", "role": "Penyelaras cache dan pembaruan data otomatis" }
+        { "name": "REST JSON API", "icon": "api", "role": "Contract of structured data endpoint addresses" },
+        { "name": "TanStack Query", "icon": "query", "role": "Synchronizes cache and refreshes data automatically" }
       ]
     },
     {
       "id": "auth",
       "title": "Auth Layer",
-      "subtitle": "Gerbang Keamanan",
+      "subtitle": "Security Gate",
       "accent": "#f59e0b",
       "col": 2,
       "row": 2,
-      "description": "Memeriksa identitas pengguna, mengacak kata sandi, dan mengunci akses halaman rahasia agar hanya pihak berwenang yang boleh mengubah data.",
+      "description": "Verifies user identity, hashes passwords, and locks protected pages so only authorized parties can change data.",
       "items": [
-        { "name": "Session & Cookie", "icon": "auth", "role": "Pelindung sesi masuk pengguna" },
-        { "name": "Zod Validation", "icon": "zod", "role": "Penyaring input agar data rusak ditolak" }
+        { "name": "Session & Cookie", "icon": "auth", "role": "Protects the user's login session" },
+        { "name": "Zod Validation", "icon": "zod", "role": "Filters input so malformed data is rejected" }
       ]
     },
     {
       "id": "backend",
       "title": "Backend",
-      "subtitle": "Otak Server",
+      "subtitle": "Server Brain",
       "accent": "#6366f1",
       "col": 3,
       "row": 1,
-      "description": "Memproses seluruh logika bisnis aplikasi, menghitung aturan sistem, dan mengatur baca tulis data menuju basis data.",
+      "description": "Processes all application business logic, evaluates system rules, and manages reading and writing data to the database.",
       "items": [
-        { "name": "Node.js", "icon": "nodejs", "role": "Mesin eksekusi server utama" },
-        { "name": "Next.js / Express", "icon": "nextjs", "role": "Pengatur rute layanan dan logika server" }
+        { "name": "Node.js", "icon": "nodejs", "role": "Main server execution engine" },
+        { "name": "Next.js / Express", "icon": "nextjs", "role": "Handles service routes and server logic" }
       ]
     },
     {
       "id": "database",
       "title": "Database",
-      "subtitle": "Gudang RDBMS",
+      "subtitle": "RDBMS Storage",
       "accent": "#10b981",
       "col": 4,
       "row": 1,
-      "description": "Menyimpan data permanen dalam bentuk tabel saling terhubung agar riwayat transaksi dan akun tidak hilang atau rusak.",
+      "description": "Stores permanent data in interconnected tables so transaction and account history is not lost or corrupted.",
       "items": [
-        { "name": "PostgreSQL", "icon": "postgres", "role": "Basis data relasional utama berkeutuhan tinggi" }
+        { "name": "PostgreSQL", "icon": "postgres", "role": "Main relational database with high data integrity" }
       ]
     },
     {
       "id": "deploy-testing",
       "title": "Testing & Deploy",
-      "subtitle": "Uji & Rilis Live",
+      "subtitle": "Test & Go Live",
       "accent": "#f43f5e",
       "col": 4,
       "row": 2,
-      "description": "Menguji ketahanan fitur secara otomatis lalu mengemas aplikasi ke server produksi agar aman diakses pengguna nyata.",
+      "description": "Automatically tests feature resilience, then packages the app to a production server so real users can access it safely.",
       "items": [
-        { "name": "Vitest", "icon": "vitest", "role": "Uji unit dan logika otomatis" },
-        { "name": "Docker", "icon": "docker", "role": "Kontainer server siap rilis" }
+        { "name": "Vitest", "icon": "vitest", "role": "Automated unit and logic tests" },
+        { "name": "Docker", "icon": "docker", "role": "Release-ready server container" }
       ]
     }
   ],
@@ -85,38 +85,38 @@
     {
       "from": "frontend",
       "to": "api",
-      "label": "Kirim Request",
-      "description": "Layar pengguna meminta atau mengirim data ke jalur API."
+      "label": "Send Request",
+      "description": "The user screen requests or sends data through the API route."
     },
     {
       "from": "frontend",
       "to": "auth",
-      "label": "Bawa Sesi",
-      "description": "Permintaan menyertakan tanda pengenal sesi untuk verifikasi izin."
+      "label": "Carry Session",
+      "description": "The request includes a session identifier for permission verification."
     },
     {
       "from": "api",
       "to": "backend",
-      "label": "Teruskan Data",
-      "description": "Permintaan yang valid masuk ke logika server."
+      "label": "Forward Data",
+      "description": "Valid requests enter the server logic."
     },
     {
       "from": "auth",
       "to": "backend",
-      "label": "Lolos Izin",
-      "description": "Gerbang keamanan mengizinkan akses ke fungsi backend."
+      "label": "Access Granted",
+      "description": "The security gate allows access to backend functions."
     },
     {
       "from": "backend",
       "to": "database",
-      "label": "Query SQL",
-      "description": "Server membaca dan menulis catatan permanen ke tabel database."
+      "label": "SQL Query",
+      "description": "The server reads and writes permanent records to database tables."
     },
     {
       "from": "backend",
       "to": "deploy-testing",
-      "label": "Uji & Rilis",
-      "description": "Aplikasi diverifikasi otomatis lalu dikemas ke server produksi."
+      "label": "Test & Release",
+      "description": "The app is verified automatically, then packaged to the production server."
     }
   ]
 }

@@ -33,7 +33,7 @@ export function renderStudioHtml(paths, data, extras = {}) {
   };
 
   return `<!doctype html>
-<html lang="id" data-theme="system">
+<html lang="en" data-theme="system">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -47,7 +47,7 @@ ${renderStudioStyles()}
     <div class="main">
       <header class="topbar">
         <div class="brand">
-          <button type="button" class="brand-mark" id="brandLogoBtn" title="Fullstack Studio — Klik untuk info proyek &amp; shortcut">
+          <button type="button" class="brand-mark" id="brandLogoBtn" title="Fullstack Studio — Click for project info &amp; shortcuts">
             <svg class="brand-logo-svg" viewBox="0 0 40 40" fill="none">
               <defs>
                 <linearGradient id="fsBg" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>
@@ -67,19 +67,19 @@ ${renderStudioStyles()}
           </div>
         </div>
         <div class="top-actions">
-          <div class="segmented" id="mainSwitch" role="tablist" aria-label="Tampilan">
+          <div class="segmented" id="mainSwitch" role="tablist" aria-label="View">
             <button type="button" data-view="roadmap" class="active">Roadmap</button>
             <button type="button" data-view="techstack">Tech Stack</button>
             <button type="button" data-view="erd">ERD</button>
             <button type="button" data-view="kanban">Kanban</button>
             <button type="button" data-view="design">Design</button>
           </div>
-          <div class="segmented" id="themeSwitch" role="group" aria-label="Tema">
+          <div class="segmented" id="themeSwitch" role="group" aria-label="Theme">
             <button type="button" data-theme-choice="system" class="active">System</button>
             <button type="button" data-theme-choice="dark">Dark</button>
             <button type="button" data-theme-choice="light">Light</button>
           </div>
-          <button type="button" class="icon-btn" id="sidebarToggle" title="Tampilkan atau tutup panel samping (Shortcut: ])">Panel</button>
+          <button type="button" class="icon-btn" id="sidebarToggle" title="Show or hide the side panel (Shortcut: ])">Panel</button>
         </div>
       </header>
 
@@ -90,14 +90,14 @@ ${renderStudioStyles()}
             <svg class="canvas-svg" id="roadmapSvg"></svg>
             <div class="roadmap-grid" id="roadmapGrid"></div>
           </div>
-          <div class="zoom-controls" aria-label="Kontrol Kanvas Roadmap">
-            <button type="button" id="roadmapZoomIn" title="Perbesar">+</button>
-            <button type="button" id="roadmapZoomOut" title="Perkecil">-</button>
-            <button type="button" id="roadmapZoomFit" title="Paskan ke layar">Pas</button>
+          <div class="zoom-controls" aria-label="Roadmap canvas controls">
+            <button type="button" id="roadmapZoomIn" title="Zoom in">+</button>
+            <button type="button" id="roadmapZoomOut" title="Zoom out">-</button>
+            <button type="button" id="roadmapZoomFit" title="Fit to screen">Fit</button>
             <button type="button" id="roadmapZoomReset" title="Reset 1:1">1:1</button>
-            <button type="button" class="align-btn" id="roadmapAutoAlign" title="Rapikan posisi kartu otomatis">Auto Align</button>
+            <button type="button" class="align-btn" id="roadmapAutoAlign" title="Auto-arrange cards">Auto Align</button>
           </div>
-          <div class="canvas-hint">Seret kartu mana saja untuk mengatur posisi, klik untuk detail, atau tekan Auto Align di kiri bawah untuk merapikan.</div>
+          <div class="canvas-hint">Drag any card to reposition it, click for details, or press Auto Align at the bottom left to tidy up.</div>
         </div>
       </section>
 
@@ -108,14 +108,14 @@ ${renderStudioStyles()}
             <svg class="canvas-svg" id="techStackSvg"></svg>
             <div class="n8n-cols" id="techStackCols"></div>
           </div>
-          <div class="zoom-controls" aria-label="Kontrol Kanvas Tech Stack">
-            <button type="button" id="techStackZoomIn" title="Perbesar">+</button>
-            <button type="button" id="techStackZoomOut" title="Perkecil">-</button>
-            <button type="button" id="techStackZoomFit" title="Paskan ke layar">Pas</button>
+          <div class="zoom-controls" aria-label="Tech Stack canvas controls">
+            <button type="button" id="techStackZoomIn" title="Zoom in">+</button>
+            <button type="button" id="techStackZoomOut" title="Zoom out">-</button>
+            <button type="button" id="techStackZoomFit" title="Fit to screen">Fit</button>
             <button type="button" id="techStackZoomReset" title="Reset 1:1">1:1</button>
-            <button type="button" class="align-btn" id="techStackAutoAlign" title="Rapikan posisi node Tech Stack">Auto Align</button>
+            <button type="button" class="align-btn" id="techStackAutoAlign" title="Auto-arrange Tech Stack nodes">Auto Align</button>
           </div>
-          <div class="canvas-hint">Seret node teknologi ala n8n untuk menata posisi, klik node untuk rincian lengkap, atau tekan Auto Align.</div>
+          <div class="canvas-hint">Drag n8n-style technology nodes to reposition them, click a node for full details, or press Auto Align.</div>
         </div>
       </section>
 
@@ -126,14 +126,14 @@ ${renderStudioStyles()}
             <svg class="canvas-svg" id="erdSvg"></svg>
             <div class="erd-cols" id="erdCols"></div>
           </div>
-          <div class="zoom-controls" aria-label="Kontrol Kanvas ERD">
-            <button type="button" id="erdZoomIn" title="Perbesar">+</button>
-            <button type="button" id="erdZoomOut" title="Perkecil">-</button>
-            <button type="button" id="erdZoomFit" title="Paskan ke layar">Pas</button>
+          <div class="zoom-controls" aria-label="ERD canvas controls">
+            <button type="button" id="erdZoomIn" title="Zoom in">+</button>
+            <button type="button" id="erdZoomOut" title="Zoom out">-</button>
+            <button type="button" id="erdZoomFit" title="Fit to screen">Fit</button>
             <button type="button" id="erdZoomReset" title="Reset 1:1">1:1</button>
-            <button type="button" class="align-btn" id="erdAutoAlign" title="Rapikan posisi tabel otomatis">Auto Align</button>
+            <button type="button" class="align-btn" id="erdAutoAlign" title="Auto-arrange tables">Auto Align</button>
           </div>
-          <div class="canvas-hint">Seret kartu tabel untuk menata posisi, klik untuk detail kolom, atau tekan Auto Align untuk merapikan.</div>
+          <div class="canvas-hint">Drag table cards to reposition them, click for column details, or press Auto Align to tidy up.</div>
         </div>
       </section>
 
@@ -142,9 +142,9 @@ ${renderStudioStyles()}
           <div class="stats-row" id="kanbanStats"></div>
           <div class="progress-panel" id="kanbanProgress"></div>
           <div class="filter-bar">
-            <select id="filterPhase"><option value="all">Semua Fase</option></select>
-            <select id="filterLayer"><option value="all">Semua Layer</option></select>
-            <select id="filterFeature"><option value="all">Semua Fitur</option></select>
+            <select id="filterPhase"><option value="all">All Phases</option></select>
+            <select id="filterLayer"><option value="all">All Layers</option></select>
+            <select id="filterFeature"><option value="all">All Features</option></select>
             <button type="button" class="btn-sm" id="resetFilters">Reset Filter</button>
           </div>
           <div class="kanban-cols" id="kanbanCols"></div>
@@ -165,35 +165,35 @@ ${renderStudioStyles()}
       </section>
     </div>
 
-    <aside class="sidebar" id="rightSidebar" aria-label="Navigasi Proyek">
+    <aside class="sidebar" id="rightSidebar" aria-label="Project navigation">
       <div class="sidebar-top">
-        <span class="phase-pill" id="sidebarPhasePill">FASE 1</span>
-        <button type="button" class="btn-sm" id="sidebarCollapseBtn" title="Minimize panel kanan">Tutup &raquo;</button>
+        <span class="phase-pill" id="sidebarPhasePill">PHASE 1</span>
+        <button type="button" class="btn-sm" id="sidebarCollapseBtn" title="Collapse right panel">Close &raquo;</button>
       </div>
-      <input class="search-box" id="globalSearch" type="search" placeholder="Cari tabel, stack, fitur, task..." />
+      <input class="search-box" id="globalSearch" type="search" placeholder="Search tables, stack, features, tasks..." />
 
       <div class="nav-group">
-        <div class="nav-group-head"><span>Ruang Kerja</span></div>
-        <button type="button" class="nav-btn active" data-nav="roadmap"><span>Roadmap</span><span class="nav-count" id="cntRoadmap">0 fase</span></button>
-        <button type="button" class="nav-btn" data-nav="techstack"><span>Tech Stack</span><span class="nav-count" id="cntTechStack">0 lapis</span></button>
-        <button type="button" class="nav-btn" data-nav="erd"><span>Desain ERD</span><span class="nav-count" id="cntErd">0 tabel</span></button>
-        <button type="button" class="nav-btn" data-nav="kanban"><span>Kanban Task</span><span class="nav-count" id="cntTasks">0</span></button>
-        <button type="button" class="nav-btn" data-nav="design"><span>Design Stitch</span><span class="nav-count" id="cntDesign">0 layar</span></button>
+        <div class="nav-group-head"><span>Workspace</span></div>
+        <button type="button" class="nav-btn active" data-nav="roadmap"><span>Roadmap</span><span class="nav-count" id="cntRoadmap">0 phases</span></button>
+        <button type="button" class="nav-btn" data-nav="techstack"><span>Tech Stack</span><span class="nav-count" id="cntTechStack">0 layers</span></button>
+        <button type="button" class="nav-btn" data-nav="erd"><span>ERD Design</span><span class="nav-count" id="cntErd">0 tables</span></button>
+        <button type="button" class="nav-btn" data-nav="kanban"><span>Kanban Tasks</span><span class="nav-count" id="cntTasks">0</span></button>
+        <button type="button" class="nav-btn" data-nav="design"><span>Stitch Design</span><span class="nav-count" id="cntDesign">0 screens</span></button>
       </div>
 
       <div class="nav-group">
-        <div class="nav-group-head"><span>Dokumen</span></div>
+        <div class="nav-group-head"><span>Documents</span></div>
         <button type="button" class="nav-btn" data-nav="prd"><span>PRD</span><span class="nav-count" id="cntPrd"></span></button>
-        <button type="button" class="nav-btn" data-nav="wiki"><span>Wiki codebase</span><span class="nav-count" id="cntWiki">0</span></button>
+        <button type="button" class="nav-btn" data-nav="wiki"><span>Codebase Wiki</span><span class="nav-count" id="cntWiki">0</span></button>
       </div>
 
       <div class="sidebar-notes-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <strong>Catatan Kotak Anda</strong>
+          <strong>Your Notes</strong>
           <span class="gate-tag note" id="cntUserNotes">0</span>
         </div>
-        <div style="color:var(--muted);font-size:11.5px;margin-bottom:8px;">Klik kartu di Roadmap, Tech Stack, ERD, atau Kanban untuk menulis koreksi.</div>
-        <button type="button" class="btn-sm primary" id="copyAllNotesBtn" style="width:100%;">Salin Semua Catatan untuk AI</button>
+        <div style="color:var(--muted);font-size:11.5px;margin-bottom:8px;">Click a card in Roadmap, Tech Stack, ERD, or Kanban to write a correction.</div>
+        <button type="button" class="btn-sm primary" id="copyAllNotesBtn" style="width:100%;">Copy All Notes for AI</button>
       </div>
 
       <div class="sidebar-foot" id="sidebarFoot"></div>
@@ -207,7 +207,7 @@ ${renderStudioStyles()}
           <div class="ref-txt" id="drawerRef"></div>
           <h2 id="drawerTitle" style="margin:4px 0 0;font-size:17px;"></h2>
         </div>
-        <button type="button" class="drawer-close" id="drawerClose">Tutup</button>
+        <button type="button" class="drawer-close" id="drawerClose">Close</button>
       </div>
       <div id="drawerBody"></div>
     </div>
@@ -220,7 +220,7 @@ ${renderStudioStyles()}
           <div class="ref-txt" id="designModalMeta"></div>
           <strong id="designModalTitle" style="font-size:15px;"></strong>
         </div>
-        <button type="button" class="drawer-close" id="designModalClose">Tutup</button>
+        <button type="button" class="drawer-close" id="designModalClose">Close</button>
       </div>
       <div class="design-modal-body" id="designModalBody"></div>
     </div>
@@ -296,7 +296,7 @@ ${renderStudioStyles()}
       }
       if (btn) {
         const prev = btn.textContent;
-        btn.textContent = "Tersalin!";
+        btn.textContent = "Copied!";
         setTimeout(() => { btn.textContent = prev; }, 1400);
       }
     }
@@ -305,15 +305,15 @@ ${renderStudioStyles()}
       const val = getNoteText(key);
       return '<div class="drawer-box" style="border-color:var(--note)">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;">' +
-          '<strong>Catatan Komentar Anda</strong>' +
-          '<span class="gate-tag note">' + (val ? "Tersimpan" : "Opsional") + '</span>' +
+          '<strong>Your Comment Note</strong>' +
+          '<span class="gate-tag note">' + (val ? "Saved" : "Optional") + '</span>' +
         '</div>' +
-        '<div style="font-size:12px;color:var(--muted);margin-top:4px;">Tulis koreksi atau permintaan perbaikan untuk bagian ini, lalu salin ke chat AI.</div>' +
-        '<textarea class="drawer-textarea" id="drawerNoteInput" placeholder="Contoh: Tambahkan kolom status pengiriman atau ubah urutan fase...">' + esc(val) + '</textarea>' +
+        '<div style="font-size:12px;color:var(--muted);margin-top:4px;">Write a correction or fix request for this section, then copy it to the AI chat.</div>' +
+        '<textarea class="drawer-textarea" id="drawerNoteInput" placeholder="Example: Add a shipping status column or change the phase order...">' + esc(val) + '</textarea>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
-          '<button type="button" class="btn-sm primary" id="drawerSaveNoteBtn">Simpan Catatan</button>' +
-          '<button type="button" class="btn-sm" id="drawerCopyNoteBtn">Salin Koreksi untuk AI</button>' +
-          (val ? '<button type="button" class="btn-sm" id="drawerDelNoteBtn">Hapus</button>' : '') +
+          '<button type="button" class="btn-sm primary" id="drawerSaveNoteBtn">Save Note</button>' +
+          '<button type="button" class="btn-sm" id="drawerCopyNoteBtn">Copy Correction for AI</button>' +
+          (val ? '<button type="button" class="btn-sm" id="drawerDelNoteBtn">Delete</button>' : '') +
         '</div>' +
       '</div>';
     }
@@ -326,13 +326,13 @@ ${renderStudioStyles()}
       if (!input) return;
       saveBtn.addEventListener("click", () => {
         saveNote(key, label, input.value);
-        saveBtn.textContent = "Tersimpan!";
+        saveBtn.textContent = "Saved!";
         rerenderCurrentView();
-        setTimeout(() => { saveBtn.textContent = "Simpan Catatan"; }, 1200);
+        setTimeout(() => { saveBtn.textContent = "Save Note"; }, 1200);
       });
       copyBtn.addEventListener("click", () => {
         saveNote(key, label, input.value);
-        const msg = "[Koreksi " + label + "]: " + (input.value.trim() || "(Mohon jelaskan atau perbaiki bagian ini)");
+        const msg = "[Correction " + label + "]: " + (input.value.trim() || "(Please clarify or fix this section)");
         copyText(msg, copyBtn);
         rerenderCurrentView();
       });
@@ -544,11 +544,11 @@ ${renderStudioStyles()}
 
     /* ---------------- ROADMAP VIEW (DRAG & MOVE + AUTO ALIGN) ---------------- */
     function featureStatus(tasks) {
-      if (!tasks.length) return { cls: "todo", label: "Belum Mulai" };
-      if (tasks.some((t) => t.status === "failed")) return { cls: "failed", label: "Terblokir" };
-      if (tasks.every((t) => t.status === "done")) return { cls: "done", label: "Selesai" };
-      if (tasks.some((t) => t.status === "doing" || t.status === "done")) return { cls: "doing", label: "Dikerjakan" };
-      return { cls: "todo", label: "Belum Mulai" };
+      if (!tasks.length) return { cls: "todo", label: "Not Started" };
+      if (tasks.some((t) => t.status === "failed")) return { cls: "failed", label: "Blocked" };
+      if (tasks.every((t) => t.status === "done")) return { cls: "done", label: "Done" };
+      if (tasks.some((t) => t.status === "doing" || t.status === "done")) return { cls: "doing", label: "In Progress" };
+      return { cls: "todo", label: "Not Started" };
     }
 
     function buildFeaturesList() {
@@ -616,16 +616,16 @@ ${renderStudioStyles()}
     function renderRoadmapPhaseBar(allFeatures) {
       const bar = document.getElementById("roadmapPhaseBar");
       const phases = [...new Set(allFeatures.map((f) => f.phase || 1))].sort((a, b) => a - b);
-      const chips = ['<button type="button" class="phase-chip ' + (selectedPhaseFilter === "all" ? "active" : "") + '" data-phase="all">Semua Fase (' + allFeatures.length + ' fitur)</button>'];
+      const chips = ['<button type="button" class="phase-chip ' + (selectedPhaseFilter === "all" ? "active" : "") + '" data-phase="all">All Phases (' + allFeatures.length + ' features)</button>'];
       for (const p of phases) {
         const pf = allFeatures.filter((f) => (f.phase || 1) === p);
         const pt = pf.flatMap((f) => f.tasks);
         const st = featureStatus(pt);
         const done = pt.filter((t) => t.status === "done").length;
-        chips.push('<button type="button" class="phase-chip ' + (String(p) === selectedPhaseFilter ? "active" : "") + '" data-phase="' + p + '">Fase ' + p + ' <span class="gate-tag ' + st.cls + '">' + done + '/' + pt.length + '</span></button>');
+        chips.push('<button type="button" class="phase-chip ' + (String(p) === selectedPhaseFilter ? "active" : "") + '" data-phase="' + p + '">Phase ' + p + ' <span class="gate-tag ' + st.cls + '">' + done + '/' + pt.length + '</span></button>');
       }
       bar.innerHTML = '<div class="pill-row">' + chips.join("") + '</div>' +
-        '<div class="brand-sub">Setiap kartu dapat digeser bebas dan dirapikan ulang memakai Auto Align</div>';
+        '<div class="brand-sub">Every card can be dragged freely and re-tidied with Auto Align</div>';
       bar.querySelectorAll("[data-phase]").forEach((b) => {
         b.addEventListener("click", () => {
           selectedPhaseFilter = b.dataset.phase;
@@ -653,7 +653,7 @@ ${renderStudioStyles()}
 
       const rootHtml = '<div class="root-node" id="rootNode" data-drag-id="root">' +
         '<div class="title"><span class="dot ' + (pct === 100 && DATA.tasks.length ? "done" : "doing") + '"></span><span>' + esc(DATA.project) + '</span></div>' +
-        '<div class="sub">Peta Pengembangan · ' + doneTotal + '/' + DATA.tasks.length + ' task</div>' +
+        '<div class="sub">Development Map · ' + doneTotal + '/' + DATA.tasks.length + ' tasks</div>' +
         '<div class="root-bar"><div style="width:' + pct + '%"></div></div>' +
       '</div>';
 
@@ -683,36 +683,36 @@ ${renderStudioStyles()}
 
           return '<div class="feature-row" data-feature-id="' + esc(f.id) + '">' +
             '<div class="node-card f-node ' + (isSel ? "selected" : "") + (isDim ? " dim" : "") + '" data-drag-id="f:' + esc(f.id) + '" data-select-feature="' + esc(f.id) + '">' +
-              '<div class="node-head"><span class="node-title">' + esc(f.name) + '</span><span class="phase-pill">FASE ' + esc(f.phase || 1) + '</span></div>' +
-              '<div class="status-line"><span class="dot ' + st.cls + '"></span><span>' + st.label + ' · ' + fDone + '/' + f.tasks.length + ' task</span></div>' +
+              '<div class="node-head"><span class="node-title">' + esc(f.name) + '</span><span class="phase-pill">PHASE ' + esc(f.phase || 1) + '</span></div>' +
+              '<div class="status-line"><span class="dot ' + st.cls + '"></span><span>' + st.label + ' · ' + fDone + '/' + f.tasks.length + ' tasks</span></div>' +
               (f.description ? '<div class="comment-snippet">' + esc(f.description) + '</div>' : '') +
-              (noteTxt ? '<div class="user-note-pill">Catatan: ' + esc(noteTxt.slice(0, 48)) + '</div>' : '') +
+              (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 48)) + '</div>' : '') +
             '</div>' +
             '<div class="node-card s-node' + (isDim ? " dim" : "") + '" data-drag-id="s:' + esc(f.id) + '">' +
-              '<div class="sub-head"><span>SUB-FITUR</span><span>' + subItems.length + '</span></div>' +
+              '<div class="sub-head"><span>SUB-FEATURES</span><span>' + subItems.length + '</span></div>' +
               '<div class="mini-list">' +
                 (visibleSubs.length ? visibleSubs.map((sf) =>
                   '<button type="button" class="mini-item" data-jump-feature="' + esc(f.id) + '"><span class="dot todo"></span><span class="lbl">' + esc(sf) + '</span></button>'
-                ).join("") : '<div class="brand-sub">Belum ada sub-fitur</div>') +
+                ).join("") : '<div class="brand-sub">No sub-features yet</div>') +
               '</div>' +
-              (subItems.length > 3 ? '<button type="button" class="more-btn" data-toggle-expand="' + esc(f.id) + '">' + (isExpanded ? "Ringkas" : "Lihat semua (" + subItems.length + ")") + '</button>' : '') +
+              (subItems.length > 3 ? '<button type="button" class="more-btn" data-toggle-expand="' + esc(f.id) + '">' + (isExpanded ? "Collapse" : "View all (" + subItems.length + ")") + '</button>' : '') +
             '</div>' +
             '<div class="node-card t-node' + (isDim ? " dim" : "") + '" data-drag-id="t:' + esc(f.id) + '">' +
               '<div class="sub-head"><span>TASKS</span><span>' + fDone + '/' + f.tasks.length + '</span></div>' +
               '<div class="mini-list">' +
                 (visibleTasks.length ? visibleTasks.map((t) =>
                   '<button type="button" class="mini-item" data-open-task="' + esc(t.ref) + '"><span class="dot ' + esc(t.status) + '"></span><span class="lbl">' + esc(t.title) + '</span>' +
-                  ((t.dependsOn && t.dependsOn.length) ? '<span class="dep-chip" title="Ada ketergantungan">' + t.dependsOn.length + ' dep</span>' : '') + '</button>'
-                ).join("") : '<div class="brand-sub">Belum ada task</div>') +
+                  ((t.dependsOn && t.dependsOn.length) ? '<span class="dep-chip" title="Has dependencies">' + t.dependsOn.length + ' dep</span>' : '') + '</button>'
+                ).join("") : '<div class="brand-sub">No tasks yet</div>') +
               '</div>' +
-              (f.tasks.length > 3 ? '<button type="button" class="more-btn" data-toggle-expand="' + esc(f.id) + '">' + (isExpanded ? "Ringkas" : "Lihat semua (" + f.tasks.length + ")") + '</button>' : '') +
+              (f.tasks.length > 3 ? '<button type="button" class="more-btn" data-toggle-expand="' + esc(f.id) + '">' + (isExpanded ? "Collapse" : "View all (" + f.tasks.length + ")") + '</button>' : '') +
             '</div>' +
           '</div>';
         }).join("");
 
         return '<div class="phase-group">' +
           '<div class="phase-group-head">' +
-            '<div style="display:flex;align-items:center;gap:8px;"><strong>Fase ' + p + '</strong><span class="gate-tag ' + pSt.cls + '">' + pSt.label + ' (' + pDone + '/' + pt.length + ')</span></div>' +
+            '<div style="display:flex;align-items:center;gap:8px;"><strong>Phase ' + p + '</strong><span class="gate-tag ' + pSt.cls + '">' + pSt.label + ' (' + pDone + '/' + pt.length + ')</span></div>' +
             '<div class="layer-badges">' + layerBadges + '</div>' +
           '</div>' +
           '<div class="feature-rows">' + rowsHtml + '</div>' +
@@ -720,7 +720,7 @@ ${renderStudioStyles()}
       }).join("");
 
       const grid = document.getElementById("roadmapGrid");
-      grid.innerHTML = rootHtml + '<div>' + (groupsHtml || '<div class="node-card">Belum ada fitur pada roadmap ini.</div>') + '</div>';
+      grid.innerHTML = rootHtml + '<div>' + (groupsHtml || '<div class="node-card">No features in this roadmap yet.</div>') + '</div>';
 
       setupDraggableNodes("roadmapStage", ROADMAP_POS_KEY, "roadmap", drawRoadmapWires);
 
@@ -733,15 +733,15 @@ ${renderStudioStyles()}
           renderRoadmap();
           const feat = allFeatures.find((x) => x.id === fid);
           if (feat) openGenericDrawer({
-            ref: "FEATURE · " + feat.id + " · Fase " + (feat.phase || 1),
+            ref: "FEATURE · " + feat.id + " · Phase " + (feat.phase || 1),
             title: feat.name,
-            comment: feat.description || "Fitur utama pada roadmap pengembangan.",
+            comment: feat.description || "Core feature on the development roadmap.",
             noteKey: "roadmap:" + feat.id,
-            noteLabel: "Fitur Roadmap - " + feat.name,
-            extraHtml: '<div class="drawer-box"><strong>Sub-Fitur (' + (feat.subFeatures || []).length + '):</strong>' +
-              ((feat.subFeatures && feat.subFeatures.length) ? '<ul style="margin:6px 0 0;padding-left:18px">' + feat.subFeatures.map((s) => '<li>' + esc(s) + '</li>').join("") + '</ul>' : '<p style="margin:6px 0 0">Belum dirinci.</p>') +
+            noteLabel: "Roadmap Feature - " + feat.name,
+            extraHtml: '<div class="drawer-box"><strong>Sub-features (' + (feat.subFeatures || []).length + '):</strong>' +
+              ((feat.subFeatures && feat.subFeatures.length) ? '<ul style="margin:6px 0 0;padding-left:18px">' + feat.subFeatures.map((s) => '<li>' + esc(s) + '</li>').join("") + '</ul>' : '<p style="margin:6px 0 0">Not detailed yet.</p>') +
             '</div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn-sm" id="drawerFeatKanban">Filter di Kanban</button></div>',
+            '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn-sm" id="drawerFeatKanban">Filter in Kanban</button></div>',
             onMount: () => {
               const b = document.getElementById("drawerFeatKanban");
               if (b) b.addEventListener("click", () => {
@@ -880,11 +880,11 @@ ${renderStudioStyles()}
       const notes = loadNotes();
 
       bar.innerHTML = '<div class="pill-row">' +
-        '<span class="gate-tag done">' + layers.length + ' node · ' + (ts.connections || []).length + ' koneksi aktif</span>' +
-        '<span class="brand-sub">' + esc(ts.summary || "Klik node untuk detail teknologi dan keterkaitannya.") + '</span>' +
+        '<span class="gate-tag done">' + layers.length + ' nodes · ' + (ts.connections || []).length + ' active connections</span>' +
+        '<span class="brand-sub">' + esc(ts.summary || "Click a node for technology details and its relationships.") + '</span>' +
       '</div>' +
       '<div class="pill-row">' +
-        (selectedTechLayerId ? '<button type="button" class="btn-sm" id="tsResetSel">Tampilkan Semua</button>' : '') +
+        (selectedTechLayerId ? '<button type="button" class="btn-sm" id="tsResetSel">Show All</button>' : '') +
       '</div>';
 
       const resetBtn = document.getElementById("tsResetSel");
@@ -942,10 +942,10 @@ ${renderStudioStyles()}
             '</div>' +
             '<div class="n8n-pills">' + pillsHtml + '</div>' +
             (l.description ? '<div class="n8n-explain">' + esc(l.description) + '</div>' : '') +
-            (noteTxt ? '<div class="user-note-pill">Catatan: ' + esc(noteTxt.slice(0, 44)) + '</div>' : '') +
+            (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 44)) + '</div>' : '') +
           '</article>';
         }).join("") + '</div>';
-      }).join("") || '<div class="node-card">Tidak ada node tech stack yang cocok.</div>';
+      }).join("") || '<div class="node-card">No matching tech stack nodes.</div>';
 
       setupDraggableNodes("techStackStage", TECHSTACK_POS_KEY, "techstack", drawTechStackWires);
 
@@ -962,20 +962,20 @@ ${renderStudioStyles()}
           openGenericDrawer({
             ref: "TECH STACK NODE · " + (layer.subtitle || layer.id).toUpperCase(),
             title: layer.title,
-            comment: layer.description || "Node arsitektur aplikasi.",
+            comment: layer.description || "Application architecture node.",
             noteKey: "techstack:" + layer.id,
             noteLabel: "Tech Stack - " + layer.title,
             extraHtml:
-              '<div class="drawer-box"><strong>Alat &amp; Teknologi (' + (layer.items || []).length + '):</strong>' +
+              '<div class="drawer-box"><strong>Tools &amp; Technologies (' + (layer.items || []).length + '):</strong>' +
                 '<div class="ts-items" style="margin-top:8px;">' +
                   (layer.items || []).map((it) => '<div class="ts-item"><div class="ts-icon">' + techIcon(it.icon) + '</div><div><div class="ts-item-name">' + esc(it.name) + '</div><div class="ts-item-role">' + esc(it.role || "") + '</div></div></div>').join("") +
                 '</div>' +
               '</div>' +
-              '<div class="drawer-box"><strong>Keterkaitan Node (' + rels.length + '):</strong>' +
+              '<div class="drawer-box"><strong>Node Relationships (' + rels.length + '):</strong>' +
                 (rels.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + rels.map((c) =>
                   '<li><strong>' + esc(c.from) + ' &rarr; ' + esc(c.to) + '</strong> (' + esc(c.label) + ')' +
                   (c.description ? '<div style="font-size:12px;color:var(--muted)">' + esc(c.description) + '</div>' : '') + '</li>'
-                ).join("") + '</ul>' : '<p style="margin:6px 0 0">Tidak ada koneksi tercatat.</p>') +
+                ).join("") + '</ul>' : '<p style="margin:6px 0 0">No connections recorded.</p>') +
               '</div>'
           });
         });
@@ -1081,8 +1081,8 @@ ${renderStudioStyles()}
       const rels = (erd.relations || []).filter((r) => r.from === tid || r.to === tid);
       const colListHtml = (tbl.columns || []).map((c) =>
         '<li style="margin-bottom:6px;"><code>' + esc(c.name) + '</code> (' + esc(c.type) + ')' +
-        (c.pk ? ' <strong>[Kunci Utama]</strong>' : '') +
-        (c.fk ? ' <strong>[Terhubung ke ' + esc(c.fk) + ']</strong>' : '') +
+        (c.pk ? ' <strong>[Primary Key]</strong>' : '') +
+        (c.fk ? ' <strong>[Linked to ' + esc(c.fk) + ']</strong>' : '') +
         (c.comment ? '<div style="font-size:12px;color:var(--muted)">' + esc(c.comment) + '</div>' : '') + '</li>'
       ).join("");
       const relListHtml = rels.length
@@ -1090,16 +1090,16 @@ ${renderStudioStyles()}
             '<li><strong>' + esc(r.from) + ' &rarr; ' + esc(r.to) + ' (' + esc(r.cardinality || "1:N") + ')</strong>' +
             (r.comment ? '<div style="font-size:12px;color:var(--muted)">' + esc(r.comment) + '</div>' : '') + '</li>'
           ).join("") + '</ul>'
-        : '<p style="margin:6px 0 0">Belum ada relasi tercatat.</p>';
+        : '<p style="margin:6px 0 0">No relations recorded yet.</p>';
 
       openGenericDrawer({
-        ref: "ERD TABEL · " + (erd.engine || "RDBMS"),
+        ref: "ERD TABLE · " + (erd.engine || "RDBMS"),
         title: tbl.name + (tbl.label ? " — " + tbl.label : ""),
-        comment: tbl.comment || "Belum ada keterangan tabel.",
+        comment: tbl.comment || "No table description yet.",
         noteKey: "erd:" + tbl.id,
-        noteLabel: "ERD Tabel - " + tbl.name,
-        extraHtml: '<div class="drawer-box"><strong>Daftar Kolom &amp; Maksudnya:</strong><ul style="margin:6px 0 0;padding-left:18px">' + colListHtml + '</ul></div>' +
-          '<div class="drawer-box"><strong>Relasi Antartabel:</strong>' + relListHtml + '</div>'
+        noteLabel: "ERD Table - " + tbl.name,
+        extraHtml: '<div class="drawer-box"><strong>Columns &amp; Purpose:</strong><ul style="margin:6px 0 0;padding-left:18px">' + colListHtml + '</ul></div>' +
+          '<div class="drawer-box"><strong>Table Relations:</strong>' + relListHtml + '</div>'
       });
     }
 
@@ -1110,22 +1110,22 @@ ${renderStudioStyles()}
       const tables = erd.tables || [];
 
       bar.innerHTML = '<div class="pill-row">' +
-        '<span class="gate-tag done">RDBMS: ' + esc(erd.engine || "Belum dipilih") + '</span>' +
-        '<span class="erd-legend-chip"><span class="key-badge key-pk">PK</span> Kunci Utama</span>' +
-        '<span class="erd-legend-chip"><span class="key-badge key-fk">FK</span> Penghubung Tabel</span>' +
-        '<span class="erd-legend-chip"><span class="key-badge key-uq">UQ</span> Nilai Unik</span>' +
-        '<span class="erd-legend-chip">1:N = Satu ke Banyak</span>' +
+        '<span class="gate-tag done">RDBMS: ' + esc(erd.engine || "Not selected") + '</span>' +
+        '<span class="erd-legend-chip"><span class="key-badge key-pk">PK</span> Primary Key</span>' +
+        '<span class="erd-legend-chip"><span class="key-badge key-fk">FK</span> Table Link</span>' +
+        '<span class="erd-legend-chip"><span class="key-badge key-uq">UQ</span> Unique Value</span>' +
+        '<span class="erd-legend-chip">1:N = One to Many</span>' +
       '</div>' +
       '<div class="pill-row">' +
-        '<span class="brand-sub">' + tables.length + ' tabel · ' + (erd.relations || []).length + ' relasi</span>' +
-        (selectedErdTableId ? '<button type="button" class="btn-sm" id="erdResetSel">Semua Tabel</button>' : '') +
+        '<span class="brand-sub">' + tables.length + ' tables · ' + (erd.relations || []).length + ' relations</span>' +
+        (selectedErdTableId ? '<button type="button" class="btn-sm" id="erdResetSel">All Tables</button>' : '') +
       '</div>';
 
       const erdReset = document.getElementById("erdResetSel");
       if (erdReset) erdReset.addEventListener("click", () => { selectedErdTableId = null; renderErdView(); });
 
       if (!tables.length) {
-        colsEl.innerHTML = '<div class="node-card">Belum ada tabel di .studio/erd.json. Rancang tabel RDBMS pada Tahap 1/3.</div>';
+        colsEl.innerHTML = '<div class="node-card">No tables in .studio/erd.json yet. Design the RDBMS tables in Stage 1/3.</div>';
         drawErdWires();
         return;
       }
@@ -1173,7 +1173,7 @@ ${renderStudioStyles()}
             '<div class="erd-head">' +
               '<div class="erd-head-left"><div class="erd-tbl-ico">' + tableIconSvg + '</div><div class="erd-name">' + esc(t.name) + '</div></div>' +
               '<div style="display:flex;align-items:center;gap:4px;">' +
-                (hasNote ? '<span class="gate-tag note" title="Ada catatan Anda">!</span>' : '') +
+                (hasNote ? '<span class="gate-tag note" title="You have a note">!</span>' : '') +
                 '<span class="gate-tag">' + (t.columns || []).length + '</span>' +
               '</div>' +
             '</div>' +
@@ -1205,9 +1205,9 @@ ${renderStudioStyles()}
       const fFeat = document.getElementById("filterFeature");
       const phases = [...new Set(DATA.tasks.map((t) => t.phase || 1))].sort((a, b) => a - b);
       const layers = [...new Set(DATA.tasks.map((t) => t.layer).filter(Boolean))];
-      fPhase.innerHTML = '<option value="all">Semua Fase</option>' + phases.map((p) => '<option value="' + p + '">Fase ' + p + '</option>').join("");
-      fLayer.innerHTML = '<option value="all">Semua Layer</option>' + layers.map((l) => '<option value="' + esc(l) + '">' + esc(l) + '</option>').join("");
-      fFeat.innerHTML = '<option value="all">Semua Fitur</option>' + DATA.features.map((f) => '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>').join("");
+      fPhase.innerHTML = '<option value="all">All Phases</option>' + phases.map((p) => '<option value="' + p + '">Phase ' + p + '</option>').join("");
+      fLayer.innerHTML = '<option value="all">All Layers</option>' + layers.map((l) => '<option value="' + esc(l) + '">' + esc(l) + '</option>').join("");
+      fFeat.innerHTML = '<option value="all">All Features</option>' + DATA.features.map((f) => '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>').join("");
     }
 
     function renderKanban() {
@@ -1246,7 +1246,7 @@ ${renderStudioStyles()}
         '<div class="stat-card"><strong style="color:var(--failed)">' + counts.failed + '</strong><span>Task Failed</span></div>';
 
       document.getElementById("kanbanProgress").innerHTML =
-        '<div class="progress-meta"><span>Progres Penyelesaian</span><span>' + counts.done + '/' + filtered.length + ' selesai</span></div>' +
+        '<div class="progress-meta"><span>Completion Progress</span><span>' + counts.done + '/' + filtered.length + ' done</span></div>' +
         '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%"></div></div>';
 
       const cols = [
@@ -1270,11 +1270,11 @@ ${renderStudioStyles()}
             return '<article class="k-card ' + esc(t.status) + (moved ? " just-moved" : "") + '" data-open-task="' + esc(t.ref) + '">' +
               '<div class="k-card-top"><span class="ref-txt">' + esc(t.ref) + '</span><span class="layer-tag">' + esc(t.layer) + '</span></div>' +
               '<h4>' + esc(t.title) + '</h4>' +
-              (t.status === "failed" ? '<div class="k-fail-banner">' + esc(lastFail ? lastFail.note : "Terhenti — perlu perbaikan & retry ke In Progress") + '</div>' : '') +
-              (hasNote ? '<div class="user-note-pill" style="margin:0 0 6px;">Ada catatan Anda</div>' : '') +
-              '<div class="k-card-foot"><span>Fase ' + esc(t.phase) + ' · ' + esc(featMap.get(t.feature) || t.feature) + '</span><span>' + (t.acceptanceCriteria?.length || 0) + ' cek</span></div>' +
+              (t.status === "failed" ? '<div class="k-fail-banner">' + esc(lastFail ? lastFail.note : "Stalled — needs a fix & retry to In Progress") + '</div>' : '') +
+              (hasNote ? '<div class="user-note-pill" style="margin:0 0 6px;">Your note attached</div>' : '') +
+              '<div class="k-card-foot"><span>Phase ' + esc(t.phase) + ' · ' + esc(featMap.get(t.feature) || t.feature) + '</span><span>' + (t.acceptanceCriteria?.length || 0) + ' checks</span></div>' +
             '</article>';
-          }).join("") : '<div class="brand-sub">Belum ada task.</div>') +
+          }).join("") : '<div class="brand-sub">No tasks.</div>') +
         '</div>';
       }).join("");
 
@@ -1306,7 +1306,7 @@ ${renderStudioStyles()}
         img.style.borderRadius = "10px";
         body.appendChild(img);
       } else {
-        body.innerHTML = '<div class="drawer-box">File HTML prototipe belum tersedia di .stitch/designs/.</div>';
+        body.innerHTML = '<div class="drawer-box">Prototype HTML file is not available in .stitch/designs/.</div>';
       }
       document.getElementById("designModalBackdrop").classList.add("open");
     }
@@ -1328,18 +1328,18 @@ ${renderStudioStyles()}
       });
 
       const stitchLink = meta.projectUrl
-        ? '<a href="' + esc(meta.projectUrl) + '" target="_blank" rel="noopener noreferrer" class="btn-sm" style="text-decoration:none;">Buka di Stitch</a>'
+        ? '<a href="' + esc(meta.projectUrl) + '" target="_blank" rel="noopener noreferrer" class="btn-sm" style="text-decoration:none;">Open in Stitch</a>'
         : '';
 
       const headerHtml =
         '<div class="hero-card">' +
           '<div>' +
-            '<h2 style="margin:0;font-size:18px;">Prototipe Desain Stitch — ' + esc(DATA.project) + '</h2>' +
-            '<div style="font-size:13px;color:var(--muted);margin-top:4px;">Seluruh halaman desain yang dibuat pada Tahap 2A dimuat otomatis dari folder .stitch/designs/.</div>' +
+            '<h2 style="margin:0;font-size:18px;">Stitch Design Prototype — ' + esc(DATA.project) + '</h2>' +
+            '<div style="font-size:13px;color:var(--muted);margin-top:4px;">All design pages generated in Stage 2A are loaded automatically from the .stitch/designs/ folder.</div>' +
           '</div>' +
           '<div class="pill-row">' +
-            '<div class="segmented" role="group" aria-label="Subtab Design">' +
-              '<button type="button" data-design-tab="screens" class="' + (designSubTab === "screens" ? "active" : "") + '">Semua Halaman (' + pages.length + ')</button>' +
+            '<div class="segmented" role="group" aria-label="Design subtabs">' +
+              '<button type="button" data-design-tab="screens" class="' + (designSubTab === "screens" ? "active" : "") + '">All Pages (' + pages.length + ')</button>' +
               '<button type="button" data-design-tab="system" class="' + (designSubTab === "system" ? "active" : "") + '">Design System</button>' +
             '</div>' +
             stitchLink +
@@ -1354,16 +1354,16 @@ ${renderStudioStyles()}
               '<article class="design-card">' +
                 '<div class="design-card-head">' +
                   '<div><div class="design-card-title">' + esc(p.title) + '</div><div class="ref-txt">' + esc(p.deviceType || "MOBILE") + ' · ' + esc(p.width) + 'x' + esc(p.height) + '</div></div>' +
-                  '<span class="gate-tag ' + (p.html || p.imagePath ? "done" : "doing") + '">' + (p.html ? "HTML Siap" : p.imagePath ? "Gambar" : "Metadata") + '</span>' +
+                  '<span class="gate-tag ' + (p.html || p.imagePath ? "done" : "doing") + '">' + (p.html ? "HTML Ready" : p.imagePath ? "Image" : "Metadata") + '</span>' +
                 '</div>' +
                 '<div class="design-frame-wrap" data-design-slot="' + idx + '"></div>' +
                 '<div class="design-card-foot">' +
                   '<span class="ref-txt">' + esc(p.htmlFile || p.id) + '</span>' +
-                  '<button type="button" class="btn-sm primary" data-preview-idx="' + idx + '">Preview Penuh</button>' +
+                  '<button type="button" class="btn-sm primary" data-preview-idx="' + idx + '">Full Preview</button>' +
                 '</div>' +
               '</article>'
             ).join("") + '</div>'
-          : '<div class="drawer-box">Belum ada halaman desain di .stitch/designs/. Saat Tahap 2A berjalan, AI otomatis mengunduh seluruh layar dari Stitch MCP agar langsung tampil di sini.</div>';
+          : '<div class="drawer-box">No design pages in .stitch/designs/ yet. When Stage 2A runs, the AI automatically downloads all screens from Stitch MCP so they appear here right away.</div>';
 
         container.innerHTML = headerHtml + cardsHtml;
 
@@ -1390,7 +1390,7 @@ ${renderStudioStyles()}
             img.alt = p.title || "Screen";
             slot.appendChild(img);
           } else {
-            slot.innerHTML = '<div class="design-empty-preview"><strong>' + esc(p.title) + '</strong><span>HTML prototipe belum diunduh ke .stitch/designs/.</span></div>';
+            slot.innerHTML = '<div class="design-empty-preview"><strong>' + esc(p.title) + '</strong><span>Prototype HTML has not been downloaded to .stitch/designs/ yet.</span></div>';
           }
         });
 
@@ -1415,10 +1415,10 @@ ${renderStudioStyles()}
       const notes = loadNotes();
       const keys = Object.keys(notes);
       if (!keys.length) {
-        copyText("Belum ada catatan koreksi pada board.", btn);
+        copyText("No correction notes on the board yet.", btn);
         return;
       }
-      const lines = ["Tolong periksa dan terapkan catatan perbaikan berikut lalu sinkronkan ulang board:"];
+      const lines = ["Please review and apply the following fix notes, then re-sync the board:"];
       keys.forEach((k, idx) => {
         lines.push((idx + 1) + ". [" + (notes[k].label || k) + "]: " + notes[k].text);
       });
@@ -1427,7 +1427,7 @@ ${renderStudioStyles()}
 
     /* ---------------- MARKDOWN & DOC VIEW ---------------- */
     function renderMarkdown(md) {
-      if (!md) return "<p>Dokumen belum tersedia pada proyek ini.</p>";
+      if (!md) return "<p>No document is available for this project.</p>";
       const lines = md.split(/\\r?\\n/);
       let out = [];
       let inCode = false;
@@ -1473,7 +1473,7 @@ ${renderStudioStyles()}
         bodyEl.innerHTML = renderMarkdown(DATA.prdMarkdown);
       } else if (mode === "wiki") {
         if (!DATA.wikiPages.length) {
-          bodyEl.innerHTML = "<p>Belum ada halaman wiki di .studio/wiki/.</p>";
+          bodyEl.innerHTML = "<p>No wiki pages in .studio/wiki/ yet.</p>";
           return;
         }
         if (activeWikiIndex >= DATA.wikiPages.length) activeWikiIndex = 0;
@@ -1492,7 +1492,7 @@ ${renderStudioStyles()}
       document.getElementById("drawerRef").textContent = opts.ref || "";
       document.getElementById("drawerTitle").textContent = opts.title || "";
       document.getElementById("drawerBody").innerHTML =
-        '<div class="drawer-box"><strong>Penjelasan Bahasa Sederhana:</strong><p style="margin:6px 0 0">' + esc(opts.comment || "-") + '</p></div>' +
+        '<div class="drawer-box"><strong>Plain-Language Explanation:</strong><p style="margin:6px 0 0">' + esc(opts.comment || "-") + '</p></div>' +
         (opts.extraHtml || "") +
         noteEditorHtml(opts.noteKey, opts.noteLabel);
       bindNoteEditor(opts.noteKey, opts.noteLabel);
@@ -1506,31 +1506,31 @@ ${renderStudioStyles()}
       const studioCmd = t.status === "todo"
         ? 'node studio.mjs start "' + t.ref + '"'
         : t.status === "failed"
-          ? 'node studio.mjs retry "' + t.ref + '" --note "Perbaiki kendala lalu ulangi"'
+          ? 'node studio.mjs retry "' + t.ref + '" --note "Fix the issue and retry"'
           : t.status === "doing"
-            ? 'node studio.mjs complete "' + t.ref + '" --note "Selesai"'
+            ? 'node studio.mjs complete "' + t.ref + '" --note "Done"'
             : 'node studio.mjs get "' + t.ref + '"';
-      const retryPrompt = 'Task "' + t.ref + '" gagal. Analisa akar kesalahannya, jalankan retry ke In Progress (node studio.mjs retry "' + t.ref + '"), perbaiki kodenya, verifikasi ulang, lalu selesaikan.';
+      const retryPrompt = 'Task "' + t.ref + '" failed. Analyze the root cause, run a retry to In Progress (node studio.mjs retry "' + t.ref + '"), fix the code, re-verify, then complete it.';
 
       openGenericDrawer({
-        ref: t.ref + " · Fase " + t.phase + " · " + t.layer,
+        ref: t.ref + " · Phase " + t.phase + " · " + t.layer,
         title: t.title,
-        comment: t.description || "Task implementasi fitur " + t.feature,
+        comment: t.description || "Implementation task for feature " + t.feature,
         noteKey: "task:" + t.ref,
         noteLabel: "Task (" + t.ref + ") - " + t.title,
         extraHtml:
           '<div class="drawer-box"><strong>Status:</strong> ' + esc(t.status.toUpperCase()) + '</div>' +
-          ((t.status === "failed") ? '<div class="drawer-box" style="border-color:var(--failed)"><strong>Pemulihan Otomatis:</strong><p style="margin:6px 0 8px;color:var(--muted);font-size:12.5px;">Salin instruksi ini agar AI langsung menganalisa kegagalan, mengembalikan status ke In Progress, dan memperbaikinya.</p><button type="button" class="btn-sm primary" id="copyRetryPromptBtn">Salin Perintah Ulangi &amp; Perbaiki</button></div>' : '') +
-          ((t.dependsOn && t.dependsOn.length) ? '<div class="drawer-box"><strong>Ketergantungan:</strong> ' + esc(t.dependsOn.join(", ")) + '</div>' : '') +
-          '<div class="drawer-box"><strong>Kriteria Penerimaan:</strong>' +
+          ((t.status === "failed") ? '<div class="drawer-box" style="border-color:var(--failed)"><strong>Automatic Recovery:</strong><p style="margin:6px 0 8px;color:var(--muted);font-size:12.5px;">Copy this instruction so the AI immediately analyzes the failure, moves the status back to In Progress, and fixes it.</p><button type="button" class="btn-sm primary" id="copyRetryPromptBtn">Copy Retry &amp; Fix Command</button></div>' : '') +
+          ((t.dependsOn && t.dependsOn.length) ? '<div class="drawer-box"><strong>Dependencies:</strong> ' + esc(t.dependsOn.join(", ")) + '</div>' : '') +
+          '<div class="drawer-box"><strong>Acceptance Criteria:</strong>' +
             ((t.acceptanceCriteria && t.acceptanceCriteria.length)
               ? '<ul style="margin:6px 0 0;padding-left:18px">' + t.acceptanceCriteria.map((c) => '<li>' + esc(c) + '</li>').join("") + '</ul>'
-              : '<p style="margin:6px 0 0">Tidak ada.</p>') +
+              : '<p style="margin:6px 0 0">None.</p>') +
           '</div>' +
-          '<div class="drawer-box"><strong>Perintah CLI:</strong><div class="cli-row"><span>' + esc(studioCmd) + '</span><button type="button" class="btn-sm" id="copyCliBtn">Salin</button></div></div>' +
+          '<div class="drawer-box"><strong>CLI Command:</strong><div class="cli-row"><span>' + esc(studioCmd) + '</span><button type="button" class="btn-sm" id="copyCliBtn">Copy</button></div></div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-            '<button type="button" class="btn-sm" id="jumpKanbanBtn">Buka di Kanban</button>' +
-            '<button type="button" class="btn-sm" id="jumpRoadmapBtn">Sorot di Roadmap</button>' +
+            '<button type="button" class="btn-sm" id="jumpKanbanBtn">Open in Kanban</button>' +
+            '<button type="button" class="btn-sm" id="jumpRoadmapBtn">Highlight in Roadmap</button>' +
           '</div>',
         onMount: () => {
           document.getElementById("copyCliBtn").addEventListener("click", (e) => copyText(studioCmd, e.target));
@@ -1598,17 +1598,17 @@ ${renderStudioStyles()}
       const phases = new Set(DATA.tasks.map((t) => t.phase || 1));
       const done = DATA.tasks.filter((t) => t.status === "done").length;
       document.getElementById("projectTitle").textContent = DATA.project;
-      document.getElementById("projectSub").textContent = DATA.features.length + " fitur · " + done + "/" + DATA.tasks.length + " task · " + ((DATA.erdData.tables || []).length) + " tabel ERD";
-      document.getElementById("sidebarPhasePill").textContent = "FASE " + Math.max(1, ...phases);
+      document.getElementById("projectSub").textContent = DATA.features.length + " features · " + done + "/" + DATA.tasks.length + " tasks · " + ((DATA.erdData.tables || []).length) + " ERD tables";
+      document.getElementById("sidebarPhasePill").textContent = "PHASE " + Math.max(1, ...phases);
 
-      document.getElementById("cntRoadmap").textContent = Math.max(1, phases.size) + " fase";
-      document.getElementById("cntTechStack").textContent = ((DATA.techStack.layers || []).length) + " lapis";
-      document.getElementById("cntErd").textContent = ((DATA.erdData.tables || []).length) + " tabel";
+      document.getElementById("cntRoadmap").textContent = Math.max(1, phases.size) + " phases";
+      document.getElementById("cntTechStack").textContent = ((DATA.techStack.layers || []).length) + " layers";
+      document.getElementById("cntErd").textContent = ((DATA.erdData.tables || []).length) + " tables";
       document.getElementById("cntTasks").textContent = String(DATA.tasks.length);
-      document.getElementById("cntDesign").textContent = ((DATA.designPages || []).length) + " layar";
-      document.getElementById("cntPrd").textContent = DATA.prdMarkdown ? "Siap" : "Kosong";
+      document.getElementById("cntDesign").textContent = ((DATA.designPages || []).length) + " screens";
+      document.getElementById("cntPrd").textContent = DATA.prdMarkdown ? "Ready" : "Empty";
       document.getElementById("cntWiki").textContent = String(DATA.wikiPages.length);
-      document.getElementById("sidebarFoot").textContent = "Sinkron lokal dari " + DATA.dirName + "/ · Offline";
+      document.getElementById("sidebarFoot").textContent = "Synced locally from " + DATA.dirName + "/ · Offline";
 
       document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.nav)));
       document.querySelectorAll("#mainSwitch button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
@@ -1627,21 +1627,21 @@ ${renderStudioStyles()}
 
       document.getElementById("brandLogoBtn").addEventListener("click", () => {
         openGenericDrawer({
-          ref: "FULLSTACK STUDIO · LOKAL & OFFLINE",
-          title: DATA.project || "Proyek",
-          comment: "Ruang kerja visual untuk memantau Roadmap, Tech Stack, ERD, Kanban, dan Prototipe Design Stitch proyek Anda.",
+          ref: "FULLSTACK STUDIO · LOCAL & OFFLINE",
+          title: DATA.project || "Project",
+          comment: "A visual workspace to track your project's Roadmap, Tech Stack, ERD, Kanban, and Stitch Design prototypes.",
           noteKey: "studio:project",
-          noteLabel: "Catatan Umum Proyek",
+          noteLabel: "General Project Note",
           extraHtml:
-            '<div class="drawer-box"><strong>Ringkasan Proyek:</strong>' +
+            '<div class="drawer-box"><strong>Project Summary:</strong>' +
               '<ul style="margin:6px 0 0;padding-left:18px">' +
-                '<li>Fitur &amp; Task: ' + DATA.features.length + ' fitur, ' + done + '/' + DATA.tasks.length + ' selesai</li>' +
-                '<li>Lapisan Tech Stack: ' + ((DATA.techStack.layers || []).length) + ' node</li>' +
-                '<li>Tabel ERD: ' + ((DATA.erdData.tables || []).length) + ' tabel, ' + ((DATA.erdData.relations || []).length) + ' relasi</li>' +
-                '<li>Halaman Desain Stitch: ' + ((DATA.designPages || []).length) + ' layar</li>' +
+                '<li>Features &amp; Tasks: ' + DATA.features.length + ' features, ' + done + '/' + DATA.tasks.length + ' done</li>' +
+                '<li>Tech Stack Layers: ' + ((DATA.techStack.layers || []).length) + ' nodes</li>' +
+                '<li>ERD Tables: ' + ((DATA.erdData.tables || []).length) + ' tables, ' + ((DATA.erdData.relations || []).length) + ' relations</li>' +
+                '<li>Stitch Design Pages: ' + ((DATA.designPages || []).length) + ' screens</li>' +
               '</ul>' +
             '</div>' +
-            '<div class="drawer-box"><strong>Shortcut Keyboard:</strong><div class="cli-row"><span>] atau Ctrl+B</span><span>Buka / tutup panel kanan</span></div></div>'
+            '<div class="drawer-box"><strong>Keyboard Shortcuts:</strong><div class="cli-row"><span>] or Ctrl+B</span><span>Show / hide right panel</span></div></div>'
         });
       });
 

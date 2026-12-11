@@ -1,30 +1,30 @@
-# Feature Map & Flow Diagram — <Nama Proyek>
+# Feature Map & Flow Diagram — <Project Name>
 
-> Peta visual 3 elemen sebelum mulai koding: **Modul Fitur**, **Entitas Data**, dan **Integrasi Eksternal**.
+> A visual map of 3 elements before coding starts: **Feature Modules**, **Data Entities**, and **External Integrations**.
 
-## 1. Alur Utama Aplikasi (Modul Fitur)
+## 1. Main Application Flow (Feature Modules)
 
 ```mermaid
 flowchart TD
-    U["Pengguna"] --> M1["Modul 1: ..."]
-    M1 --> M2["Modul 2: ..."]
-    M2 --> M3["Modul 3: ..."]
-    M3 -.-> EXT["Integrasi Eksternal: ..."]
+    U["User"] --> M1["Module 1: ..."]
+    M1 --> M2["Module 2: ..."]
+    M2 --> M3["Module 3: ..."]
+    M3 -.-> EXT["External Integration: ..."]
 ```
 
-## 2. Daftar 3 Elemen Inti
+## 2. The 3 Core Elements
 
-### A. Modul Fitur
-| Modul | Tugas Utama (Bahasa Sederhana) | Prioritas |
+### A. Feature Modules
+| Module | Main Task (Plain Language) | Priority |
 | :--- | :--- | :--- |
-| `<Nama Modul>` | ... | MVP |
+| `<Module Name>` | ... | MVP |
 
-### B. Entitas Data (Data yang Disimpan)
-| Entitas / Tabel | Menyimpan Apa? | Contoh Kolom Penting |
+### B. Data Entities (Stored Data)
+| Entity / Table | What It Stores | Key Column Examples |
 | :--- | :--- | :--- |
-| `<nama_tabel>` | ... | `id`, `name`, `created_at` |
+| `<table_name>` | ... | `id`, `name`, `created_at` |
 
-### C. Integrasi Eksternal
-| Layanan | Dipakai Untuk | Kunci Rahasia (`.env`) |
+### C. External Integrations
+| Service | Used For | Secret Key (`.env`) |
 | :--- | :--- | :--- |
-| `<Mis: Midtrans / Resend / None>` | ... | `<NAMA_ENV_VAR>` |
+| `<e.g. Stripe / Resend / None>` | ... | `<ENV_VAR_NAME>` |

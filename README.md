@@ -12,8 +12,8 @@
 
 Fullstack Studio is an agent skill (a `SKILL.md` plus references, templates and a Node.js CLI). It turns a raw idea or an existing repository into a structured, six-stage workflow and renders everything in one interactive, self-contained `board.html`. No subscription, no cloud service and no npm install are required.
 
-> [!NOTE]
-> `SKILL.md` is in English. The stage guides in `references/` and the board UI text are in Indonesian. The CLI, file formats and code are language-neutral.
+> [!TIP]
+> All skill instructions, stage guides, templates, JSON schemas, CLI output, and the `board.html` workspace UI are written in English. Your AI agent automatically replies and drafts project-specific content in whatever language you use in chat.
 
 ## Features
 
