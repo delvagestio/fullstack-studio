@@ -14,6 +14,15 @@ function safeJsonEmbed(obj) {
   return JSON.stringify(obj).replace(/<\//g, "<\\/");
 }
 
+function renderZoomControls(prefix, ariaLabel) {
+  return `<div class="zoom-controls" aria-label="${escapeHtml(ariaLabel)}">
+            <button type="button" id="${prefix}ZoomIn" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+            <button type="button" id="${prefix}ZoomOut" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+            <button type="button" id="${prefix}ZoomFit" title="Fit to screen" aria-label="Fit to screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/></svg></button>
+            <button type="button" class="align-btn" id="${prefix}AutoAlign" title="Auto Align — Tidy &amp; reset layout" aria-label="Auto Align"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></button>
+          </div>`;
+}
+
 export function renderStudioHtml(paths, data, extras = {}) {
   const projectName = data.project || basename(paths.root);
   const payload = {
@@ -90,13 +99,7 @@ ${renderStudioStyles()}
             <svg class="canvas-svg" id="roadmapSvg"></svg>
             <div class="roadmap-grid" id="roadmapGrid"></div>
           </div>
-          <div class="zoom-controls" aria-label="Roadmap canvas controls">
-            <button type="button" id="roadmapZoomIn" title="Zoom in">+</button>
-            <button type="button" id="roadmapZoomOut" title="Zoom out">-</button>
-            <button type="button" id="roadmapZoomFit" title="Fit to screen">Fit</button>
-            <button type="button" id="roadmapZoomReset" title="Reset 1:1">1:1</button>
-            <button type="button" class="align-btn" id="roadmapAutoAlign" title="Auto-arrange cards">Auto Align</button>
-          </div>
+          ${renderZoomControls("roadmap", "Roadmap canvas controls")}
           <div class="canvas-hint">Drag any card to reposition it, click for details, or press Auto Align at the bottom left to tidy up.</div>
         </div>
       </section>
@@ -108,13 +111,7 @@ ${renderStudioStyles()}
             <svg class="canvas-svg" id="techStackSvg"></svg>
             <div class="n8n-cols" id="techStackCols"></div>
           </div>
-          <div class="zoom-controls" aria-label="Tech Stack canvas controls">
-            <button type="button" id="techStackZoomIn" title="Zoom in">+</button>
-            <button type="button" id="techStackZoomOut" title="Zoom out">-</button>
-            <button type="button" id="techStackZoomFit" title="Fit to screen">Fit</button>
-            <button type="button" id="techStackZoomReset" title="Reset 1:1">1:1</button>
-            <button type="button" class="align-btn" id="techStackAutoAlign" title="Auto-arrange Tech Stack nodes">Auto Align</button>
-          </div>
+          ${renderZoomControls("techStack", "Tech Stack canvas controls")}
           <div class="canvas-hint">Drag n8n-style technology nodes to reposition them, click a node for full details, or press Auto Align.</div>
         </div>
       </section>
@@ -126,13 +123,7 @@ ${renderStudioStyles()}
             <svg class="canvas-svg" id="erdSvg"></svg>
             <div class="erd-cols" id="erdCols"></div>
           </div>
-          <div class="zoom-controls" aria-label="ERD canvas controls">
-            <button type="button" id="erdZoomIn" title="Zoom in">+</button>
-            <button type="button" id="erdZoomOut" title="Zoom out">-</button>
-            <button type="button" id="erdZoomFit" title="Fit to screen">Fit</button>
-            <button type="button" id="erdZoomReset" title="Reset 1:1">1:1</button>
-            <button type="button" class="align-btn" id="erdAutoAlign" title="Auto-arrange tables">Auto Align</button>
-          </div>
+          ${renderZoomControls("erd", "ERD canvas controls")}
           <div class="canvas-hint">Drag table cards to reposition them, click for column details, or press Auto Align to tidy up.</div>
         </div>
       </section>
@@ -469,11 +460,14 @@ ${renderStudioStyles()}
         state.zoom = Math.max(0.4, Number((state.zoom - 0.12).toFixed(2)));
         apply();
       });
-      document.getElementById(prefix + "ZoomReset").addEventListener("click", () => {
-        state.panX = 0; state.panY = 0; state.zoom = 1;
-        apply();
-        requestAnimationFrame(() => redrawFn());
-      });
+      const resetBtn = document.getElementById(prefix + "ZoomReset");
+      if (resetBtn) {
+        resetBtn.addEventListener("click", () => {
+          state.panX = 0; state.panY = 0; state.zoom = 1;
+          apply();
+          requestAnimationFrame(() => redrawFn());
+        });
+      }
       document.getElementById(prefix + "ZoomFit").addEventListener("click", () => state.fit());
       document.getElementById(prefix + "AutoAlign").addEventListener("click", () => state.autoAlign());
     }

@@ -195,20 +195,20 @@ export function renderStudioStyles() {
 
     .zoom-controls {
       position: absolute; left: 16px; bottom: 16px; z-index: 7;
-      display: flex; flex-direction: column; gap: 4px;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 4px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; padding: 0; gap: 0; overflow: hidden;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow);
     }
     .zoom-controls button {
-      min-width: 42px; height: 28px; border: 0; background: transparent; border-radius: 6px;
-      cursor: pointer; font-weight: 700; font-size: 11.5px; color: var(--text); padding: 0 8px;
+      width: 36px; height: 36px; border: 0; background: transparent; border-radius: 0;
+      display: grid; place-items: center; cursor: pointer; color: var(--text); padding: 0;
+      transition: background 0.14s ease, color 0.14s ease;
     }
+    .zoom-controls button + button { border-top: 1px solid var(--border); }
     .zoom-controls button:hover { background: var(--surface-hover); color: var(--accent); }
-    .zoom-controls button.align-btn {
-      border-top: 1px solid var(--border); border-radius: 0 0 6px 6px;
-      color: var(--accent); font-size: 11px; margin-top: 2px; padding-top: 2px;
-    }
+    .zoom-controls button svg { width: 16px; height: 16px; display: block; }
+    .zoom-controls button.align-btn { color: var(--accent); }
     .canvas-hint {
-      position: absolute; left: 96px; bottom: 18px; z-index: 6; font-size: 11.5px;
+      position: absolute; left: 64px; bottom: 18px; z-index: 6; font-size: 11.5px;
       color: var(--muted); background: color-mix(in srgb, var(--surface) 88%, transparent);
       border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; pointer-events: none;
     }
