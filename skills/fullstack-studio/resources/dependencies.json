@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "dependencies": [
+    {
+      "id": "stitch-mcp",
+      "name": "Google Stitch MCP",
+      "required": true,
+      "stage": "2A",
+      "purpose": "Generates visual UI screen prototypes from DESIGN.md so .studio/board.html renders live previews in the Design tab.",
+      "portalUrl": "https://stitch.withgoogle.com",
+      "endpoint": "https://stitch.googleapis.com/mcp",
+      "envVar": "STITCH_API_KEY",
+      "setupCommand": "node studio.mjs setup --with-stitch",
+      "install": {
+        "antigravity": "Add StitchMCP to ~/.gemini/config/mcp_config.json with STITCH_API_KEY, or run: STITCH_API_KEY=... node studio.mjs setup --with-stitch",
+        "claude": "claude mcp add stitch --transport http https://stitch.googleapis.com/mcp --header \"X-Goog-Api-Key: YOUR_STITCH_API_KEY\" -s user",
+        "cursor": "Add stitch (type: remote, url: https://stitch.googleapis.com/mcp) to ~/.cursor/mcp.json, or run: STITCH_API_KEY=... node studio.mjs setup --with-stitch --stitch-target cursor",
+        "codex": "Add https://stitch.googleapis.com/mcp with X-Goog-Api-Key header to ~/.codex/config.toml"
+      }
+    },
+    {
+      "id": "anti-slop",
+      "name": "anti-slop Companion Skills",
+      "required": false,
+      "recommended": true,
+      "stage": "2B+",
+      "author": "miqdadbadjuber",
+      "repository": "https://github.com/miqdadbadjuber/anti-slop",
+      "purpose": "Filters generic AI UI designs, enforces contrast and mobile layout checks, refines interface copy, and keeps code comments clean.",
+      "installCommands": [
+        "npx skills add miqdadbadjuber/anti-slop",
+        "npx antislop-ai"
+      ],
+      "setupCommand": "node studio.mjs setup --with-antislop",
+      "skills": [
+        "antislop",
+        "antislop-ui",
+        "antislop-human",
+        "antislop-layoutmobile",
+        "antislop-copywriting",
+        "antislop-code",
+        "antislop-pixel"
+      ]
+    }
+  ]
+}

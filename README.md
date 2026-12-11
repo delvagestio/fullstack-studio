@@ -173,9 +173,23 @@ node "$env:USERPROFILE\.gemini\config\skills\fullstack-studio\scripts\studio.mjs
 node "$HOME/.gemini/config/skills/fullstack-studio/scripts/studio.mjs" setup
 ```
 
-### Recommended: Install the `anti-slop` Companion Skills Together
+### Recommended: Check & Install Dependencies (`doctor` and `setup`)
 
-For the best UI, UX, copywriting, and code-hygiene output in Stage 2 and beyond, we strongly recommend installing [miqdadbadjuber/anti-slop](https://github.com/miqdadbadjuber/anti-slop) alongside Fullstack Studio:
+Fullstack Studio declares Google Stitch MCP and `miqdadbadjuber/anti-slop` in [`skills/fullstack-studio/resources/dependencies.json`](./skills/fullstack-studio/resources/dependencies.json) (with a copyable MCP config at [`skills/fullstack-studio/resources/stitch-mcp-template.json`](./skills/fullstack-studio/resources/stitch-mcp-template.json)). Check what is already installed and configure missing pieces directly from the CLI:
+
+```bash
+# 1. Inspect Node.js, Google Stitch MCP, and anti-slop companion skills
+node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs doctor
+
+# 2. Install miqdadbadjuber/anti-slop companion skills in one command
+node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs setup --with-antislop
+
+# 3. Safely merge StitchMCP into mcp_config.json (or --stitch-target cursor) without overwriting other servers
+# First export STITCH_API_KEY in your shell from https://stitch.withgoogle.com
+node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs setup --with-stitch
+```
+
+Or install `anti-slop` directly via `npx`:
 
 ```bash
 npx skills add miqdadbadjuber/anti-slop
@@ -299,7 +313,8 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 | `roadmap [--json]` | Sync Roadmap and render the board |
 | `board` | Re-render `board.html` |
 | `watch [--port 4173] [--open]` | Start localhost SSE server (`--open` launches browser) |
-| `setup [--remove] [--hooks-file <path>]` | Safely merge or remove the `SessionStart` auto-watch hook in `hooks.json` |
+| `doctor [--json]` | Check Node.js, Google Stitch MCP, and `anti-slop` companion skills |
+| `setup [--with-stitch] [--with-antislop] [--remove] [--hooks-file <path>]` | Merge/remove `SessionStart` hook, configure `StitchMCP`, or install `anti-slop` |
 | `validate` / `status [--json]` | Validate and summarize the project |
 | `next [--parallel] [--max 4] [--json]` / `get <ref>` | Pick the next task, a parallel batch, or inspect details |
 | `start <ref> [--parallel] [--agent "<name>"]` | Start a single or parallel subagent task |
@@ -324,7 +339,7 @@ assets/logo.svg                          Plugin & board header logo
 assets/screenshots/                      README preview screenshots of board.html
 skills/fullstack-studio/SKILL.md         Cross-platform Skill entry point
 skills/fullstack-studio/references/      Stage guides, loaded on demand
-skills/fullstack-studio/resources/       PRD, AGENTS, hooks template, and JSON schemas
+skills/fullstack-studio/resources/       PRD, AGENTS, dependency catalog, Stitch MCP template, hooks template, and schemas
 skills/fullstack-studio/scripts/         studio.mjs CLI, board renderers, and multi-platform hook
 ```
 

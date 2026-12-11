@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -1770,7 +1770,258 @@ function cmdWatch(paths, flags) {
   startListening(port, 20);
 }
 
-function cmdSetup(flags) {
+const ANTI_SLOP_SKILLS = [
+  "antislop",
+  "antislop-ui",
+  "antislop-human",
+  "antislop-layoutmobile",
+  "antislop-copywriting",
+  "antislop-code",
+  "antislop-pixel",
+];
+
+function readJsonObjectSafe(filePath) {
+  if (!existsSync(filePath)) return null;
+  try {
+    const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "").trim();
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function inspectDependencies(options = {}) {
+  const home = options.home || homedir();
+  const mcpTargets = Array.isArray(options.mcpFiles) && options.mcpFiles.length > 0
+    ? options.mcpFiles.map((p, idx) => ({ label: `custom-${idx + 1}`, path: resolve(p) }))
+    : [
+        { label: "antigravity", path: join(home, ".gemini", "config", "mcp_config.json") },
+        { label: "cursor", path: join(home, ".cursor", "mcp.json") },
+        { label: "claude", path: join(home, ".claude.json") },
+      ];
+
+  const stitchSources = [];
+  for (const target of mcpTargets) {
+    const data = readJsonObjectSafe(target.path);
+    const servers = data && data.mcpServers && typeof data.mcpServers === "object" ? data.mcpServers : null;
+    if (!servers) continue;
+    for (const [serverName, cfg] of Object.entries(servers)) {
+      const lowerName = serverName.toLowerCase();
+      const urlText = String(cfg?.serverUrl || cfg?.url || "").toLowerCase();
+      const hasStitchArg = Array.isArray(cfg?.args) && cfg.args.some((a) => String(a).toLowerCase().includes("stitch-mcp"));
+      if (lowerName.includes("stitch") || urlText.includes("stitch.googleapis.com") || hasStitchArg) {
+        if (!stitchSources.includes(target.label)) stitchSources.push(target.label);
+      }
+    }
+  }
+  if ((process.env.STITCH_API_KEY || "").trim()) {
+    stitchSources.push("env:STITCH_API_KEY");
+  }
+
+  const skillRoots = Array.isArray(options.skillRoots) && options.skillRoots.length > 0
+    ? options.skillRoots.map((p) => resolve(p))
+    : [
+        join(home, ".gemini", "config", "skills"),
+        join(home, ".agents", "skills"),
+        join(home, ".claude", "skills"),
+        join(home, ".cursor", "skills"),
+      ];
+
+  const installedSet = new Set();
+  const detectedRoots = [];
+  for (const root of skillRoots) {
+    if (!existsSync(root)) continue;
+    let foundInRoot = false;
+    for (const skillName of ANTI_SLOP_SKILLS) {
+      const skillDir = join(root, skillName);
+      if (existsSync(join(skillDir, "SKILL.md")) || existsSync(skillDir)) {
+        installedSet.add(skillName);
+        foundInRoot = true;
+      }
+    }
+    if (foundInRoot && !detectedRoots.includes(root)) detectedRoots.push(root);
+  }
+
+  const installedSkills = ANTI_SLOP_SKILLS.filter((s) => installedSet.has(s));
+  const missingSkills = ANTI_SLOP_SKILLS.filter((s) => !installedSet.has(s));
+
+  const stitchMcp = {
+    id: "stitch-mcp",
+    name: "Google Stitch MCP",
+    required: true,
+    stage: "2A",
+    configured: stitchSources.length > 0,
+    sources: stitchSources,
+    portalUrl: "https://stitch.withgoogle.com",
+    endpoint: "https://stitch.googleapis.com/mcp",
+    installCommand: "STITCH_API_KEY=your_key node studio.mjs setup --with-stitch",
+  };
+
+  const antiSlop = {
+    id: "anti-slop",
+    name: "anti-slop Companion Skills (miqdadbadjuber/anti-slop)",
+    required: false,
+    recommended: true,
+    stage: "2B+",
+    configured: installedSkills.length > 0,
+    installedCount: installedSkills.length,
+    totalCount: ANTI_SLOP_SKILLS.length,
+    installedSkills,
+    missingSkills,
+    detectedRoots,
+    repository: "https://github.com/miqdadbadjuber/anti-slop",
+    installCommand: "npx skills add miqdadbadjuber/anti-slop",
+    setupCommand: "node studio.mjs setup --with-antislop",
+  };
+
+  const recommendations = [];
+  if (!stitchMcp.configured) {
+    recommendations.push({
+      id: "stitch-mcp",
+      priority: "required",
+      message: "Get an API key at https://stitch.withgoogle.com, set STITCH_API_KEY, and run setup --with-stitch.",
+      command: stitchMcp.setupCommand || stitchMcp.installCommand,
+    });
+  }
+  if (missingSkills.length > 0) {
+    recommendations.push({
+      id: "anti-slop",
+      priority: "recommended",
+      message: "Install miqdadbadjuber/anti-slop companion skills for anti-slop UI, accessibility, responsive layout, copy, and code checks.",
+      command: antiSlop.installCommand,
+    });
+  }
+
+  return {
+    nodeVersion: process.versions.node,
+    catalogPath: join(RESOURCES_DIR, "dependencies.json"),
+    stitchMcp,
+    antiSlop,
+    recommendations,
+  };
+}
+
+function cmdDoctor(flags) {
+  const mcpFiles = typeof flags["mcp-file"] === "string" ? [flags["mcp-file"]] : undefined;
+  const report = inspectDependencies({ mcpFiles });
+  if (flags.json) {
+    console.log(JSON.stringify(report, null, 2));
+    return;
+  }
+  const lines = [
+    `Node.js     : v${report.nodeVersion} (OK)`,
+    `Stitch MCP  : ${report.stitchMcp.configured ? `Configured (${report.stitchMcp.sources.join(", ")})` : "Missing (Required for Stage 2A)"}`,
+    `anti-slop   : ${report.antiSlop.installedCount}/${report.antiSlop.totalCount} skills installed${report.antiSlop.configured ? " (OK)" : " (Recommended for Stage 2B+)"}`,
+    `Catalog     : ${report.catalogPath}`,
+  ];
+  printVisualCard("DEPENDENCY DOCTOR", "Fullstack Studio Environment Check", lines);
+  if (report.recommendations.length > 0) {
+    console.log("Recommended Setup Actions:");
+    for (const rec of report.recommendations) {
+      console.log(`  - [${rec.priority.toUpperCase()}] ${rec.id}: ${rec.message}`);
+      console.log(`    Run: ${rec.command}`);
+    }
+  } else {
+    console.log("All required and recommended resources are installed.");
+  }
+}
+
+function installStitchMcpConfig(flags) {
+  const targetKind = flags["stitch-target"] === "cursor" ? "cursor" : "antigravity";
+  const mcpFile = typeof flags["mcp-file"] === "string"
+    ? resolve(flags["mcp-file"])
+    : (targetKind === "cursor"
+      ? join(homedir(), ".cursor", "mcp.json")
+      : join(homedir(), ".gemini", "config", "mcp_config.json"));
+
+  const apiKey = (process.env.STITCH_API_KEY || "").trim();
+  if (!apiKey) {
+    return {
+      status: "missing_api_key",
+      target: targetKind,
+      mcpFile,
+      portalUrl: "https://stitch.withgoogle.com",
+      message: "STITCH_API_KEY is not set. Create a key at https://stitch.withgoogle.com, set STITCH_API_KEY, and re-run setup --with-stitch.",
+    };
+  }
+
+  let rootObj = {};
+  if (existsSync(mcpFile)) {
+    const raw = readFileSync(mcpFile, "utf8").replace(/^\uFEFF/, "").trim();
+    if (raw) {
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (err) {
+        failExit(`Invalid JSON in ${mcpFile}: ${err.message}. Aborting without overwriting.`);
+      }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        failExit(`Expected a JSON object in ${mcpFile}. Aborting without overwriting.`);
+      }
+      rootObj = parsed;
+    }
+  }
+
+  if (!rootObj.mcpServers || typeof rootObj.mcpServers !== "object" || Array.isArray(rootObj.mcpServers)) {
+    rootObj.mcpServers = {};
+  }
+
+  const serverKey = targetKind === "cursor" ? "stitch" : "StitchMCP";
+  const existed = Object.prototype.hasOwnProperty.call(rootObj.mcpServers, serverKey);
+  rootObj.mcpServers[serverKey] = targetKind === "cursor"
+    ? {
+        type: "remote",
+        url: "https://stitch.googleapis.com/mcp",
+        headers: { "X-Goog-Api-Key": apiKey },
+      }
+    : {
+        serverUrl: "https://stitch.googleapis.com/mcp",
+        headers: { "X-Goog-Api-Key": apiKey },
+      };
+
+  mkdirSync(dirname(mcpFile), { recursive: true });
+  writeFileSync(mcpFile, JSON.stringify(rootObj, null, 2) + "\n", "utf8");
+
+  return {
+    status: existed ? "updated" : "installed",
+    target: targetKind,
+    serverKey,
+    mcpFile,
+    message: "Restart or reload MCP servers in your IDE to activate StitchMCP.",
+  };
+}
+
+function installAntiSlopCompanion(flags) {
+  const npxBin = process.platform === "win32" ? "npx.cmd" : "npx";
+  const npxArgs = ["--yes", "skills", "add", "miqdadbadjuber/anti-slop"];
+  const displayCmd = "npx --yes skills add miqdadbadjuber/anti-slop";
+
+  if (process.env.FULLSTACK_STUDIO_DRY_RUN === "1") {
+    return {
+      status: "dry_run",
+      command: displayCmd,
+      repository: "https://github.com/miqdadbadjuber/anti-slop",
+    };
+  }
+
+  const res = spawnSync(npxBin, npxArgs, {
+    stdio: flags.json ? "pipe" : "inherit",
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  });
+  if (res.status !== 0) {
+    failExit(`Failed to install miqdadbadjuber/anti-slop (exit ${res.status ?? "error"}). Run manually: npx skills add miqdadbadjuber/anti-slop`);
+  }
+  return {
+    status: "installed",
+    command: displayCmd,
+    repository: "https://github.com/miqdadbadjuber/anti-slop",
+  };
+}
+
+function setupAutoWatchHook(flags) {
   const hookKey = "fullstack-studio-auto-watch";
   const hooksFile = typeof flags["hooks-file"] === "string"
     ? resolve(flags["hooks-file"])
@@ -1783,8 +2034,7 @@ function cmdSetup(flags) {
     : `node "${hookScriptAbs.replace(/\\/g, "/")}"`;
 
   let hooksObj = {};
-  const fileExists = existsSync(hooksFile);
-  if (fileExists) {
+  if (existsSync(hooksFile)) {
     const raw = readFileSync(hooksFile, "utf8").replace(/^\uFEFF/, "").trim();
     if (raw) {
       let parsed;
@@ -1808,20 +2058,7 @@ function cmdSetup(flags) {
       writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
       action = "removed";
     }
-    if (flags.json) {
-      console.log(JSON.stringify({ action, hookKey, hooksFile }, null, 2));
-      return;
-    }
-    printVisualCard(
-      hadKey ? "HOOK REMOVED" : "HOOK NOT FOUND",
-      hooksFile,
-      [
-        hadKey
-          ? `Removed '${hookKey}' while keeping all other hook entries intact.`
-          : `No '${hookKey}' entry was found in ${hooksFile}.`,
-      ],
-    );
-    return;
+    return { action, hookKey, hooksFile };
   }
 
   const existed = Object.prototype.hasOwnProperty.call(hooksObj, hookKey);
@@ -1836,17 +2073,75 @@ function cmdSetup(flags) {
   };
   mkdirSync(dirname(hooksFile), { recursive: true });
   writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
+  return {
+    action: existed ? "updated" : "installed",
+    hookKey,
+    hooksFile,
+    command,
+  };
+}
 
-  const action = existed ? "updated" : "installed";
-  if (flags.json) {
-    console.log(JSON.stringify({ action, hookKey, hooksFile, command }, null, 2));
+function cmdSetup(flags) {
+  const wantsHook = Boolean(flags.remove || flags["hooks-file"] || flags["with-hook"] || (!flags["with-stitch"] && !flags["with-antislop"]));
+  const hookResult = wantsHook ? setupAutoWatchHook(flags) : null;
+  const stitchResult = flags["with-stitch"] ? installStitchMcpConfig(flags) : null;
+  const antiSlopResult = flags["with-antislop"] ? installAntiSlopCompanion(flags) : null;
+
+  if (flags.remove && !flags["with-stitch"] && !flags["with-antislop"]) {
+    if (flags.json) {
+      console.log(JSON.stringify(hookResult, null, 2));
+      return;
+    }
+    printVisualCard(
+      hookResult.action === "removed" ? "HOOK REMOVED" : "HOOK NOT FOUND",
+      hookResult.hooksFile,
+      [
+        hookResult.action === "removed"
+          ? `Removed '${hookResult.hookKey}' while keeping all other hook entries intact.`
+          : `No '${hookResult.hookKey}' entry was found in ${hookResult.hooksFile}.`,
+      ],
+    );
     return;
   }
-  printVisualCard("AUTO-WATCH HOOK READY", hooksFile, [
-    `Status  : ${existed ? "Updated existing hook" : "Installed SessionStart hook"}`,
-    `Command : ${command}`,
-    `Note    : All existing entries in hooks.json were preserved.`,
-  ]);
+
+  const dependencies = inspectDependencies({
+    mcpFiles: typeof flags["mcp-file"] === "string" ? [flags["mcp-file"]] : undefined,
+  });
+
+  if (flags.json) {
+    if (hookResult && !stitchResult && !antiSlopResult) {
+      console.log(JSON.stringify({ ...hookResult, dependencies }, null, 2));
+    } else {
+      console.log(JSON.stringify({ hookResult, stitchResult, antiSlopResult, dependencies }, null, 2));
+    }
+    return;
+  }
+
+  if (hookResult) {
+    printVisualCard("AUTO-WATCH HOOK READY", hookResult.hooksFile, [
+      `Status  : ${hookResult.action === "updated" ? "Updated existing hook" : "Installed SessionStart hook"}`,
+      `Command : ${hookResult.command}`,
+      `Note    : All existing entries in hooks.json were preserved.`,
+    ]);
+  }
+  if (stitchResult) {
+    printVisualCard("STITCH MCP SETUP", stitchResult.mcpFile, [
+      `Status  : ${stitchResult.status}`,
+      `Message : ${stitchResult.message}`,
+    ]);
+  }
+  if (antiSlopResult) {
+    printVisualCard("ANTI-SLOP COMPANION", antiSlopResult.repository, [
+      `Status  : ${antiSlopResult.status}`,
+      `Command : ${antiSlopResult.command}`,
+    ]);
+  }
+  if (dependencies.recommendations.length > 0) {
+    console.log("Recommended Dependencies:");
+    for (const rec of dependencies.recommendations) {
+      console.log(`  - [${rec.priority.toUpperCase()}] ${rec.id}: ${rec.command}`);
+    }
+  }
 }
 
 function printHelp() {
@@ -1871,7 +2166,9 @@ Commands:
   reset <ref> ["reason"] [--yes]    Return task to 'todo' (--yes required if done)
   board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
   watch [--port 4173] [--open]      Start live localhost SSE server (--open launches browser)
-  setup [--remove] [--hooks-file] [--json] Merge/remove SessionStart auto-watch hook in hooks.json
+  doctor [--json]                   Check Node.js, Google Stitch MCP, and anti-slop skills
+  setup [--with-stitch] [--with-antislop] [--remove] [--hooks-file] [--json]
+                                    Configure SessionStart hook, Stitch MCP, or anti-slop skills
 `);
 }
 
@@ -1930,6 +2227,9 @@ switch (cmd) {
     break;
   case "setup":
     cmdSetup(flags);
+    break;
+  case "doctor":
+    cmdDoctor(flags);
     break;
   default:
     printHelp();

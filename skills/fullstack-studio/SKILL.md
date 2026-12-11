@@ -38,16 +38,21 @@ Load the stage reference files incrementally (on demand) for the active stage to
 | **5. Testing** | Ask about test scope, run automated tests, web quality audits and browser QA (`agent-browser`), plus optional `k6` load tests and a basic pentest when relevant. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
 | **6. Deploy** | Ask about the deploy target and recommend one, check the production build, sync docs, save a summary to Supermemory, and `git push` if approved. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
 
-## Optional Companion Skills
+## Companion Resources & Dependency Preflight
 
-These are not bundled. Use them only when already installed, and skip silently otherwise.
+Fullstack Studio declares its external dependencies in [dependencies.json](./resources/dependencies.json) (`stitch-mcp` template in [stitch-mcp-template.json](./resources/stitch-mcp-template.json)):
 
-| Skill | Use in |
+1. **Preflight before Stage 2:** Run `node $STUDIO doctor` when starting a new project or before Stage 2A/2B.
+2. **Google Stitch MCP (Required for Stage 2A):** If `doctor` reports Stitch MCP missing, explain how to create an API key at `https://stitch.withgoogle.com`, set `STITCH_API_KEY`, and install directly with `node $STUDIO setup --with-stitch` (or follow the platform snippet in `dependencies.json`).
+3. **`miqdadbadjuber/anti-slop` (Strongly Recommended for Stage 2B+):** If `doctor` reports missing `antislop` companion skills, offer to install them directly with `npx skills add miqdadbadjuber/anti-slop` or `node $STUDIO setup --with-antislop`. When installed, use the sub-skills below during Stage 2; otherwise skip cleanly.
+
+| Companion Resource | Role in Fullstack Studio |
 | --- | --- |
+| Google Stitch MCP (`StitchMCP`) | Stage 2A: generates visual UI screens from `DESIGN.md` for the `Design` tab |
 | `antislop-ui`, `antislop-human`, `antislop-layoutmobile` | Stage 2B: visual quality, accessibility, responsive layout |
 | `antislop-copywriting`, `antislop-code` | Stage 2B and later: interface copy, code comment hygiene |
 | `antislop-pixel` | Stage 2A only when the user wants to reproduce a UI from an image or link |
-| `impeccable`, `design-taste-frontend` | Stage 2B: polish and audits |
+| `impeccable`, `design-taste-frontend` | Stage 2B: optional polish and audits |
 
 ## Parallel Subagent Execution & Live Monitoring
 
@@ -67,5 +72,6 @@ Always run from the target project root with Node.js (`$STUDIO = "$env:USERPROFI
 - `node $STUDIO prd --outline` / `node $STUDIO prd --section <number|slug>`: Read the PRD structure or one chapter to save tokens.
 - `node $STUDIO roadmap [--json]`: Sync and render `board.html`. The board shows the official Fullstack Studio logo (`../../assets/logo.svg` in the plugin root) in the project header, restores the last opened tab on reload, and offers 5 tabs: animated Roadmap with drag and Auto Align, n8n-style Tech Stack with original brand icons, animated ERD with drag and Auto Align, animated Kanban, and an automatic Stitch Design tab.
 - `node $STUDIO lesson add --phase <n> --category <preference|mistake|guardrail|architecture> --summary "..." --action "..." [--scope project|global] [--synced]`: Silently record AI self-improvement lessons to `lessons.json` and `LESSONS.md` for Supermemory sync.
-- `node $STUDIO validate` / `node $STUDIO status [--json]` / `node $STUDIO board` / `node $STUDIO watch [--port 4173] [--open]` / `node $STUDIO setup [--remove] [--hooks-file <path>] [--json]`: Validate, re-render `board.html`, start the real-time SSE watch server (`--open` launches the browser), or safely install/remove the `SessionStart` auto-watch hook for standalone skill installs.
+- `node $STUDIO validate` / `node $STUDIO status [--json]` / `node $STUDIO board` / `node $STUDIO watch [--port 4173] [--open]`: Validate, re-render `board.html`, or start the real-time SSE watch server (`--open` launches the browser).
+- `node $STUDIO doctor [--json]` / `node $STUDIO setup [--with-stitch] [--with-antislop] [--remove] [--hooks-file <path>] [--json]`: Check Node.js, Google Stitch MCP, and `miqdadbadjuber/anti-slop` companion skills, and directly configure the `SessionStart` hook, `StitchMCP` (via `STITCH_API_KEY`), or `anti-slop` installation.
 - `node $STUDIO next [--parallel] [--max 4] [--json]` / `start <ref> [--parallel] [--agent "<name>"]` / `retry <ref> --note "..."` / `complete <ref> --note "..."` / `fail <ref> "<reason>"` / `reset <ref> "<reason>" [--yes]`: Manage atomic or parallel subagent tasks. Roadmap, Kanban, and live watchers update automatically.
