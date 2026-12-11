@@ -13,7 +13,7 @@
 Fullstack Studio is an agent skill (a `SKILL.md` plus references, templates and a Node.js CLI). It turns a raw idea or an existing repository into a structured, six-stage workflow and renders everything in one interactive, self-contained `board.html`. No subscription, no cloud service and no npm install are required.
 
 > [!NOTE]
-> The skill instructions and the board UI text are written in Indonesian. The CLI, file formats and code are language-neutral. Translate `SKILL.md` and `references/` if your community needs another language.
+> `SKILL.md` is in English. The stage guides in `references/` and the board UI text are in Indonesian. The CLI, file formats and code are language-neutral.
 
 ## Features
 
@@ -88,7 +88,7 @@ assets/logo.svg       Project logo
 ## Optional integrations
 
 - Stitch MCP for prototypes in the Design tab.
-- Third-party design skills such as `impeccable` or `antislop`. They are not bundled. Stage 2 uses them only when already installed.
+- Third-party design skills such as `impeccable` or `antislop`. They are not bundled. Stage 2 uses the antislop family (ui, human, layoutmobile, copywriting, code, pixel) only when already installed.
 
 ## Contributing
 

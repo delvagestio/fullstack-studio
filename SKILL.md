@@ -1,47 +1,61 @@
 ---
 name: fullstack-studio
 description: >-
-  [Fullstack Studio] Bundel alur kerja end-to-end 100% lokal dan offline untuk membangun aplikasi fullstack:
-  Planning (vibe-blueprint, scan kode 2 tahap, Wiki fleksibel, PRD komprehensif, konsultasi 7 tech stack + peta Tech Stack berikon,
-  ERD tabel penuh interaktif berkomentar, Roadmap fase dapat digeser + Auto Align, Kanban animasi + retry otomatis),
-  Frontend (DESIGN.md, Stitch MCP prototype tampil otomatis di tab Design, kode data tiruan), Backend (skema DB, migrasi, API, auth aman),
-  Integration (hapus data dummy, endpoint nyata), Testing (otomatis, browser, opsional k6/pentest), hingga Deploy & Supermemory.
+  [Fullstack Studio] 100% local, offline end-to-end workflow bundle for building fullstack apps:
+  Planning (vibe blueprint, two-stage code scan, flexible wiki, comprehensive PRD, 7-layer tech stack consultation with an icon-based Tech Stack map,
+  interactive commented ERD, draggable Roadmap with Auto Align, animated Kanban with automatic retry),
+  Frontend (DESIGN.md, Stitch MCP prototypes shown automatically in the Design tab, mock-data code; optional antislop quality passes),
+  Backend (DB schema, migrations, API, secure auth), Integration (remove dummy data, real endpoints),
+  Testing (automated, browser, optional k6/pentest), and Deploy with Supermemory sync.
 ---
 
-# Fullstack Studio (100% Lokal & Offline)
+# Fullstack Studio (100% Local & Offline)
 
-Alur rekayasa lengkap 6 tahap dari ide mentah atau repositori lama hingga siap rilis, tanpa bergantung pada layanan langganan berbayar. Seluruh artefak perencanaan disimpan pada folder `.studio/` (atau `.kanban/` untuk proyek lama) dan `docs/`.
+A complete six-stage engineering workflow, from a raw idea or an existing repository to a release-ready app, with no paid subscription service. All planning artifacts live in `.studio/` (or `.kanban/` for legacy projects) and `docs/`.
 
-## Prinsip Utama Wajib
+> Language note: the stage guides in `references/` and the board UI are written in Indonesian. Chat replies should follow the user's language.
 
-1. **Konsultasi Ramah Non-Tech di Setiap Tahap:** Jelaskan istilah teknis dengan 1 frasa sederhana. Ajukan pertanyaan detail kepada pengguna sebelum mengunci keputusan besar, sertakan 2–3 opsi beserta 1 rekomendasi utama dan alasannya.
-2. **Tech Stack, ERD, & Komentar Kotak:** Susun peta Tech Stack (`.studio/techstack.json` atau deteksi otomatis) dan ERD RDBMS lengkap (`.studio/erd.json`) sebelum menulis kode. Selalu isi `comment` bahasa Indonesia sederhana pada setiap tabel, kolom, relasi, dan lapisan agar pengguna mudah memahaminya di `.studio/board.html`.
-3. **Eksekusi Kanban Atomik & Perbaikan Otomatis Saat Gagal:** Jalankan satu task per fokus menggunakan `scripts/studio.mjs` dalam urutan `phase -> layer -> feature -> position`. Jika suatu task mengalami kendala/gagal, **otomatis tanpa menunggu diminta** analisa akar kesalahannya, jalankan `retry <ref>` untuk mengembalikan status ke `In Progress`, perbaiki kodenya sampai lulus verifikasi, lalu catat pelajaran ke `lesson add` dan Supermemory.
-4. **Otomatisasi Tab Design Stitch:** Setiap kali prototipe dibuat di Stitch MCP, wajib unduh HTML/aset seluruh layar ke `.stitch/designs/` dan render ulang `board.html`. Jika halaman belum tampil di tab Design, periksa dan ulangi sampai semua halaman muncul otomatis.
-5. **Proteksi Data & Keamanan:** Jangan pernah hardcode API key/password, jangan memindai `.env*` atau kunci rahasia, dan selalu konfirmasi eksplisit sebelum menyentuh skema akun/autentikasi aktif.
+## Core Principles (Mandatory)
 
-## Peta 6 Tahap End-to-End
+1. **Beginner-friendly consultation at every stage.** Explain each technical term in one plain phrase. Ask the user detailed questions before locking a major decision. Offer 2 to 3 options with one recommendation and the reason for it.
+2. **Tech Stack, ERD and box comments.** Build the Tech Stack map (`.studio/techstack.json` or auto-detection) and the full RDBMS ERD (`.studio/erd.json`) before writing code. Always fill in a simple `comment` for every table, column, relation and layer so the user can understand it in `.studio/board.html`.
+3. **Atomic Kanban execution with automatic repair on failure.** Work one task at a time with `scripts/studio.mjs`, in the order `phase -> layer -> feature -> position`. If a task fails, do not wait to be asked. Diagnose the root cause, run `retry <ref>` to move it back to `In Progress`, fix the code until verification passes, then record the lesson with `lesson add` and sync it to Supermemory.
+4. **Automatic Stitch Design tab.** Whenever a Stitch MCP prototype is created, download the HTML or assets of every screen into `.stitch/designs/` and re-render `board.html`. If a page does not appear in the Design tab, inspect and repeat until all pages show up automatically.
+5. **Data and security protection.** Never hardcode API keys or passwords. Never scan `.env*` files or secret keys. Always get explicit confirmation before touching live account or authentication schemas.
 
-Muat file referensi tahap secara bertahap (**on-demand**) sesuai tahap aktif agar hemat token:
+## The 6-Stage End-to-End Map
 
-| Tahap | Fokus Utama | Referensi |
+Load the stage reference files incrementally (on demand) for the active stage to save tokens.
+
+| Stage | Main focus | Reference |
 | --- | --- | --- |
-| **1. Planning & Desain Sistem** | Scan kode 2 tahap, Wiki fleksibel, PRD komprehensif, konsultasi 7 lapis tech stack (`.studio/techstack.json`), ERD tabel lengkap berkomentar (`erd.json`), serta Roadmap & Kanban visual bersidebar lipat. | [stage-1-planning.md](./references/stage-1-planning.md) |
-| **2A. Frontend Prototype** | Tulis `DESIGN.md` dulu sesuai stack frontend pilihan -> kirim ke Stitch MCP (`upload_design_md`, `create_design_system_from_design_md`, `generate_screen_from_text`) untuk prototipe visual (format bebas sesuai stack). | [stage-2-frontend.md](./references/stage-2-frontend.md) |
-| **2B. Frontend Code** | Pasang kerangka kerja sesuai tech stack pilihan (tidak terbatas Next.js/TanStack), bangun UI lengkap memakai data tiruan tanpa backend dulu, dan poles tampilan bila perlu. | [stage-2-frontend.md](./references/stage-2-frontend.md) |
-| **3. Backend Development** | Tanya & rekomendasikan rancangan skema database (ERD), migrasi, lapisan API, dan autentikasi aman sesuai stack backend pilihan. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
-| **4. Integration** | Tanya & rekomendasikan metode integrasi, sambungkan frontend ke endpoint nyata, hapus seluruh data dummy, dan hentikan seeding data palsu. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
-| **5. Testing** | Tanya cakupan pengujian, jalankan tes otomatis + audit web + QA browser (`agent-browser`), serta `k6` / pentest dasar opsional bila relevan. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
-| **6. Deploy** | Tanya target deploy & beri rekomendasi, cek build produksi, sinkronkan dokumen, simpan ringkasan ke Supermemory, dan `git push` bila disetujui. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
+| **1. Planning & System Design** | Two-stage code scan, flexible wiki, comprehensive PRD, 7-layer tech stack consultation (`.studio/techstack.json`), fully commented ERD (`erd.json`), plus a visual Roadmap and Kanban with a collapsible sidebar. | [stage-1-planning.md](./references/stage-1-planning.md) |
+| **2A. Frontend Prototype** | Write `DESIGN.md` first for the chosen frontend stack, then send it to Stitch MCP (`upload_design_md`, `create_design_system_from_design_md`, `generate_screen_from_text`) for a visual prototype. Output format follows the stack. | [stage-2-frontend.md](./references/stage-2-frontend.md) |
+| **2B. Frontend Code** | Set up the framework from the chosen stack (not limited to Next.js or TanStack), build the full UI with mock data and no backend yet, and polish. If the optional `antislop` skills are installed, use them for UI quality, accessibility, responsive layout, copy and code comments. | [stage-2-frontend.md](./references/stage-2-frontend.md) |
+| **3. Backend Development** | Ask about and recommend the database schema (ERD), migrations, API layer and secure authentication for the chosen backend stack. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
+| **4. Integration** | Ask about and recommend the integration method, connect the frontend to real endpoints, remove all dummy data and stop fake seeding. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
+| **5. Testing** | Ask about test scope, run automated tests, web quality audits and browser QA (`agent-browser`), plus optional `k6` load tests and a basic pentest when relevant. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
+| **6. Deploy** | Ask about the deploy target and recommend one, check the production build, sync docs, save a summary to Supermemory, and `git push` if approved. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
 
-## CLI Lokal (`scripts/studio.mjs`)
+## Optional Companion Skills
 
-Jalankan selalu dari root proyek target memakai Node.js (`$STUDIO = "$env:USERPROFILE\.gemini\config\skills\fullstack-studio\scripts\studio.mjs"` pada PowerShell atau `"$HOME/.gemini/config/skills/fullstack-studio/scripts/studio.mjs"` pada bash):
+These are not bundled. Use them only when already installed, and skip silently otherwise.
 
-- `node $STUDIO init [--name "App"]` — Inisialisasi `.studio/` (`PRD.md`, `techstack.json`, `erd.json`, `ERD.md`, `lessons.json`, `LESSONS.md`, `tasks.json`, `ROADMAP.md`, `BOARD.md`, `board.html`, `wiki/`).
-- `node $STUDIO index [--if-changed] [--json]` — Scan kode tahap 1 ke `.studio/pending.json` (bebas file rahasia/build).
-- `node $STUDIO prd --outline` / `node $STUDIO prd --section <nomor|slug>` — Baca struktur atau bab tertentu dari PRD agar hemat token.
-- `node $STUDIO roadmap [--json]` — Sinkronkan `board.html` (memuat logo resmi `assets/logo.svg` pada header proyek, mengingat tab terakhir saat halaman dimuat ulang, serta menyajikan 5 tab utama: Roadmap beranimasi dengan drag & Auto Align, Tech Stack ala node n8n berikon asli, ERD tabel informatif beranimasi dengan drag & Auto Align, Kanban beranimasi, dan Design Stitch otomatis).
-- `node $STUDIO lesson add --phase <n> --category <preference|mistake|guardrail|architecture> --summary "..." --action "..." [--scope project|global] [--synced]` — Catat pelajaran perbaikan mandiri AI secara senyap ke `lessons.json` + `LESSONS.md` untuk disinkronkan ke Supermemory.
-- `node $STUDIO validate` / `node $STUDIO status [--json]` / `node $STUDIO board` — Validasi dan render ulang seluruh Markdown serta antarmuka `board.html`.
-- `node $STUDIO next [--json]` / `start <ref>` / `retry <ref> --note "..."` / `complete <ref> --note "..."` / `fail <ref> "<alasan>"` / `reset <ref> "<alasan>" [--yes]` — Kelola siklus task atomik (otomatis memperbarui Roadmap & Kanban).
+| Skill | Use in |
+| --- | --- |
+| `antislop-ui`, `antislop-human`, `antislop-layoutmobile` | Stage 2B: visual quality, accessibility, responsive layout |
+| `antislop-copywriting`, `antislop-code` | Stage 2B and later: interface copy, code comment hygiene |
+| `antislop-pixel` | Stage 2A only when the user wants to reproduce a UI from an image or link |
+| `impeccable`, `design-taste-frontend` | Stage 2B: polish and audits |
+
+## Local CLI (`scripts/studio.mjs`)
+
+Always run from the target project root with Node.js (`$STUDIO = "$env:USERPROFILE\.gemini\config\skills\fullstack-studio\scripts\studio.mjs"` in PowerShell or `"$HOME/.gemini/config/skills/fullstack-studio/scripts/studio.mjs"` in bash):
+
+- `node $STUDIO init [--name "App"]`: Initialize `.studio/` (`PRD.md`, `techstack.json`, `erd.json`, `ERD.md`, `lessons.json`, `LESSONS.md`, `tasks.json`, `ROADMAP.md`, `BOARD.md`, `board.html`, `wiki/`).
+- `node $STUDIO index [--if-changed] [--json]`: Stage-1 code scan into `.studio/pending.json` (skips secret and build files).
+- `node $STUDIO prd --outline` / `node $STUDIO prd --section <number|slug>`: Read the PRD structure or one chapter to save tokens.
+- `node $STUDIO roadmap [--json]`: Sync and render `board.html`. The board shows the official logo (`assets/logo.svg`) in the project header, restores the last opened tab on reload, and offers 5 tabs: animated Roadmap with drag and Auto Align, n8n-style Tech Stack with original brand icons, animated ERD with drag and Auto Align, animated Kanban, and an automatic Stitch Design tab.
+- `node $STUDIO lesson add --phase <n> --category <preference|mistake|guardrail|architecture> --summary "..." --action "..." [--scope project|global] [--synced]`: Silently record AI self-improvement lessons to `lessons.json` and `LESSONS.md` for Supermemory sync.
+- `node $STUDIO validate` / `node $STUDIO status [--json]` / `node $STUDIO board`: Validate and re-render all Markdown and the `board.html` interface.
+- `node $STUDIO next [--json]` / `start <ref>` / `retry <ref> --note "..."` / `complete <ref> --note "..."` / `fail <ref> "<reason>"` / `reset <ref> "<reason>" [--yes]`: Manage the atomic task lifecycle. Roadmap and Kanban update automatically.
