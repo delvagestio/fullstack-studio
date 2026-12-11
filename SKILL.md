@@ -48,6 +48,15 @@ These are not bundled. Use them only when already installed, and skip silently o
 | `antislop-pixel` | Stage 2A only when the user wants to reproduce a UI from an image or link |
 | `impeccable`, `design-taste-frontend` | Stage 2B: polish and audits |
 
+## Parallel Subagent Execution & Live Monitoring
+
+When multiple tasks in the same `phase` and `layer` have zero unmet dependencies and modify disjoint files, dispatch them concurrently across up to 4 subagents instead of working sequentially:
+
+1. **Discover a parallel batch:** Run `node $STUDIO next --parallel [--max 4] [--json]`. Keep database migrations, auth schema edits, and shared router files sequential.
+2. **Claim each task before launching its subagent:** Run `node $STUDIO start "<ref>" --parallel --agent "<worker-name>"` for each task in the batch so every worker appears live in the Kanban **Live Subagent Monitor**.
+3. **Verify centrally before marking complete:** After subagents finish, inspect diffs and run `lint`, `typecheck`, and `test`, then mark each task `complete` (or `retry` automatically on failure).
+4. **Real-time browser monitoring:** Run `node $STUDIO watch` and open `http://127.0.0.1:4173` so Kanban cards, worker timers, and diagrams update live via Server-Sent Events with zero manual page refresh.
+
 ## Local CLI (`scripts/studio.mjs`)
 
 Always run from the target project root with Node.js (`$STUDIO = "$env:USERPROFILE\.gemini\config\skills\fullstack-studio\scripts\studio.mjs"` in PowerShell or `"$HOME/.gemini/config/skills/fullstack-studio/scripts/studio.mjs"` in bash):
@@ -57,5 +66,5 @@ Always run from the target project root with Node.js (`$STUDIO = "$env:USERPROFI
 - `node $STUDIO prd --outline` / `node $STUDIO prd --section <number|slug>`: Read the PRD structure or one chapter to save tokens.
 - `node $STUDIO roadmap [--json]`: Sync and render `board.html`. The board shows the official logo (`assets/logo.svg`) in the project header, restores the last opened tab on reload, and offers 5 tabs: animated Roadmap with drag and Auto Align, n8n-style Tech Stack with original brand icons, animated ERD with drag and Auto Align, animated Kanban, and an automatic Stitch Design tab.
 - `node $STUDIO lesson add --phase <n> --category <preference|mistake|guardrail|architecture> --summary "..." --action "..." [--scope project|global] [--synced]`: Silently record AI self-improvement lessons to `lessons.json` and `LESSONS.md` for Supermemory sync.
-- `node $STUDIO validate` / `node $STUDIO status [--json]` / `node $STUDIO board`: Validate and re-render all Markdown and the `board.html` interface.
-- `node $STUDIO next [--json]` / `start <ref>` / `retry <ref> --note "..."` / `complete <ref> --note "..."` / `fail <ref> "<reason>"` / `reset <ref> "<reason>" [--yes]`: Manage the atomic task lifecycle. Roadmap and Kanban update automatically.
+- `node $STUDIO validate` / `node $STUDIO status [--json]` / `node $STUDIO board` / `node $STUDIO watch [--port 4173]`: Validate, re-render `board.html`, or start the real-time SSE watch server.
+- `node $STUDIO next [--parallel] [--max 4] [--json]` / `start <ref> [--parallel] [--agent "<name>"]` / `retry <ref> --note "..."` / `complete <ref> --note "..."` / `fail <ref> "<reason>"` / `reset <ref> "<reason>" [--yes]`: Manage atomic or parallel subagent tasks. Roadmap, Kanban, and live watchers update automatically.

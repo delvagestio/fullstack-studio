@@ -75,9 +75,11 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
   - **Roadmap:** phases and features with animated wires, free drag and move, and an Auto Align button.
   - **Tech Stack:** n8n-style node canvas with original brand logos and plain-language explanations.
   - **ERD:** relationship-colored table cards, drag and move, Auto Align, and per-table notes.
-  - **Kanban:** Task Created, In Progress, Task Done and Task Failed, with transition animations.
+  - **Kanban:** Task Created, In Progress, Task Done and Task Failed, with transition animations, **Live Subagent Monitor** worker cards, and automatic retry recovery.
   - **Design:** renders Stitch prototype screens automatically from `.stitch/designs/`.
   - PRD and codebase wiki live in a collapsible sidebar. The last opened tab is restored on refresh.
+- **Parallel subagent dispatch:** `next --parallel` and `start --parallel --agent` run independent tasks concurrently across 2–4 subagents with file-collision guards.
+- **Real-time watch mode (`watch`):** local SSE server (`http://127.0.0.1:4173`) pushes state updates straight to `board.html` so Kanban cards and active subagents update live without refreshing.
 - **Atomic task CLI:** start, complete, fail and retry tasks. A failed task is diagnosed, fixed and moved back to In Progress automatically.
 - **Self-improvement log:** lessons are recorded to `lessons.json` and can sync to a memory service.
 - **Safe by default:** the indexer skips `.env*`, keys and build output.
@@ -205,7 +207,13 @@ node path/to/fullstack-studio/scripts/studio.mjs init --name "My App"
 node path/to/fullstack-studio/scripts/studio.mjs board
 ```
 
-Open `.studio/board.html` in any browser.
+Open `.studio/board.html` directly in any browser (toggle `Offline · Auto` for 5s auto-reload), or start the flicker-free real-time watch server:
+
+```bash
+node path/to/fullstack-studio/scripts/studio.mjs watch
+```
+
+Then open `http://127.0.0.1:4173` to monitor Kanban transitions and active parallel subagents live as they happen.
 
 ## CLI reference
 
@@ -216,9 +224,11 @@ Open `.studio/board.html` in any browser.
 | `prd --outline` / `prd --section <n>` | Read the PRD cheaply |
 | `roadmap [--json]` | Sync Roadmap and render the board |
 | `board` | Re-render `board.html` |
+| `watch [--port 4173]` | Start localhost SSE server for real-time board updates |
 | `validate` / `status [--json]` | Validate and summarize the project |
-| `next [--json]` / `get <ref>` | Pick or inspect tasks |
-| `start` / `complete` / `fail` / `retry` / `reset <ref>` | Manage the task lifecycle |
+| `next [--parallel] [--max 4] [--json]` / `get <ref>` | Pick the next task, a parallel batch, or inspect details |
+| `start <ref> [--parallel] [--agent "<name>"]` | Start a single or parallel subagent task |
+| `complete` / `fail` / `retry` / `reset <ref>` | Manage task completion and failure recovery |
 | `lesson add ...` | Record a self-improvement lesson |
 
 ## Repository layout

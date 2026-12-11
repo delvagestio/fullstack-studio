@@ -132,6 +132,35 @@ export function renderStudioStyles() {
     }
     .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
     .icon-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .live-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      border: 1px solid var(--border); background: var(--surface); border-radius: 999px;
+      padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; color: var(--muted);
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .live-pill:hover { border-color: var(--accent); color: var(--text); }
+    .live-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--muted); flex-shrink: 0; }
+    .live-pill.connected {
+      border-color: color-mix(in srgb, var(--done) 45%, transparent);
+      background: color-mix(in srgb, var(--done) 14%, var(--surface));
+      color: var(--done);
+    }
+    .live-pill.connected .live-dot { background: var(--done); animation: liveBeacon 1.8s ease-in-out infinite; }
+    .live-pill.reconnecting {
+      border-color: color-mix(in srgb, var(--doing) 45%, transparent);
+      color: var(--doing);
+    }
+    .live-pill.reconnecting .live-dot { background: var(--doing); }
+    .live-pill.auto-on {
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .live-pill.auto-on .live-dot { background: var(--accent); animation: liveBeacon 1.8s ease-in-out infinite; }
+    @keyframes liveBeacon {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
 
     .view-area { position: relative; flex: 1; overflow: hidden; display: none; min-height: 0; }
     .view-area.active { display: flex; flex-direction: column; }
@@ -496,7 +525,42 @@ export function renderStudioStyles() {
       border: 1px solid color-mix(in srgb, var(--failed) 35%, transparent);
       border-radius: 7px; padding: 5px 8px; margin-bottom: 7px;
     }
-    .k-card-foot { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
+    .k-card-foot { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+    .subagent-panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 15px; margin-bottom: 14px;
+    }
+    .subagent-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; font-weight: 700;
+    }
+    .subagent-idle {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      flex-wrap: wrap; font-size: 12px; color: var(--muted);
+    }
+    .worker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+    .worker-card {
+      background: var(--card); border: 1px solid color-mix(in srgb, var(--doing) 45%, var(--border));
+      border-left: 4px solid var(--doing); border-radius: 10px; padding: 10px 12px; cursor: pointer;
+      animation: kDoingPulse 2.4s ease-in-out infinite; transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .worker-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .worker-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; }
+    .worker-name {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--doing);
+    }
+    .worker-timer {
+      font-family: ui-monospace, Consolas, monospace; font-size: 11px; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px;
+      background: color-mix(in srgb, var(--doing) 16%, transparent); color: var(--doing);
+    }
+    .worker-task-title { font-size: 13px; font-weight: 600; line-height: 1.35; margin-bottom: 4px; }
+    .worker-badge {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px; margin-bottom: 6px;
+      background: color-mix(in srgb, var(--doing) 15%, transparent);
+      border: 1px solid color-mix(in srgb, var(--doing) 35%, transparent); color: var(--doing);
+    }
 
     /* Design Prototypes Showcase View */
     .design-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; }

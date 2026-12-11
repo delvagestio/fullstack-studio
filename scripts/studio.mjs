@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderStudioHtml } from "./render-studio-ui.mjs";
@@ -416,6 +417,24 @@ function writeLessonsMd(paths, lessonsData) {
   writeFileSync(paths.lessonsMd, lines.join("\n"), "utf8");
 }
 
+function buildLivePayload(paths, data, extras) {
+  return {
+    project: data.project || basename(paths.root),
+    dirName: paths.dirName,
+    updatedAt: data.updatedAt || nowIso(),
+    executionMode: data.executionMode || "checkpoint",
+    features: Array.isArray(data.features) ? data.features : [],
+    tasks: Array.isArray(data.tasks) ? data.tasks : [],
+    prdMarkdown: extras.prdMarkdown || "",
+    wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
+    designMd: extras.designMd || "",
+    designMeta: extras.designMeta || {},
+    designPages: Array.isArray(extras.designPages) ? extras.designPages : [],
+    erdData: extras.erdData && Array.isArray(extras.erdData.tables) ? extras.erdData : { engine: "", engineReason: "", tables: [], relations: [] },
+    techStack: extras.techStack && Array.isArray(extras.techStack.layers) ? extras.techStack : { summary: "", layers: [], connections: [] },
+  };
+}
+
 function writeAllOutputs(paths, data) {
   writeBoard(paths, data);
   writeRoadmap(paths, data);
@@ -423,6 +442,7 @@ function writeAllOutputs(paths, data) {
   writeErdMd(paths, extras.erdData);
   writeLessonsMd(paths, extras.lessonsData);
   writeFileSync(paths.boardHtml, renderStudioHtml(paths, data, extras), "utf8");
+  return extras;
 }
 
 function saveTasks(paths, data) {
@@ -1086,10 +1106,137 @@ function computeNext(data, flags) {
   };
 }
 
+function computeNextParallel(data, flags) {
+  const maxWorkers = Math.max(1, Math.min(8, Number(flags.max) || 4));
+  const sorted = sortTasks(data, data.tasks ?? []);
+  const total = sorted.length;
+  const completed = sorted.filter((t) => t.status === "done").length;
+  const maxPhase = sorted.reduce((m, t) => Math.max(m, t.phase ?? 1), 1);
+  const featureFilter = typeof flags.feature === "string" ? flags.feature : null;
+
+  const activeTasks = sorted.filter((t) => t.status === "doing");
+  const todoTasks = sorted.filter((t) => t.status === "todo" && (!featureFilter || t.feature === featureFilter));
+  const runnableAll = todoTasks.filter((t) => unmetDependencies(data, t).length === 0);
+
+  if (activeTasks.length === 0 && runnableAll.length === 0) {
+    const failed = sorted.filter((t) => t.status === "failed");
+    const blocked = todoTasks.filter((t) => unmetDependencies(data, t).length > 0);
+    return {
+      done: failed.length === 0 && blocked.length === 0 && (featureFilter ? todoTasks.length === 0 : completed === total),
+      parallel: true,
+      maxWorkers,
+      activeTasks: [],
+      batch: [],
+      remainingSlots: maxWorkers,
+      blockedBy: [
+        ...failed.map((t) => ({ ref: t.ref, reason: "failed" })),
+        ...blocked.map((t) => ({ ref: t.ref, reason: `waiting deps: ${unmetDependencies(data, t).join(", ")}` })),
+      ],
+      checkpoint: { crossed: false, reason: null },
+      progress: { completed, total, phase: { current: maxPhase, total: maxPhase } },
+    };
+  }
+
+  const targetPhase = activeTasks.length > 0 ? (activeTasks[0].phase ?? 1) : (runnableAll[0].phase ?? 1);
+  const targetLayer = activeTasks.length > 0 ? activeTasks[0].layer : runnableAll[0].layer;
+
+  const usedFiles = new Set();
+  for (const a of activeTasks) {
+    if (Array.isArray(a.files)) {
+      for (const f of a.files) usedFiles.add(String(f));
+    }
+  }
+
+  const remainingSlots = Math.max(0, maxWorkers - activeTasks.length);
+  const batch = [];
+  for (const t of runnableAll) {
+    if (batch.length >= remainingSlots) break;
+    if ((t.phase ?? 1) !== targetPhase || t.layer !== targetLayer) continue;
+    const tFiles = Array.isArray(t.files) ? t.files.map(String) : [];
+    if (tFiles.some((f) => usedFiles.has(f))) continue;
+    batch.push(t);
+    for (const f of tFiles) usedFiles.add(f);
+  }
+
+  const prev = data.lastCompleted;
+  let crossed = false;
+  let reason = null;
+  if (activeTasks.length === 0 && batch.length > 0 && prev) {
+    if (targetPhase > prev.phase) {
+      crossed = true;
+      reason = `Phase ${prev.phase} complete -> entering Phase ${targetPhase}`;
+    } else if (targetPhase === prev.phase && targetLayer !== prev.layer) {
+      crossed = true;
+      reason = `Layer ${prev.layer} (Phase ${prev.phase}) complete -> entering Layer ${targetLayer}`;
+    }
+  }
+
+  return {
+    done: false,
+    parallel: true,
+    maxWorkers,
+    activeTasks,
+    batch,
+    remainingSlots,
+    checkpoint: {
+      crossed,
+      reason,
+      previousPhase: prev?.phase ?? null,
+      previousLayer: prev?.layer ?? null,
+    },
+    progress: {
+      phase: { current: targetPhase, total: maxPhase },
+      layer: targetLayer,
+      completed,
+      total,
+      remainingInLayer: sorted.filter((t) => (t.phase ?? 1) === targetPhase && t.layer === targetLayer && t.status !== "done").length,
+      remainingInPhase: sorted.filter((t) => (t.phase ?? 1) === targetPhase && t.status !== "done").length,
+    },
+  };
+}
+
 function cmdNext(paths, flags) {
   const data = readTasks(paths);
   const errors = validateData(data);
   if (errors.length > 0) failExit(`tasks.json is invalid:\n- ${errors.join("\n- ")}`);
+
+  if (flags.parallel) {
+    const result = computeNextParallel(data, flags);
+    if (flags.json) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    if (result.done) {
+      printVisualCard("ALL DONE", `All tasks complete (${result.progress.completed}/${result.progress.total})`);
+      return;
+    }
+    if (result.activeTasks.length === 0 && result.batch.length === 0) {
+      printVisualCard("BLOCKED", "No parallel batch is ready", (result.blockedBy ?? []).map((b) => `${b.ref}: ${b.reason}`));
+      return;
+    }
+    const lines = [
+      `Target   : Phase ${result.progress.phase.current} | Layer: ${result.progress.layer} | Max Workers: ${result.maxWorkers}`,
+      `Progress : ${renderProgressBar(result.progress.completed, result.progress.total)}`,
+      `Active   : ${result.activeTasks.length} running | Dispatchable now: ${result.batch.length}`,
+    ];
+    if (result.checkpoint.crossed) lines.unshift(`CHECKPOINT: ${result.checkpoint.reason}`);
+    printVisualCard("PARALLEL BATCH", `${result.batch.length} ready, ${result.activeTasks.length} active`, lines);
+    if (result.activeTasks.length > 0) {
+      console.log("Currently Active Workers:");
+      for (const a of result.activeTasks) {
+        console.log(`  [~] ${a.ref} [${a.assignedTo || "worker"}] — ${a.title}`);
+      }
+    }
+    if (result.batch.length > 0) {
+      console.log("Dispatch Commands (independent tasks):");
+      result.batch.forEach((t, idx) => {
+        const agentSlug = `subagent-${result.activeTasks.length + idx + 1}`;
+        console.log(`  - ${t.ref} — ${t.title}`);
+        console.log(`    node studio.mjs start "${t.ref}" --parallel --agent "${agentSlug}"`);
+      });
+    }
+    return;
+  }
 
   const result = computeNext(data, flags);
   if (flags.json) {
@@ -1154,11 +1301,11 @@ function cmdGet(paths, ref, flags) {
 }
 
 function cmdStart(paths, ref, flags) {
-  if (!ref) failExit("Usage: studio.mjs start <ref>");
+  if (!ref) failExit("Usage: studio.mjs start <ref> [--parallel] [--agent \"<name>\"]");
   const data = readTasks(paths);
-  const active = (data.tasks ?? []).find((t) => t.status === "doing" && t.ref !== ref);
-  if (active && !flags.force) {
-    failExit(`Task '${active.ref}' is still 'doing'. Complete or fail it before starting a new task.`);
+  const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
+  if (activeTasks.length > 0 && !flags.force && !flags.parallel) {
+    failExit(`Task '${activeTasks[0].ref}' is still 'doing'. Complete it, fail it, or pass --parallel / --force.`);
   }
   const task = findTask(paths, data, ref);
   if (task.status === "done") {
@@ -1168,12 +1315,18 @@ function cmdStart(paths, ref, flags) {
   if (missingDeps.length > 0 && !flags.force) {
     failExit(`Task '${ref}' is locked — dependencies not done yet: ${missingDeps.join(", ")}`);
   }
+  const agentName = typeof flags.agent === "string" && flags.agent.trim()
+    ? flags.agent.trim()
+    : (flags.parallel ? `subagent-${activeTasks.length + 1}` : "main-agent");
   task.status = "doing";
-  task.startedAt = task.startedAt || nowIso();
-  appendLog(task, "start", "Task started");
+  task.assignedTo = agentName;
+  task.startedAt = nowIso();
+  if (!Array.isArray(task.log)) task.log = [];
+  task.log.push({ at: nowIso(), action: "start", note: `Task started by ${agentName}`, agent: agentName });
   saveTasks(paths, data);
   printVisualCard("IN PROGRESS", `${task.ref} — ${task.title}`, [
-    `Phase ${task.phase} | Layer: ${task.layer} | Visual: ${paths.dirName}/${BOARD_HTML_FILE}`,
+    `Worker : ${agentName} | Phase ${task.phase} | Layer: ${task.layer}`,
+    `Visual : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
 }
 
@@ -1214,22 +1367,27 @@ function cmdFail(paths, ref, reason) {
 }
 
 function cmdRetry(paths, ref, flags) {
-  if (!ref) failExit('Usage: studio.mjs retry <ref> [--note "<fix>"] [--force]');
+  if (!ref) failExit('Usage: studio.mjs retry <ref> [--note "<fix>"] [--parallel] [--agent "<name>"] [--force]');
   const data = readTasks(paths);
-  const active = (data.tasks ?? []).find((t) => t.status === "doing" && t.ref !== ref);
-  if (active && !flags.force) {
-    failExit(`Task '${active.ref}' is still 'doing'. Complete or fail it before retrying.`);
+  const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
+  if (activeTasks.length > 0 && !flags.force && !flags.parallel) {
+    failExit(`Task '${activeTasks[0].ref}' is still 'doing'. Complete or fail it before retrying, or pass --parallel.`);
   }
   const task = findTask(paths, data, ref);
   if (task.status === "done" && !flags.force) {
     failExit(`Task '${ref}' is already 'done'. Use --force if you really want to repeat it.`);
   }
+  if (typeof flags.agent === "string" && flags.agent.trim()) {
+    task.assignedTo = flags.agent.trim();
+  }
   const note = typeof flags.note === "string" ? flags.note : "Retrying task after fixing the blocker";
   task.status = "doing";
   task.startedAt = nowIso();
-  appendLog(task, "retry", note);
+  if (!Array.isArray(task.log)) task.log = [];
+  task.log.push({ at: nowIso(), action: "retry", note, ...(task.assignedTo ? { agent: task.assignedTo } : {}) });
   saveTasks(paths, data);
   printVisualCard("RETRY IN PROGRESS", `${task.ref} — ${task.title}`, [
+    `Worker : ${task.assignedTo || "main-agent"}`,
     `Fix    : ${note}`,
     `Visual : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
@@ -1243,6 +1401,8 @@ function cmdReset(paths, ref, reason, flags) {
     failExit(`Task '${ref}' is already 'done'. Add --yes after the user confirms the reset.`);
   }
   task.status = "todo";
+  delete task.assignedTo;
+  delete task.startedAt;
   appendLog(task, "reset", reason || "Returned to todo");
   saveTasks(paths, data);
   printVisualCard("RESET TO CREATED", `${task.ref} — ${task.title}`);
@@ -1379,6 +1539,177 @@ function cmdLesson(paths, subcmd, flags) {
   }
 }
 
+function mimeTypeForExt(ext) {
+  const map = {
+    ".html": "text/html; charset=utf-8",
+    ".htm": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+  };
+  return map[ext] || "application/octet-stream";
+}
+
+function cmdWatch(paths, flags) {
+  readTasks(paths);
+  const host = typeof flags.host === "string" ? flags.host : "127.0.0.1";
+  const port = Math.max(1024, Math.min(65535, Number(flags.port) || 4173));
+  const clients = new Set();
+  const watchers = [];
+  let debounceTimer = null;
+  let lastDigest = "";
+
+  const computeStateBundle = (syncOutputs = false) => {
+    const data = readTasks(paths);
+    const extras = syncOutputs ? writeAllOutputs(paths, data) : loadWorkspaceExtras(paths);
+    const payload = buildLivePayload(paths, data, extras);
+    const json = JSON.stringify(payload);
+    return { data, extras, payload, json };
+  };
+
+  const broadcastState = () => {
+    try {
+      const { json } = computeStateBundle(true);
+      const digest = createHash("sha1").update(json).digest("hex");
+      if (digest === lastDigest) return;
+      lastDigest = digest;
+      const frame = `event: state\ndata: ${json}\n\n`;
+      for (const res of clients) {
+        try {
+          res.write(frame);
+        } catch {
+          clients.delete(res);
+        }
+      }
+    } catch {}
+  };
+
+  const WATCH_SOURCES = new Set(["tasks.json", "erd.json", "techstack.json", "lessons.json", "prd.md", "design.md"]);
+  const isSourceEvent = (filename) => {
+    if (!filename) return true;
+    const norm = String(filename).replace(/\\/g, "/").toLowerCase();
+    const base = basename(norm);
+    if (WATCH_SOURCES.has(base)) return true;
+    if (norm.startsWith("wiki/") || norm.includes("/wiki/")) return base.endsWith(".md");
+    return false;
+  };
+
+  const scheduleBroadcast = () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(broadcastState, 140);
+  };
+
+  const attachWatch = (dirPath, filterFn) => {
+    if (!existsSync(dirPath)) return;
+    const handler = (_eventType, filename) => {
+      if (!filterFn || filterFn(filename)) scheduleBroadcast();
+    };
+    try {
+      watchers.push(watch(dirPath, { recursive: true }, handler));
+    } catch {
+      watchers.push(watch(dirPath, handler));
+    }
+  };
+
+  attachWatch(paths.dir, isSourceEvent);
+  attachWatch(paths.stitchDesigns, null);
+  attachWatch(join(paths.root, ".stitch"), (f) => !f || basename(String(f)).toLowerCase() === "metadata.json");
+
+  const initial = computeStateBundle(true);
+  lastDigest = createHash("sha1").update(initial.json).digest("hex");
+
+  const server = createServer((req, res) => {
+    const reqPath = (req.url || "/").split("?")[0];
+    if (reqPath === "/" || reqPath === "/board.html") {
+      try {
+        const data = readTasks(paths);
+        const extras = loadWorkspaceExtras(paths);
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(renderStudioHtml(paths, data, extras));
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(`Failed to render board: ${err.message}`);
+      }
+      return;
+    }
+    if (reqPath === "/api/state") {
+      try {
+        const { json } = computeStateBundle(false);
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(json);
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+      return;
+    }
+    if (reqPath === "/api/events") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "Connection": "keep-alive",
+      });
+      res.write(`event: connected\ndata: {"ok":true}\n\n`);
+      clients.add(res);
+      req.on("close", () => {
+        clients.delete(res);
+      });
+      return;
+    }
+    if (reqPath.startsWith("/.stitch/designs/")) {
+      const relAsset = decodeURIComponent(reqPath.slice("/.stitch/designs/".length));
+      const baseDesigns = resolve(paths.stitchDesigns);
+      const targetAsset = resolve(baseDesigns, relAsset);
+      if (targetAsset.startsWith(baseDesigns) && existsSync(targetAsset) && statSync(targetAsset).isFile()) {
+        res.writeHead(200, { "Content-Type": mimeTypeForExt(extname(targetAsset).toLowerCase()), "Cache-Control": "no-store" });
+        res.end(readFileSync(targetAsset));
+        return;
+      }
+    }
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Not found");
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const c of clients) {
+      try {
+        c.write(": ping\n\n");
+      } catch {
+        clients.delete(c);
+      }
+    }
+  }, 25000);
+
+  const shutdown = () => {
+    clearInterval(heartbeat);
+    if (debounceTimer) clearTimeout(debounceTimer);
+    for (const w of watchers) {
+      try { w.close(); } catch {}
+    }
+    for (const c of clients) {
+      try { c.end(); } catch {}
+    }
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 300);
+  };
+
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+
+  server.listen(port, host, () => {
+    printVisualCard("LIVE WATCH SERVER", `http://${host}:${port}`, [
+      `Watching : ${paths.dirName}/ + .stitch/designs/`,
+      `Updates  : Real-time SSE (/api/events) -> zero manual refresh`,
+      `Stop     : Press Ctrl+C`,
+    ]);
+  });
+}
+
 function printHelp() {
   console.log(`Fullstack Studio CLI (100% offline, zero-dependency)
 
@@ -1392,14 +1723,15 @@ Commands:
   lesson add|list [options]         Log AI Self-Improve lessons to lessons.json + LESSONS.md
   validate                          Validate tasks.json & render all MD + board.html
   status [--json]                   Show visual progress status & the next task
-  next [--json] [--feature <id>]    Get the ONE next task (phase -> layer -> feature -> pos)
+  next [--parallel] [--max 4]       Get the next task or a parallel subagent batch
   get <ref> [--json]                Show full details & log of one task
-  start <ref> [--force]             Mark task 'doing' & update Roadmap + Board
+  start <ref> [--parallel] [--agent] Mark task 'doing' (supports parallel subagents)
   retry <ref> [--note "..."]        Turn a 'failed' task back to 'doing' & log the fix
   complete <ref> [--note "..."]     Mark task 'done' & update Roadmap + Board
   fail <ref> "<reason>"             Mark task 'failed' & update Roadmap + Board
   reset <ref> ["reason"] [--yes]    Return task to 'todo' (--yes required if done)
   board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
+  watch [--port 4173] [--host ...]  Start live localhost server with SSE auto-refresh
 `);
 }
 
@@ -1449,6 +1781,9 @@ switch (cmd) {
     break;
   case "board":
     cmdBoard(paths);
+    break;
+  case "watch":
+    cmdWatch(paths, flags);
     break;
   case "lesson":
     cmdLesson(paths, positional[0] || "list", flags);

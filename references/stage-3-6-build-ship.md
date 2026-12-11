@@ -14,7 +14,7 @@ Align the whole implementation with the backend tech stack and database the user
    - **API Layer:** Explain the endpoint/router structure, server-side input validation (e.g. Zod/valibot/form requests), and a safe error response format that does not leak stack traces.
    - **Secure Authentication:** Offer 2–3 suitable authentication methods (e.g. HttpOnly cookie sessions, Better Auth/Lucia, JWT refresh tokens, OAuth providers) along with their risks.
    - **WARNING:** Respect the rule against touching live account data. If the project already has a running database or users table, you must get explicit permission and confirm a backup exists before running migrations or changing the login flow.
-2. **Incremental Execution (`layer: "backend"`):** Work through backend tasks one by one via `studio.mjs`, run local migrations, test each endpoint, and mark tasks done only after verification passes.
+2. **Incremental or Parallel Execution (`layer: "backend"`):** Keep database migrations and auth changes sequential, then use `next --parallel` + `start <ref> --parallel --agent "<name>"` to run independent API endpoints concurrently across subagents. Test every endpoint before marking tasks done.
 
 ---
 

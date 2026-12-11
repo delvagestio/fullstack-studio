@@ -92,6 +92,7 @@ ${renderStudioStyles()}
             <button type="button" data-theme-choice="dark">Dark</button>
             <button type="button" data-theme-choice="light">Light</button>
           </div>
+          <button type="button" class="live-pill" id="liveStatusBtn" title="Real-time watch connection"><span class="live-dot"></span><span id="liveStatusText">Offline</span></button>
           <button type="button" class="icon-btn" id="sidebarToggle" title="Show or hide the side panel (Shortcut: ])">Panel</button>
         </div>
       </header>
@@ -142,6 +143,7 @@ ${renderStudioStyles()}
             <select id="filterFeature"><option value="all">All Features</option></select>
             <button type="button" class="btn-sm" id="resetFilters">Reset Filter</button>
           </div>
+          <div class="subagent-panel" id="subagentMonitor"></div>
           <div class="kanban-cols" id="kanbanCols"></div>
         </div>
       </section>
@@ -223,7 +225,7 @@ ${renderStudioStyles()}
 
   <script id="studio-data" type="application/json">${safeJsonEmbed(payload)}</script>
   <script>
-    const DATA = JSON.parse(document.getElementById("studio-data").textContent);
+    let DATA = JSON.parse(document.getElementById("studio-data").textContent);
     const PROJECT_KEY = DATA.project || "default";
     const THEME_KEY = "fullstack-studio-theme";
     const SIDEBAR_KEY = "fullstack-studio-sidebar";
@@ -234,6 +236,7 @@ ${renderStudioStyles()}
     const TECHSTACK_POS_KEY = "fullstack-studio-pos-techstack::" + PROJECT_KEY;
     const ERD_POS_KEY = "fullstack-studio-pos-erd::" + PROJECT_KEY;
     const KANBAN_STATE_KEY = "fullstack-studio-kanban-state::" + PROJECT_KEY;
+    const AUTO_RELOAD_KEY = "fullstack-studio-auto-reload::" + PROJECT_KEY;
 
     const expandedFeatures = new Set();
     let currentView = "roadmap";
@@ -1196,19 +1199,77 @@ ${renderStudioStyles()}
       requestAnimationFrame(drawErdWires);
     }
 
-    /* ---------------- KANBAN VIEW (ANIMATIONS & AUTO-RETRY FAILED) ---------------- */
+    /* ---------------- KANBAN VIEW (ANIMATIONS, LIVE SUBAGENT MONITOR & AUTO-RETRY FAILED) ---------------- */
+    function formatElapsed(iso) {
+      if (!iso) return "00:00";
+      const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+      if (!Number.isFinite(diffSec)) return "00:00";
+      const hrs = Math.floor(diffSec / 3600);
+      const mins = Math.floor((diffSec % 3600) / 60);
+      const secs = diffSec % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      return hrs > 0 ? pad(hrs) + ":" + pad(mins) + ":" + pad(secs) : pad(mins) + ":" + pad(secs);
+    }
+
+    function tickWorkerTimers() {
+      document.querySelectorAll(".worker-timer[data-started-at]").forEach((el) => {
+        el.textContent = formatElapsed(el.dataset.startedAt);
+      });
+    }
+
+    function renderSubagentMonitor() {
+      const box = document.getElementById("subagentMonitor");
+      if (!box) return;
+      const isLiveHttp = window.location.protocol === "http:" || window.location.protocol === "https:";
+      const doing = DATA.tasks.filter((t) => t.status === "doing");
+      if (!doing.length) {
+        box.innerHTML =
+          '<div class="subagent-idle">' +
+            '<span><strong>Live Subagent Monitor:</strong> No active workers right now. Run <code>node studio.mjs next --parallel</code> to dispatch independent tasks concurrently.</span>' +
+            '<span class="gate-tag ' + (isLiveHttp ? "done" : "") + '">' + (isLiveHttp ? "Real-Time SSE Ready" : "Static File Mode") + '</span>' +
+          '</div>';
+        return;
+      }
+      box.innerHTML =
+        '<div class="subagent-head">' +
+          '<span>Live Subagent Monitor</span>' +
+          '<span class="gate-tag doing">' + doing.length + ' active ' + (doing.length === 1 ? "worker" : "workers") + '</span>' +
+        '</div>' +
+        '<div class="worker-grid">' + doing.map((t) => {
+          const worker = t.assignedTo || "Main Agent";
+          return '<article class="worker-card" data-open-task="' + esc(t.ref) + '">' +
+            '<div class="worker-top">' +
+              '<span class="worker-name"><span class="dot doing"></span><span>' + esc(worker) + '</span></span>' +
+              '<span class="worker-timer" data-started-at="' + esc(t.startedAt || "") + '">' + formatElapsed(t.startedAt) + '</span>' +
+            '</div>' +
+            '<div class="worker-task-title">' + esc(t.title) + '</div>' +
+            '<div class="ref-txt">' + esc(t.ref) + ' · ' + esc(t.layer) + '</div>' +
+          '</article>';
+        }).join("") + '</div>';
+      box.querySelectorAll("[data-open-task]").forEach((el) => {
+        el.addEventListener("click", () => openTaskDrawer(el.dataset.openTask));
+      });
+    }
+
     function populateFilters() {
       const fPhase = document.getElementById("filterPhase");
       const fLayer = document.getElementById("filterLayer");
       const fFeat = document.getElementById("filterFeature");
+      const prevP = fPhase.value || "all";
+      const prevL = fLayer.value || "all";
+      const prevF = fFeat.value || "all";
       const phases = [...new Set(DATA.tasks.map((t) => t.phase || 1))].sort((a, b) => a - b);
       const layers = [...new Set(DATA.tasks.map((t) => t.layer).filter(Boolean))];
       fPhase.innerHTML = '<option value="all">All Phases</option>' + phases.map((p) => '<option value="' + p + '">Phase ' + p + '</option>').join("");
       fLayer.innerHTML = '<option value="all">All Layers</option>' + layers.map((l) => '<option value="' + esc(l) + '">' + esc(l) + '</option>').join("");
       fFeat.innerHTML = '<option value="all">All Features</option>' + DATA.features.map((f) => '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>').join("");
+      if ([...fPhase.options].some((o) => o.value === prevP)) fPhase.value = prevP;
+      if ([...fLayer.options].some((o) => o.value === prevL)) fLayer.value = prevL;
+      if ([...fFeat.options].some((o) => o.value === prevF)) fFeat.value = prevF;
     }
 
     function renderKanban() {
+      renderSubagentMonitor();
       const q = (document.getElementById("globalSearch").value || "").trim().toLowerCase();
       const pVal = document.getElementById("filterPhase").value;
       const lVal = document.getElementById("filterLayer").value;
@@ -1267,6 +1328,7 @@ ${renderStudioStyles()}
             const lastFail = (t.log || []).slice().reverse().find((l) => l.action === "fail");
             return '<article class="k-card ' + esc(t.status) + (moved ? " just-moved" : "") + '" data-open-task="' + esc(t.ref) + '">' +
               '<div class="k-card-top"><span class="ref-txt">' + esc(t.ref) + '</span><span class="layer-tag">' + esc(t.layer) + '</span></div>' +
+              (t.assignedTo ? '<div class="worker-badge"><span class="dot ' + esc(t.status) + '"></span><span>' + esc(t.assignedTo) + '</span></div>' : '') +
               '<h4>' + esc(t.title) + '</h4>' +
               (t.status === "failed" ? '<div class="k-fail-banner">' + esc(lastFail ? lastFail.note : "Stalled — needs a fix & retry to In Progress") + '</div>' : '') +
               (hasNote ? '<div class="user-note-pill" style="margin:0 0 6px;">Your note attached</div>' : '') +
@@ -1583,18 +1645,11 @@ ${renderStudioStyles()}
       }
     }
 
-    function boot() {
-      initTheme();
-      initSidebarToggle();
+    function syncHeaderAndCounts() {
       populateFilters();
-      updateNoteCountUI();
-
-      bindCanvas("roadmap", "roadmapViewport", "roadmapStage", "roadmap", drawRoadmapWires, ROADMAP_POS_KEY);
-      bindCanvas("techstack", "techStackViewport", "techStackStage", "techStack", drawTechStackWires, TECHSTACK_POS_KEY);
-      bindCanvas("erd", "erdViewport", "erdStage", "erd", drawErdWires, ERD_POS_KEY);
-
       const phases = new Set(DATA.tasks.map((t) => t.phase || 1));
       const done = DATA.tasks.filter((t) => t.status === "done").length;
+      const isHttp = window.location.protocol === "http:" || window.location.protocol === "https:";
       document.getElementById("projectTitle").textContent = DATA.project;
       document.getElementById("projectSub").textContent = DATA.features.length + " features · " + done + "/" + DATA.tasks.length + " tasks · " + ((DATA.erdData.tables || []).length) + " ERD tables";
       document.getElementById("sidebarPhasePill").textContent = "PHASE " + Math.max(1, ...phases);
@@ -1606,7 +1661,82 @@ ${renderStudioStyles()}
       document.getElementById("cntDesign").textContent = ((DATA.designPages || []).length) + " screens";
       document.getElementById("cntPrd").textContent = DATA.prdMarkdown ? "Ready" : "Empty";
       document.getElementById("cntWiki").textContent = String(DATA.wikiPages.length);
-      document.getElementById("sidebarFoot").textContent = "Synced locally from " + DATA.dirName + "/ · Offline";
+      document.getElementById("sidebarFoot").textContent = "Synced locally from " + DATA.dirName + "/ · " + (isHttp ? "Live Watch" : "Offline");
+    }
+
+    function initLiveSync() {
+      const btn = document.getElementById("liveStatusBtn");
+      const txt = document.getElementById("liveStatusText");
+      if (!btn || !txt) return;
+      const setPill = (cls, label, tip) => {
+        btn.className = "live-pill" + (cls ? " " + cls : "");
+        txt.textContent = label;
+        btn.title = tip;
+      };
+      const isHttp = window.location.protocol === "http:" || window.location.protocol === "https:";
+      if (isHttp && typeof EventSource !== "undefined") {
+        setPill("reconnecting", "Connecting...", "Connecting to local watch server...");
+        const es = new EventSource("/api/events");
+        const markConnected = () => setPill("connected", "Live", "Connected to local watch server — real-time auto-update active (Click to sync now)");
+        es.addEventListener("connected", markConnected);
+        es.onopen = markConnected;
+        es.addEventListener("state", (ev) => {
+          try {
+            DATA = JSON.parse(ev.data);
+            syncHeaderAndCounts();
+            rerenderCurrentView();
+            markConnected();
+          } catch {}
+        });
+        es.onerror = () => {
+          setPill("reconnecting", "Reconnecting...", "Watch server paused or restarting — retrying...");
+        };
+        btn.addEventListener("click", () => {
+          fetch("/api/state", { cache: "no-store" })
+            .then((r) => r.json())
+            .then((next) => {
+              DATA = next;
+              syncHeaderAndCounts();
+              rerenderCurrentView();
+              markConnected();
+            })
+            .catch(() => {});
+        });
+      } else {
+        let autoTimer = null;
+        const applyAuto = (enabled) => {
+          if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+          try { localStorage.setItem(AUTO_RELOAD_KEY, enabled ? "1" : "0"); } catch {}
+          if (enabled) {
+            autoTimer = setInterval(() => { window.location.reload(); }, 5000);
+            setPill("auto-on", "Auto 5s", "Auto-reload every 5s is ON (Run node studio.mjs watch for flicker-free SSE updates)");
+          } else {
+            setPill("", "Offline · Auto", "Click to toggle 5s auto-reload, or run node studio.mjs watch for real-time updates");
+          }
+        };
+        let savedAuto = false;
+        try { savedAuto = localStorage.getItem(AUTO_RELOAD_KEY) === "1"; } catch {}
+        applyAuto(savedAuto);
+        btn.addEventListener("click", () => {
+          let cur = false;
+          try { cur = localStorage.getItem(AUTO_RELOAD_KEY) === "1"; } catch {}
+          applyAuto(!cur);
+        });
+      }
+    }
+
+    function boot() {
+      initTheme();
+      initSidebarToggle();
+      updateNoteCountUI();
+      syncHeaderAndCounts();
+
+      bindCanvas("roadmap", "roadmapViewport", "roadmapStage", "roadmap", drawRoadmapWires, ROADMAP_POS_KEY);
+      bindCanvas("techstack", "techStackViewport", "techStackStage", "techStack", drawTechStackWires, TECHSTACK_POS_KEY);
+      bindCanvas("erd", "erdViewport", "erdStage", "erd", drawErdWires, ERD_POS_KEY);
+
+      setInterval(tickWorkerTimers, 1000);
+      initLiveSync();
 
       document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.nav)));
       document.querySelectorAll("#mainSwitch button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
