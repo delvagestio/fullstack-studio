@@ -1,6 +1,9 @@
 import { basename } from "node:path";
 import { renderStudioStyles } from "./render-studio-styles.mjs";
 
+const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none"><defs><linearGradient id="a" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/></linearGradient><linearGradient id="b" x1="10" y1="8" x2="30" y2="18" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#60a5fa"/></linearGradient><linearGradient id="c" x1="9" y1="17" x2="31" y2="25" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#818cf8"/><stop offset="100%" stop-color="#6366f1"/></linearGradient><linearGradient id="d" x1="9" y1="24" x2="31" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#34d399"/><stop offset="100%" stop-color="#10b981"/></linearGradient></defs><rect x="2" y="2" width="36" height="36" rx="10" fill="url(#a)" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.6"/><path d="M20 9L30.5 14.5L20 20L9.5 14.5L20 9Z" fill="url(#b)"/><path d="M9.5 19.6L20 25.1L30.5 19.6" stroke="url(#c)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 25.4L20 30.9L30.5 25.4" stroke="url(#d)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const FAVICON_DATA_URI = `data:image/svg+xml;base64,${Buffer.from(FAVICON_SVG, "utf8").toString("base64")}`;
+
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -47,6 +50,7 @@ export function renderStudioHtml(paths, data, extras = {}) {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Fullstack Studio — ${escapeHtml(projectName)}</title>
+  <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}" />
   <style>
 ${renderStudioStyles()}
   </style>
