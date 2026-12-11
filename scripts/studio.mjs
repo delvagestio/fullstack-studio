@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1555,10 +1556,42 @@ function mimeTypeForExt(ext) {
   return map[ext] || "application/octet-stream";
 }
 
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function openInDefaultBrowser(url) {
+  if (!/^http:\/\/(127\.0\.0\.1|localhost):\d{2,5}\/?$/.test(url)) return;
+  try {
+    if (process.platform === "win32") {
+      spawn("cmd.exe", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
+    } else if (process.platform === "darwin") {
+      spawn("open", [url], { detached: true, stdio: "ignore" }).unref();
+    } else {
+      spawn("xdg-open", [url], { detached: true, stdio: "ignore" }).unref();
+    }
+  } catch {}
+}
+
 function cmdWatch(paths, flags) {
   readTasks(paths);
   const host = typeof flags.host === "string" ? flags.host : "127.0.0.1";
   const port = Math.max(1024, Math.min(65535, Number(flags.port) || 4173));
+  const watchLockFile = join(paths.dir, ".watch.json");
+  const existingWatch = readOptionalJson(watchLockFile, null);
+  if (existingWatch && isPidAlive(existingWatch.pid) && existingWatch.url) {
+    printVisualCard("LIVE WATCH ALREADY RUNNING", existingWatch.url, [
+      `PID      : ${existingWatch.pid}`,
+      `Status   : Reusing active watch server (skipped duplicate tab)`,
+    ]);
+    return;
+  }
   const clients = new Set();
   const watchers = [];
   let debounceTimer = null;
@@ -1694,6 +1727,9 @@ function cmdWatch(paths, flags) {
     for (const c of clients) {
       try { c.end(); } catch {}
     }
+    try {
+      if (existsSync(watchLockFile)) unlinkSync(watchLockFile);
+    } catch {}
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 300);
   };
@@ -1715,11 +1751,18 @@ function cmdWatch(paths, flags) {
       server.removeListener("error", onError);
       const addr = server.address();
       const activePort = typeof addr === "object" && addr ? addr.port : attemptPort;
-      printVisualCard("LIVE WATCH SERVER", `http://${host}:${activePort}`, [
+      const activeUrl = `http://${host}:${activePort}`;
+      try {
+        writeFileSync(watchLockFile, JSON.stringify({ pid: process.pid, port: activePort, url: activeUrl, startedAt: nowIso() }, null, 2) + "\n", "utf8");
+      } catch {}
+      printVisualCard("LIVE WATCH SERVER", activeUrl, [
         `Watching : ${paths.dirName}/ + .stitch/designs/`,
         `Updates  : Real-time SSE (/api/events) -> zero manual refresh`,
         `Stop     : Press Ctrl+C`,
       ]);
+      if (flags.open) {
+        openInDefaultBrowser(activeUrl);
+      }
     });
   };
   startListening(port, 20);
@@ -1746,7 +1789,7 @@ Commands:
   fail <ref> "<reason>"             Mark task 'failed' & update Roadmap + Board
   reset <ref> ["reason"] [--yes]    Return task to 'todo' (--yes required if done)
   board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
-  watch [--port 4173] [--host ...]  Start live localhost server with SSE auto-refresh
+  watch [--port 4173] [--open]      Start live localhost SSE server (--open launches browser)
 `);
 }
 

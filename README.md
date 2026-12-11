@@ -210,10 +210,10 @@ node path/to/fullstack-studio/scripts/studio.mjs board
 Open `.studio/board.html` directly in any browser (toggle `Offline · Auto` for 5s auto-reload), or start the flicker-free real-time watch server:
 
 ```bash
-node path/to/fullstack-studio/scripts/studio.mjs watch
+node path/to/fullstack-studio/scripts/studio.mjs watch --open
 ```
 
-Then open `http://127.0.0.1:4173` to monitor Kanban transitions and active parallel subagents live as they happen. When working with an AI agent on any project that already has `.studio/`, the agent automatically starts `studio.mjs watch` in the background (auto-picking the next free port if `4173` is busy) and shares the `http://127.0.0.1:<port>` link.
+`--open` launches `http://127.0.0.1:4173` automatically in your default browser (if a watch instance is already running for that project, `.studio/.watch.json` prevents duplicate servers and tabs). When working with an AI agent on any project that already has `.studio/`, the agent automatically starts `studio.mjs watch --open` in the background (auto-picking the next free port if `4173` is busy) and shares the `http://127.0.0.1:<port>` link.
 
 ## CLI reference
 
@@ -224,7 +224,7 @@ Then open `http://127.0.0.1:4173` to monitor Kanban transitions and active paral
 | `prd --outline` / `prd --section <n>` | Read the PRD cheaply |
 | `roadmap [--json]` | Sync Roadmap and render the board |
 | `board` | Re-render `board.html` |
-| `watch [--port 4173]` | Start localhost SSE server for real-time board updates |
+| `watch [--port 4173] [--open]` | Start localhost SSE server (`--open` launches browser) |
 | `validate` / `status [--json]` | Validate and summarize the project |
 | `next [--parallel] [--max 4] [--json]` / `get <ref>` | Pick the next task, a parallel batch, or inspect details |
 | `start <ref> [--parallel] [--agent "<name>"]` | Start a single or parallel subagent task |
