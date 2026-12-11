@@ -1701,13 +1701,28 @@ function cmdWatch(paths, flags) {
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 
-  server.listen(port, host, () => {
-    printVisualCard("LIVE WATCH SERVER", `http://${host}:${port}`, [
-      `Watching : ${paths.dirName}/ + .stitch/designs/`,
-      `Updates  : Real-time SSE (/api/events) -> zero manual refresh`,
-      `Stop     : Press Ctrl+C`,
-    ]);
-  });
+  const explicitPort = flags.port !== undefined;
+  const startListening = (attemptPort, attemptsLeft) => {
+    const onError = (err) => {
+      if (!explicitPort && err && err.code === "EADDRINUSE" && attemptsLeft > 0) {
+        startListening(attemptPort + 1, attemptsLeft - 1);
+        return;
+      }
+      failExit(`Watch server failed on ${host}:${attemptPort}: ${err.message}`);
+    };
+    server.once("error", onError);
+    server.listen(attemptPort, host, () => {
+      server.removeListener("error", onError);
+      const addr = server.address();
+      const activePort = typeof addr === "object" && addr ? addr.port : attemptPort;
+      printVisualCard("LIVE WATCH SERVER", `http://${host}:${activePort}`, [
+        `Watching : ${paths.dirName}/ + .stitch/designs/`,
+        `Updates  : Real-time SSE (/api/events) -> zero manual refresh`,
+        `Stop     : Press Ctrl+C`,
+      ]);
+    });
+  };
+  startListening(port, 20);
 }
 
 function printHelp() {

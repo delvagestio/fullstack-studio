@@ -22,6 +22,7 @@ A complete six-stage engineering workflow, from a raw idea or an existing reposi
 3. **Atomic Kanban execution with automatic repair on failure.** Work one task at a time with `scripts/studio.mjs`, in the order `phase -> layer -> feature -> position`. If a task fails, do not wait to be asked. Diagnose the root cause, run `retry <ref>` to move it back to `In Progress`, fix the code until verification passes, then record the lesson with `lesson add` and sync it to Supermemory.
 4. **Automatic Stitch Design tab.** Whenever a Stitch MCP prototype is created, download the HTML or assets of every screen into `.stitch/designs/` and re-render `board.html`. If a page does not appear in the Design tab, inspect and repeat until all pages show up automatically.
 5. **Data and security protection.** Never hardcode API keys or passwords. Never scan `.env*` files or secret keys. Always get explicit confirmation before touching live account or authentication schemas.
+6. **Auto-start real-time watch on `.studio/` projects.** Whenever you begin working on or editing any project that already contains a `.studio/` directory, automatically launch `node $STUDIO watch` in the background (if not already running for that project; it auto-selects the next free localhost port if `4173` is busy) and share the `http://127.0.0.1:<port>` URL so the user can monitor Kanban progress and active subagents live without manual setup.
 
 ## The 6-Stage End-to-End Map
 
@@ -55,7 +56,7 @@ When multiple tasks in the same `phase` and `layer` have zero unmet dependencies
 1. **Discover a parallel batch:** Run `node $STUDIO next --parallel [--max 4] [--json]`. Keep database migrations, auth schema edits, and shared router files sequential.
 2. **Claim each task before launching its subagent:** Run `node $STUDIO start "<ref>" --parallel --agent "<worker-name>"` for each task in the batch so every worker appears live in the Kanban **Live Subagent Monitor**.
 3. **Verify centrally before marking complete:** After subagents finish, inspect diffs and run `lint`, `typecheck`, and `test`, then mark each task `complete` (or `retry` automatically on failure).
-4. **Real-time browser monitoring:** Run `node $STUDIO watch` and open `http://127.0.0.1:4173` so Kanban cards, worker timers, and diagrams update live via Server-Sent Events with zero manual page refresh.
+4. **Real-time browser monitoring:** Whenever a project already contains `.studio/`, automatically start `node $STUDIO watch` in the background (it auto-picks the next free localhost port if `4173` is in use) and share `http://127.0.0.1:<port>` so Kanban cards, worker timers, and diagrams update live via Server-Sent Events with zero manual refresh.
 
 ## Local CLI (`scripts/studio.mjs`)
 

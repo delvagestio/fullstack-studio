@@ -213,7 +213,7 @@ Open `.studio/board.html` directly in any browser (toggle `Offline · Auto` for 
 node path/to/fullstack-studio/scripts/studio.mjs watch
 ```
 
-Then open `http://127.0.0.1:4173` to monitor Kanban transitions and active parallel subagents live as they happen.
+Then open `http://127.0.0.1:4173` to monitor Kanban transitions and active parallel subagents live as they happen. When working with an AI agent on any project that already has `.studio/`, the agent automatically starts `studio.mjs watch` in the background (auto-picking the next free port if `4173` is busy) and shares the `http://127.0.0.1:<port>` link.
 
 ## CLI reference
 
