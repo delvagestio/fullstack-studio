@@ -50,6 +50,16 @@ git clone https://github.com/delvagestio/fullstack-studio "$HOME/.gemini/config/
 
 Or use the skills installer: `npx skills add delvagestio/fullstack-studio`.
 
+### Recommended: Install the `anti-slop` Companion Skills Together
+
+For the best UI, UX, copywriting, and code-hygiene output in Stage 2 and beyond, we strongly recommend installing [miqdadbadjuber/anti-slop](https://github.com/miqdadbadjuber/anti-slop) alongside Fullstack Studio:
+
+```bash
+npx skills add miqdadbadjuber/anti-slop
+# or via its interactive installer:
+npx antislop-ai
+```
+
 ## Usage
 
 Ask your agent to use `/fullstack-studio` in a project folder, or call the CLI directly from the project root:
@@ -85,10 +95,27 @@ scripts/              studio.mjs CLI and board renderers
 assets/logo.svg       Project logo
 ```
 
-## Optional integrations
+## Companion Skills & Optional Integrations
 
-- Stitch MCP for prototypes in the Design tab.
-- Third-party design skills such as `impeccable` or `antislop`. They are not bundled. Stage 2 uses the antislop family (ui, human, layoutmobile, copywriting, code, pixel) only when already installed.
+### Recommended Companion Suite: `anti-slop` ([miqdadbadjuber/anti-slop](https://github.com/miqdadbadjuber/anti-slop))
+
+[miqdadbadjuber/anti-slop](https://github.com/miqdadbadjuber/anti-slop) equips AI coding agents with strict rules to filter out generic AI-generated UI designs ("AI slop"), bland marketing copy, accessibility oversights, mobile overflow bugs, and redundant code comments. It is intentionally kept separate rather than redistributed in this repository so you always receive upstream updates directly. When installed, Fullstack Studio automatically integrates its sub-skills during Stage 2 (and skips silently if absent):
+
+| Companion Skill | Role in Fullstack Studio |
+| --- | --- |
+| `antislop` (core) | Resolves `during` vs. `after` mode and enforces anti-AI-slop baseline rules |
+| `antislop-ui` | Stage 2B visual hierarchy, color tokens, spacing, components, and motion |
+| `antislop-human` | Stage 2B contrast checks, keyboard navigation, focus rings, and interactive states |
+| `antislop-layoutmobile` | Stage 2B mobile-first reflow, tap targets, and overflow prevention |
+| `antislop-copywriting` | Stage 2B+ plain, authentic interface copy, headings, and CTAs |
+| `antislop-code` | Stage 2B+ code comment hygiene without altering functional logic |
+| `antislop-pixel` | Stage 2A optional 1:1 UI reproduction or design spec extraction from screenshots or links |
+
+### Other Optional Integrations
+
+- **[Stitch MCP](https://stitch.withgoogle.com):** Generates visual prototypes from `DESIGN.md` that automatically render inside the `Design` tab of `board.html`.
+- **Additional UI polish skills (`impeccable`, `design-taste-frontend`):** Optional design critique and landing-page polish passes in Stage 2B if installed.
+- **Memory MCP (e.g. Supermemory):** Optional cross-session sync for self-improvement entries recorded by `studio.mjs lesson add`.
 
 ## Contributing
 
