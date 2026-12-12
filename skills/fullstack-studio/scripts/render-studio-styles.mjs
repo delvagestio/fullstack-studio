@@ -833,17 +833,18 @@ export function renderStudioStyles() {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
       padding: 10px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
     }
-    .prd-version-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .prd-version-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .prd-version-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
-    .prd-version-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .prd-ver-btn {
-      display: inline-flex; align-items: center; gap: 5px;
-      min-height: 32px; border: 1px solid var(--control-border); background: var(--bg);
-      border-radius: var(--r-md); padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--muted);
-      transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+    .prd-ver-select {
+      min-height: 34px; min-width: 170px; max-width: 100%;
+      border: 1px solid var(--control-border); background: var(--bg);
+      color: var(--text); border-radius: var(--r-md); padding: 5px 10px;
+      font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
     }
-    .prd-ver-btn:hover { border-color: var(--accent-fg); color: var(--text); }
-    .prd-ver-btn.active { border-color: var(--accent-fg); background: var(--accent-soft); color: var(--accent-fg); }
+    .prd-ver-select:hover { border-color: var(--accent-fg); }
+    .prd-ver-select:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
+    .prd-ver-select option { background: var(--surface); color: var(--text); }
     .prd-ver-meta {
       display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
       font-size: 12px; color: var(--muted);
@@ -1079,7 +1080,7 @@ export function renderStudioStyles() {
     @media (pointer: coarse), (max-width: 960px) {
       .segmented button, .icon-btn, .btn-sm, .live-pill, .phase-chip,
       .toc-leaf, .toc-section-btn, .erd-jump-btn, .erd-reason-chip, .more-btn, .drawer-close,
-      .prd-note-btn, .prd-ver-btn, .design-note-btn, .design-filter-btn, .prd-toc-item,
+      .prd-note-btn, .prd-ver-select, .design-note-btn, .design-filter-btn, .prd-toc-item,
       .doc-tabs button {
         min-height: 44px;
       }

@@ -187,7 +187,7 @@ export function syncPrdVersions(paths, prdMarkdown, options = {}) {
     versions.push({
       versionNumber: 1,
       appVersion,
-      label: "Version 1",
+      label: `Version ${appVersion}`,
       createdAt: nowIso(),
       summary: options.note || "Initial PRD",
       source: options.source || "init",
@@ -202,7 +202,7 @@ export function syncPrdVersions(paths, prdMarkdown, options = {}) {
       versions.push({
         versionNumber: nextNum,
         appVersion,
-        label: `Version ${nextNum}`,
+        label: `Version ${appVersion}`,
         createdAt: nowIso(),
         summary: options.note || "PRD updated",
         source: options.source || "edit",
@@ -210,8 +210,9 @@ export function syncPrdVersions(paths, prdMarkdown, options = {}) {
         markdown: normalized,
       });
       dirty = true;
-    } else if (latest.appVersion !== appVersion) {
+    } else if (latest.appVersion !== appVersion || latest.label !== `Version ${appVersion}`) {
       latest.appVersion = appVersion;
+      latest.label = `Version ${appVersion}`;
       dirty = true;
     }
   }
@@ -653,9 +654,9 @@ export function cmdPrd(paths, flags, helpers = {}) {
       return;
     }
     printVisualCard("PRD VERSION HISTORY", prdPath, [
-      `App Version    : v${out.appVersion}`,
-      `Total Versions : ${out.total}`,
-      ...out.versions.slice(-10).map((v) => `Version ${v.versionNumber} (v${v.appVersion}) · ${v.summary}`),
+      `Current Version : Version ${out.appVersion}`,
+      `Total Versions  : ${out.total}`,
+      ...out.versions.slice(-10).map((v) => `Version ${v.appVersion} · ${v.summary}`),
     ]);
     return;
   }
@@ -693,7 +694,7 @@ export function cmdPrd(paths, flags, helpers = {}) {
     }
     printVisualCard("PRD REVISED", res.title, [
       `Action      : ${res.action}`,
-      `PRD Version : Version ${res.versionCount} (App v${res.appVersion})`,
+      `PRD Version : Version ${res.appVersion}`,
       `Revisions   : ${res.revisionCount} recorded`,
       `PRD Score   : ${res.report.score}/100 (${res.report.ready ? "Ready" : `${res.report.warnings.length} warning(s)`})`,
     ]);

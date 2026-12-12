@@ -110,7 +110,7 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "VIEW_KEY", "key-pk\">PK</span> Primary Key",
       "n8n-node", "setAttribute(\"sandbox\", \"allow-scripts\")", "safeHttpUrl",
       "kCardMove", "sidebarExpandBtn", "sidebarRail", "renderSidebarRail", "icon-only", "subagentMonitor", "liveStatusBtn", "EventSource", "/api/events",
-      "prd-toc", "prd-note-btn", "prd-inline-note-editor", "prd-version-bar", "prdVersions", "appVersion", "doc-hl", "countPrdMatches",
+      "prd-toc", "prd-note-btn", "prd-inline-note-editor", "prd-version-bar", "prd-ver-select", "prdVersionSelect", "prdVersions", "appVersion", "doc-hl", "countPrdMatches",
       "design-sync-banner", "design-filter-bar", "design-swatches", "design-toc",
       "designModalPrev", "designModalNext", "design-note-btn", "countDesignMatches",
       "roadmap-matrix", "rm-phase-card", "rm-cell-empty", "rev-chip", "selectedRoadmapStatus",
@@ -128,6 +128,8 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       assert.ok(html.includes(marker), `board.html missing required marker: ${marker}`);
     }
     assert.ok(!html.includes("allow-same-origin"), "board.html iframe sandbox must NOT include allow-same-origin");
+    assert.ok(!html.includes(">App v"), "PRD version bar must not render redundant App v badge");
+    assert.ok(!html.includes("prd-version-pills"), "PRD version selector must use compact dropdown instead of pill buttons");
     for (const removed of [
       "view-sdlc", "view-flow", "view-review", "sdlcModeSwitch", "flowCols", "reviewContainer",
       "erd-col-desc", "erd-card-foot", ".worker-card {", "crewFloat", "crewBlink",
@@ -618,6 +620,7 @@ test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage
     assert.equal(ver1Info.total, 1);
     assert.equal(ver1Info.versions[0].versionNumber, 1);
     assert.equal(ver1Info.versions[0].appVersion, "1.2.1");
+    assert.equal(ver1Info.versions[0].label, "Version 1.2.1");
 
     const draftCheck = JSON.parse(runStudio(testDir, ["prd", "--check", "--json"]));
     assert.equal(draftCheck.ok, true);
@@ -656,6 +659,7 @@ test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage
     assert.equal(verAllInfo.versions[0].appVersion, "1.2.1");
     assert.equal(verAllInfo.versions[8].versionNumber, 9);
     assert.equal(verAllInfo.versions[8].appVersion, "1.2.2");
+    assert.equal(verAllInfo.versions[8].label, "Version 1.2.2");
 
     runStudio(testDir, ["board"]);
     const prdBoardJson = JSON.parse(/<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/.exec(readFileSync(join(testDir, ".studio", "board.html"), "utf8"))[1].replace(/<\\\//g, "</"));

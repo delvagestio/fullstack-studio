@@ -3266,7 +3266,7 @@ ${renderStudioStyles()}
         const versions = Array.isArray(DATA.prdVersions) && DATA.prdVersions.length
           ? DATA.prdVersions
           : (DATA.prdMarkdown
-              ? [{ versionNumber: 1, appVersion: DATA.appVersion || "1.0.0", label: "Version 1", createdAt: DATA.updatedAt || "", summary: "Current PRD", markdown: DATA.prdMarkdown }]
+              ? [{ versionNumber: 1, appVersion: DATA.appVersion || "1.0.0", label: "Version " + (DATA.appVersion || "1.0.0"), createdAt: DATA.updatedAt || "", summary: "Current PRD", markdown: DATA.prdMarkdown }]
               : []);
         const latestVer = versions.length ? versions[versions.length - 1] : null;
         const activeVer = selectedPrdVersionNumber
@@ -3281,19 +3281,37 @@ ${renderStudioStyles()}
           return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
         };
 
+        const semverCounts = new Map();
+        versions.forEach((v) => {
+          const sv = String(v.appVersion || DATA.appVersion || "1.0.0");
+          semverCounts.set(sv, (semverCounts.get(sv) || 0) + 1);
+        });
+        const semverSeen = new Map();
+        const labelByNum = new Map();
+        versions.forEach((v) => {
+          const sv = String(v.appVersion || DATA.appVersion || "1.0.0");
+          const revIdx = (semverSeen.get(sv) || 0) + 1;
+          semverSeen.set(sv, revIdx);
+          const totalForSv = semverCounts.get(sv) || 1;
+          const isLat = latestVer && Number(v.versionNumber) === Number(latestVer.versionNumber);
+          const lbl = totalForSv > 1
+            ? "Version " + sv + " (rev " + revIdx + (isLat ? ", Latest" : "") + ")"
+            : "Version " + sv + (isLat ? " (Latest)" : "");
+          labelByNum.set(Number(v.versionNumber), lbl);
+        });
+        const orderedVersions = [...versions].reverse();
+
         const versionBarHtml = versions.length
-          ? '<div class="prd-version-bar" role="region" aria-label="PRD versions">' +
+          ? '<div class="prd-version-bar" role="region" aria-label="PRD version selector">' +
               '<div class="prd-version-left">' +
-                '<span class="prd-version-title">PRD Versions</span>' +
-                '<span class="gate-tag done">App v' + esc(DATA.appVersion || (latestVer && latestVer.appVersion) || "1.0.0") + '</span>' +
-                '<div class="prd-version-pills">' +
-                  versions.map((v) => {
+                '<label class="prd-version-title" for="prdVersionSelect">PRD Version</label>' +
+                '<select id="prdVersionSelect" class="prd-ver-select" aria-label="Select PRD version">' +
+                  orderedVersions.map((v) => {
                     const isAct = activeVer && Number(v.versionNumber) === Number(activeVer.versionNumber);
-                    const isLat = latestVer && Number(v.versionNumber) === Number(latestVer.versionNumber);
-                    const lbl = "Version " + v.versionNumber + (v.appVersion ? " · v" + v.appVersion : "") + (isLat ? " (Latest)" : "");
-                    return '<button type="button" class="prd-ver-btn' + (isAct ? " active" : "") + '" data-prd-ver="' + esc(v.versionNumber) + '" aria-pressed="' + (isAct ? "true" : "false") + '" title="' + esc(v.summary || lbl) + '">' + esc(lbl) + '</button>';
+                    const lbl = labelByNum.get(Number(v.versionNumber)) || ("Version " + (v.appVersion || DATA.appVersion || "1.0.0"));
+                    return '<option value="' + esc(v.versionNumber) + '"' + (isAct ? ' selected' : '') + '>' + esc(lbl) + '</option>';
                   }).join("") +
-                '</div>' +
+                '</select>' +
               '</div>' +
               '<div class="prd-ver-meta">' +
                 (activeVer && activeVer.createdAt ? '<span>' + esc(formatVerDate(activeVer.createdAt)) + '</span>' : '') +
@@ -3320,8 +3338,9 @@ ${renderStudioStyles()}
         }
 
         const totalHits = q ? countPrdMatches(activePrdMd, q) : 0;
+        const activeSemver = (activeVer && activeVer.appVersion) || DATA.appVersion || "1.0.0";
         const searchBarHtml = q
-          ? '<div class="prd-search-bar"><span>Found <strong>' + totalHits + '</strong> match(es) in PRD Version ' + esc(activeVer ? activeVer.versionNumber : 1) + ' for &ldquo;' + esc(q) + '&rdquo;.</span><button type="button" class="btn-sm" id="clearPrdSearchBtn">Clear search</button></div>'
+          ? '<div class="prd-search-bar"><span>Found <strong>' + totalHits + '</strong> match(es) in PRD Version ' + esc(activeSemver) + ' for &ldquo;' + esc(q) + '&rdquo;.</span><button type="button" class="btn-sm" id="clearPrdSearchBtn">Clear search</button></div>'
           : '';
 
         const secMetaMap = new Map();
@@ -3400,12 +3419,13 @@ ${renderStudioStyles()}
 
         bodyEl.innerHTML = versionBarHtml + searchBarHtml + '<div class="prd-layout">' + tocHtml + '<div class="prd-content">' + introHtml + sectionsHtml + emptySearchHtml + revHtml + '</div></div>';
 
-        bodyEl.querySelectorAll("[data-prd-ver]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            selectedPrdVersionNumber = Number(btn.dataset.prdVer);
+        const prdVerSelect = document.getElementById("prdVersionSelect");
+        if (prdVerSelect) {
+          prdVerSelect.addEventListener("change", () => {
+            selectedPrdVersionNumber = Number(prdVerSelect.value);
             renderDocView("prd");
           });
-        });
+        }
         const jumpLatestBtn = document.getElementById("jumpLatestPrdBtn");
         if (jumpLatestBtn) {
           jumpLatestBtn.addEventListener("click", () => {
