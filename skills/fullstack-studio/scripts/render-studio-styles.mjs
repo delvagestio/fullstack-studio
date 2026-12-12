@@ -365,11 +365,6 @@ export function renderStudioStyles() {
     .zoom-controls button:hover { background: var(--surface-hover); color: var(--accent-fg); }
     .zoom-controls button svg { width: 16px; height: 16px; display: block; }
     .zoom-controls button.align-btn { color: var(--accent-fg); }
-    .canvas-hint {
-      position: absolute; left: 66px; bottom: 18px; z-index: 6; font-size: 12px;
-      color: var(--muted); background: var(--surface);
-      border: 1px solid var(--border); border-radius: var(--r-sm); padding: 6px 10px; pointer-events: none;
-    }
 
     /* Roadmap Horizontal Feature x Phase Matrix Canvas */
     .roadmap-grid {
@@ -414,10 +409,6 @@ export function renderStudioStyles() {
       flex-shrink: 0;
     }
     .rm-status-filters { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .ts-source-badge {
-      font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: var(--r-pill);
-      border: 1px solid var(--control-border); background: var(--surface); color: var(--muted);
-    }
     .layer-badges { display: flex; gap: 5px; flex-wrap: wrap; }
     .layer-mini { font-size: 12px; padding: 2px 7px; border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--muted); }
     .node-card {
@@ -949,7 +940,6 @@ export function renderStudioStyles() {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
       padding: 11px; margin-bottom: 12px; font-size: 12px;
     }
-    .sidebar-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
 
     @media (max-width: 960px) {
       .app, .app.sidebar-collapsed { grid-template-columns: 1fr; }
@@ -971,9 +961,6 @@ export function renderStudioStyles() {
       .design-modal-backdrop { padding: 8px; }
     }
 
-    @media (pointer: coarse) {
-      .canvas-hint { display: none; }
-    }
     @media (pointer: coarse), (max-width: 960px) {
       .segmented button, .icon-btn, .btn-sm, .live-pill, .phase-chip,
       .nav-btn, .erd-jump-btn, .erd-reason-chip, .more-btn, .drawer-close,

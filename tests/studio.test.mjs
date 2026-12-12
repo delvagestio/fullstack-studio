@@ -112,7 +112,7 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "design-sync-banner", "design-filter-bar", "design-swatches", "design-toc",
       "designModalPrev", "designModalNext", "design-note-btn", "countDesignMatches",
       "roadmap-matrix", "rm-phase-card", "rm-cell-empty", "rev-chip", "selectedRoadmapStatus",
-      "drawerFeatPrd", "ts-source-badge", "countRoadmapMatches", "countTechStackMatches",
+      "drawerFeatPrd", "countRoadmapMatches", "countTechStackMatches",
       "crew-arena", "crew-coordinator", "crew-roster-grid", "renderCrewCharacterSvg", "drawCrewBeams",
       "erdSqlBtn", "erdFilter", "filterWorker", "filterKind", "countErdMatches", "countKanbanMatches",
       "<main class=\"main\" id=\"mainContent\"", "<h1 class=\"brand-title\"", "skip-link", ":focus-visible",
@@ -127,6 +127,8 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "view-sdlc", "view-flow", "view-review", "sdlcModeSwitch", "flowCols", "reviewContainer",
       "erd-col-desc", "erd-card-foot", ".worker-card {", "crewFloat", "crewBlink",
       "kDoingPulse", "liveBeacon", "border-left-width: 4px",
+      "canvas-hint", "ts-source-badge", "sidebarFoot", "Synced locally from",
+      "loaded automatically from the", "more recently than",
     ]) {
       assert.ok(!html.includes(removed), `board.html still contains removed marker: ${removed}`);
     }
@@ -493,6 +495,44 @@ test("Dynamic Tech Stack topologies, real versions, techstack CLI, and Feature x
     assert.ok(roadmapMd.includes("| Feature B | 1/1 | — | 0/1 |"));
   } finally {
     rmSync(srvDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+
+  // 5. Fullstack multi-client monorepo (Web PWA + Capacitor Mobile + Chrome Extension + External API)
+  const monoRepoDir = makeTempDir("studio-topo-monorepo");
+  try {
+    runStudio(monoRepoDir, ["init", "--name", "Monorepo Suite"]);
+    mkdirSync(join(monoRepoDir, "apps", "web"), { recursive: true });
+    mkdirSync(join(monoRepoDir, "apps", "browser-extension"), { recursive: true });
+    mkdirSync(join(monoRepoDir, "apps", "api"), { recursive: true });
+    writeFileSync(join(monoRepoDir, "apps", "web", "package.json"), JSON.stringify({
+      dependencies: {
+        react: "^19.0.0",
+        "@capacitor/core": "^9.1.1",
+        "@capacitor/local-notifications": "^9.0.0",
+        adhan: "^4.4.3",
+      },
+      devDependencies: { vite: "^6.2.0", "openapi-typescript": "^7.13.0" },
+    }), "utf8");
+    writeFileSync(join(monoRepoDir, "apps", "browser-extension", "package.json"), JSON.stringify({
+      dependencies: { react: "^19.0.0" },
+      devDependencies: { "@types/chrome": "^0.3.10" },
+    }), "utf8");
+    writeFileSync(join(monoRepoDir, "apps", "api", "Cargo.toml"), '[package]\nname = "api"\n\n[dependencies]\naxum = "0.8"\ntokio = "1"\nsqlx = { version = "0.8" }\n', "utf8");
+
+    const monoDet = JSON.parse(runStudio(monoRepoDir, ["techstack", "--detect", "--json"]));
+    assert.equal(monoDet.topology, "fullstack-monorepo");
+    assert.equal(monoDet.source, "auto-detected");
+    const layerIds = monoDet.layers.map((l) => l.id);
+    assert.ok(layerIds.includes("frontend"));
+    assert.ok(layerIds.includes("mobile"));
+    assert.ok(layerIds.includes("extension"));
+    assert.ok(layerIds.includes("external-api"));
+    const feNames = monoDet.layers.find((l) => l.id === "frontend").items.map((i) => i.name);
+    assert.ok(!feNames.some((n) => n.includes("Capacitor") || n.includes("Chrome Extension")));
+    assert.ok(monoDet.connections.some((c) => c.from === "mobile" && c.to === "api"));
+    assert.ok(monoDet.connections.some((c) => c.from === "extension" && c.to === "external-api"));
+  } finally {
+    rmSync(monoRepoDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 

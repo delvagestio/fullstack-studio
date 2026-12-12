@@ -19,18 +19,28 @@ export function collectManifestFiles(root) {
   const goMods = [];
   const pubspecs = [];
   const javaManifests = [];
+  let hasExtensionManifest = false;
 
   const candidates = [root];
-  const appsDir = join(root, "apps");
-  if (existsSync(appsDir)) {
-    for (const d of readdirSync(appsDir, { withFileTypes: true })) {
-      if (d.isDirectory()) candidates.push(join(appsDir, d.name));
+  for (const sub of ["apps", "packages"]) {
+    const subDir = join(root, sub);
+    if (existsSync(subDir)) {
+      for (const d of readdirSync(subDir, { withFileTypes: true })) {
+        if (d.isDirectory()) candidates.push(join(subDir, d.name));
+      }
     }
   }
 
   for (const dir of candidates) {
     const pkg = readOptionalJson(join(dir, "package.json"), null);
     if (pkg) pkgs.push({ dir, pkg });
+
+    for (const mf of ["manifest.json", join("public", "manifest.json")]) {
+      const mData = readOptionalJson(join(dir, mf), null);
+      if (mData && (mData.manifest_version === 2 || mData.manifest_version === 3)) {
+        hasExtensionManifest = true;
+      }
+    }
 
     const cargo = readTextSafe(join(dir, "Cargo.toml"));
     if (cargo) cargos.push({ dir, text: cargo });
@@ -54,7 +64,7 @@ export function collectManifestFiles(root) {
   }
 
   const composer = readOptionalJson(join(root, "composer.json"), null);
-  return { pkgs, cargos, pyManifests, goMods, pubspecs, javaManifests, composer };
+  return { pkgs, cargos, pyManifests, goMods, pubspecs, javaManifests, composer, hasExtensionManifest };
 }
 
 export function readMajorVersion(pkgs, depName) {
@@ -66,6 +76,19 @@ export function readMajorVersion(pkgs, depName) {
       const exact = /^[^\d]*(\d{1,2})$/.exec(raw.trim());
       if (exact) return exact[1];
     }
+  }
+  return "";
+}
+
+export function readCargoVersion(cargos, crateName) {
+  const escaped = crateName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const simpleRe = new RegExp(`^\\s*${escaped}\\s*=\\s*"[~^=]?(\\d+(?:\\.\\d+)?)"`, "m");
+  const tableRe = new RegExp(`^\\s*${escaped}\\s*=\\s*\\{[^}]*version\\s*=\\s*"[~^=]?(\\d+(?:\\.\\d+)?)"`, "m");
+  for (const { text } of cargos || []) {
+    const m1 = simpleRe.exec(text);
+    if (m1) return m1[1];
+    const m2 = tableRe.exec(text);
+    if (m2) return m2[1];
   }
   return "";
 }
@@ -89,7 +112,7 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
     }
   }
 
-  const { pkgs, cargos, pyManifests, goMods, pubspecs, javaManifests, composer } = collectManifestFiles(paths.root);
+  const { pkgs, cargos, pyManifests, goMods, pubspecs, javaManifests, composer, hasExtensionManifest } = collectManifestFiles(paths.root);
   const allDeps = new Set();
   for (const { pkg } of pkgs) {
     for (const k of Object.keys(pkg.dependencies ?? {})) allDeps.add(k);
@@ -105,7 +128,7 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
   const isDefaultTemplateErd = String(erdData?.engineReason || "").includes("Chosen as the primary RDBMS because it preserves relational transaction consistency");
   const eng = isDefaultTemplateErd ? "" : String(erdData?.engine || "").toLowerCase();
 
-  // Frontend items
+  // Frontend Web items
   const feItems = [];
   if (allDeps.has("next")) addUnique(feItems, { name: "Next.js", icon: "nextjs", role: "Fullstack React framework" });
   if (allDeps.has("react")) {
@@ -116,23 +139,72 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
   else if (allDeps.has("vue")) addUnique(feItems, { name: "Vue.js", icon: "vue", role: "Reactive frontend UI framework" });
   if (allDeps.has("svelte") || allDeps.has("@sveltejs/kit")) addUnique(feItems, { name: "SvelteKit", icon: "svelte", role: "Compiled reactive UI framework" });
   if (allDeps.has("astro")) addUnique(feItems, { name: "Astro", icon: "astro", role: "Content-first web framework" });
-  if (allDeps.has("vite")) addUnique(feItems, { name: "Vite", icon: "vite", role: "Fast bundler for dev & production" });
-  if (allDeps.has("tailwindcss") || allDeps.has("@tailwindcss/vite")) addUnique(feItems, { name: "Tailwind CSS", icon: "tailwind", role: "Utility-first responsive styling" });
+  if (allDeps.has("vite")) {
+    const viteMaj = readMajorVersion(pkgs, "vite");
+    addUnique(feItems, { name: viteMaj ? `Vite ${viteMaj}` : "Vite", icon: "vite", role: "Fast bundler for dev & production" });
+  }
+  if (allDeps.has("tailwindcss") || allDeps.has("@tailwindcss/vite")) {
+    const twMaj = readMajorVersion(pkgs, "tailwindcss") || readMajorVersion(pkgs, "@tailwindcss/vite");
+    addUnique(feItems, { name: twMaj ? `Tailwind CSS v${twMaj}` : "Tailwind CSS", icon: "tailwind", role: "Utility-first responsive styling" });
+  }
   if (allDeps.has("typescript")) addUnique(feItems, { name: "TypeScript", icon: "typescript", role: "Compile-time type safety" });
-  if (pubText.includes("flutter")) addUnique(feItems, { name: "Flutter", icon: "flutter", role: "Cross-platform mobile & web UI" });
-  if (allDeps.has("react-native") || allDeps.has("expo")) addUnique(feItems, { name: "React Native / Expo", icon: "react", role: "Cross-platform iOS & Android app" });
   if (allDeps.has("vite-plugin-pwa") || prdLower.includes("pwa")) addUnique(feItems, { name: "PWA Offline", icon: "pwa", role: "Offline cache & web install" });
-  if (allDeps.has("@capacitor/core")) addUnique(feItems, { name: "Capacitor Android", icon: "android", role: "Native Android APK wrapper" });
-  if (allDeps.has("@types/chrome") || prdLower.includes("extension")) addUnique(feItems, { name: "Chrome Extension", icon: "chrome", role: "Extension popup & browser API" });
   if (prdLower.includes("indexeddb")) addUnique(feItems, { name: "IndexedDB", icon: "indexeddb", role: "On-device local storage" });
-  if (feItems.length === 0) addUnique(feItems, { name: "HTML / JavaScript UI", icon: "javascript", role: "Application user interface" });
+
+  // Mobile / Native client items
+  const mobileItems = [];
+  if (allDeps.has("@capacitor/core")) {
+    const capMaj = readMajorVersion(pkgs, "@capacitor/core");
+    addUnique(mobileItems, { name: capMaj ? `Capacitor ${capMaj} Android` : "Capacitor Android", icon: "android", role: "Native Android APK wrapper and WebView bridge" });
+  }
+  if (
+    allDeps.has("@capacitor/local-notifications") ||
+    allDeps.has("@capacitor/haptics") ||
+    allDeps.has("@capacitor/geolocation") ||
+    allDeps.has("@capacitor/share")
+  ) {
+    addUnique(mobileItems, { name: "Native Alarms & Haptics", icon: "android", role: "Android exact alarms, haptics, GPS, and share sheet" });
+  }
+  if (allDeps.has("react-native") || allDeps.has("expo")) addUnique(mobileItems, { name: "React Native / Expo", icon: "react", role: "Cross-platform iOS & Android app" });
+  if (pubText.includes("flutter")) addUnique(mobileItems, { name: "Flutter", icon: "flutter", role: "Cross-platform mobile & web UI" });
+
+  // Browser Extension client items
+  const extItems = [];
+  if (allDeps.has("@types/chrome") || hasExtensionManifest || prdLower.includes("extension")) {
+    addUnique(extItems, { name: "Chrome Extension MV3", icon: "chrome", role: "Manifest V3 Service Worker and popup UI" });
+    if (hasExtensionManifest || allDeps.has("@types/chrome")) {
+      addUnique(extItems, { name: "Extension Local Storage", icon: "indexeddb", role: "chrome.storage.local & offscreen audio" });
+    }
+  }
+
+  // External 3rd-party API services
+  const externalItems = [];
+  if (allDeps.has("adhan") || prdLower.includes("myquran") || prdLower.includes("api.myquran.com")) {
+    addUnique(externalItems, { name: "MyQuran / Kemenag API", icon: "api", role: "Public prayer schedule API plus offline adhan fallback" });
+  }
+  if (allDeps.has("stripe") || allDeps.has("@stripe/stripe-js")) {
+    addUnique(externalItems, { name: "Stripe Payments", icon: "api", role: "Checkout and payment webhooks" });
+  }
+  if (allDeps.has("@google/genai") || allDeps.has("openai") || allDeps.has("@anthropic-ai/sdk")) {
+    addUnique(externalItems, { name: "AI Model API", icon: "api", role: "LLM inference and multimodal SDK" });
+  }
+  if (allDeps.has("@googlemaps/js-api-loader") || allDeps.has("@vis.gl/react-google-maps")) {
+    addUnique(externalItems, { name: "Google Maps API", icon: "api", role: "Maps, geocoding, and places" });
+  }
+  if (allDeps.has("resend") || allDeps.has("nodemailer") || allDeps.has("@sendgrid/mail")) {
+    addUnique(externalItems, { name: "Email Delivery API", icon: "api", role: "Transactional email dispatch" });
+  }
 
   // API items
   const apiItems = [];
   if (allDeps.has("@trpc/server") || allDeps.has("@trpc/client")) addUnique(apiItems, { name: "tRPC", icon: "trpc", role: "End-to-end type-safe API" });
   if (allDeps.has("graphql") || allDeps.has("@apollo/server") || prdLower.includes("graphql")) addUnique(apiItems, { name: "GraphQL", icon: "graphql", role: "Typed query & mutation schema" });
-  if (allDeps.has("@tanstack/react-query")) addUnique(apiItems, { name: "TanStack Query", icon: "query", role: "Client data sync & cache" });
+  if (allDeps.has("@tanstack/react-query")) {
+    const rqMaj = readMajorVersion(pkgs, "@tanstack/react-query");
+    addUnique(apiItems, { name: rqMaj ? `TanStack Query v${rqMaj}` : "TanStack Query", icon: "query", role: "Client data sync & cache" });
+  }
   if (allDeps.has("openapi-typescript") || cargoText.includes("utoipa") || prdLower.includes("openapi")) addUnique(apiItems, { name: "REST OpenAPI", icon: "api", role: "Standardized endpoint contract" });
+  if (allDeps.has("openapi-typescript")) addUnique(apiItems, { name: "openapi-typescript", icon: "typescript", role: "Generates typed client from OpenAPI spec" });
   if (allDeps.has("@supabase/supabase-js") || prdLower.includes("supabase")) addUnique(apiItems, { name: "Supabase SDK / PostgREST", icon: "supabase", role: "Managed Auth, API & realtime client" });
   if (allDeps.has("firebase") || allDeps.has("firebase-admin") || prdLower.includes("firebase")) addUnique(apiItems, { name: "Firebase SDK", icon: "firebase", role: "Managed client SDK & realtime sync" });
   if (apiItems.length === 0) addUnique(apiItems, { name: "REST JSON API", icon: "api", role: "Structured JSON endpoint contract" });
@@ -150,7 +222,10 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
 
   // Backend items
   const beItems = [];
-  if (cargoText.includes("axum")) addUnique(beItems, { name: "Rust + Axum", icon: "axum", role: "High-performance safe API server" });
+  if (cargoText.includes("axum")) {
+    const axumVer = readCargoVersion(cargos, "axum");
+    addUnique(beItems, { name: axumVer ? `Rust + Axum ${axumVer}` : "Rust + Axum", icon: "axum", role: "High-performance safe API server" });
+  }
   else if (cargos.length > 0) addUnique(beItems, { name: "Rust", icon: "rust", role: "Memory-efficient backend runtime" });
   if (cargoText.includes("tokio")) addUnique(beItems, { name: "Tokio Async", icon: "tokio", role: "Concurrent connection handling" });
   if (pyText.includes("fastapi")) addUnique(beItems, { name: "Python + FastAPI", icon: "python", role: "Typed async Python REST API" });
@@ -179,11 +254,17 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
   const hasMysql = eng.includes("mysql") || eng.includes("mariadb") || allDeps.has("mysql2") || prdLower.includes("mysql") || prdLower.includes("mariadb");
   const hasSqlite = eng.includes("sqlite") || allDeps.has("better-sqlite3") || allDeps.has("@libsql/client") || prdLower.includes("sqlite") || prdLower.includes("libsql");
   const hasMongo = eng.includes("mongo") || allDeps.has("mongodb") || allDeps.has("mongoose") || prdLower.includes("mongodb");
-  if (hasPostgres) addUnique(dbItems, { name: "PostgreSQL", icon: "postgres", role: "Primary high-integrity RDBMS" });
+  if (hasPostgres) {
+    const pgMatch = /postgresql\s*(\d+)/i.exec(String(erdData?.engine || ""));
+    addUnique(dbItems, { name: pgMatch ? `PostgreSQL ${pgMatch[1]}` : "PostgreSQL", icon: "postgres", role: "Primary high-integrity RDBMS" });
+  }
   else if (hasMysql) addUnique(dbItems, { name: "MySQL / MariaDB", icon: "mysql", role: "Server relational database" });
   else if (hasSqlite) addUnique(dbItems, { name: "SQLite / LibSQL", icon: "sqlite", role: "Embedded relational database" });
   else if (hasMongo) addUnique(dbItems, { name: "MongoDB", icon: "mongodb", role: "Document database store" });
-  if (cargoText.includes("sqlx")) addUnique(dbItems, { name: "SQLx Queries", icon: "sqlx", role: "Compile-time verified SQL" });
+  if (cargoText.includes("sqlx")) {
+    const sqlxVer = readCargoVersion(cargos, "sqlx");
+    addUnique(dbItems, { name: sqlxVer ? `SQLx ${sqlxVer}` : "SQLx Queries", icon: "sqlx", role: "Compile-time verified SQL" });
+  }
   if (pyText.includes("sqlalchemy") || pyText.includes("alembic")) addUnique(dbItems, { name: "SQLAlchemy / Alembic", icon: "python", role: "Python ORM & migrations" });
   if (goText.includes("gorm.io/gorm") || goText.includes("jackc/pgx")) addUnique(dbItems, { name: goText.includes("gorm.io/gorm") ? "GORM" : "pgx SQL", icon: "go", role: "Go database driver & ORM" });
   if (javaText.includes("hibernate") || javaText.includes("spring-boot-starter-data-jpa")) addUnique(dbItems, { name: "Hibernate / JPA", icon: "java", role: "JVM relational persistence" });
@@ -223,11 +304,16 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
   const hasBaas = hasSupabase || hasFirebase;
   const hasCustomBackend = beItems.length > 0;
   const hasRemoteDb = hasPostgres || hasMysql || hasMongo;
-  const hasLocalOnlySignals = allDeps.has("@types/chrome") || prdLower.includes("extension") || prdLower.includes("indexeddb") || hasSqlite;
+  const hasWebFrontend = feItems.length > 0;
+  const hasLocalOnlySignals = allDeps.has("@types/chrome") || hasExtensionManifest || prdLower.includes("extension") || prdLower.includes("indexeddb") || hasSqlite;
   const hasSeparateSpa = allDeps.has("react") || allDeps.has("vue") || allDeps.has("nuxt") || allDeps.has("svelte") || allDeps.has("next");
   const isLaravelOrDjango = compText.includes("laravel") || pyText.includes("django") || prdLower.includes("laravel");
 
   if (!hasCustomBackend && !hasBaas && !hasRemoteDb && hasLocalOnlySignals) {
+    const localFe = [...feItems];
+    for (const mi of mobileItems) addUnique(localFe, mi);
+    if (extItems.length > 0) addUnique(localFe, { name: "Chrome Extension", icon: "chrome", role: "Extension popup & browser API" });
+    if (localFe.length === 0) addUnique(localFe, { name: "HTML / JavaScript UI", icon: "javascript", role: "Application user interface" });
     const localDb = dbItems.length ? dbItems : [{ name: "IndexedDB / Local Cache", icon: "indexeddb", role: "Offline browser or on-device storage" }];
     return {
       updatedAt: nowIso(),
@@ -235,7 +321,7 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
       topology: "local-first",
       summary: "Local-first architecture without a remote backend server: UI communicates directly with background workers and local on-device storage.",
       layers: [
-        { id: "frontend", title: "Extension / Local UI", subtitle: "On-Device Screen", accent: "#38bdf8", col: 1, row: 1, description: "Renders interactive views directly inside the user's browser or local app window.", items: feItems },
+        { id: "frontend", title: "Extension / Local UI", subtitle: "On-Device Screen", accent: "#38bdf8", col: 1, row: 1, description: "Renders interactive views directly inside the user's browser or local app window.", items: localFe },
         { id: "auth", title: "App & Background Logic", subtitle: "Local Worker", accent: "#f59e0b", col: 2, row: 1, description: "Runs validation, permissions, and offline sync rules without external server latency.", items: authItems },
         { id: "database", title: "Local Storage", subtitle: "On-Device Data", accent: "#10b981", col: 3, row: 1, description: "Persists settings and user records offline in IndexedDB, SQLite, or extension storage.", items: localDb },
         { id: "deploy-testing", title: "Testing & Release", subtitle: "Package & Store", accent: "#f43f5e", col: 4, row: 1, description: "Verifies behavior with automated tests and packages the build for distribution.", items: opsItems },
@@ -315,13 +401,21 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
     };
   }
 
-  // Fullstack Client-Server Topology (default + optional Cache / Storage nodes)
+  // Fullstack Client-Server / Multi-Client Monorepo Topology (default + optional Mobile / Extension / External API / Cache / Storage nodes)
   if (beItems.length === 0 && pkgs.length > 0) addUnique(beItems, { name: "Node.js", icon: "nodejs", role: "Server runtime & app scripts" });
   if (beItems.length === 0) addUnique(beItems, { name: "Backend Service", icon: "nodejs", role: "Application business logic" });
   if (dbItems.length === 0) addUnique(dbItems, { name: erdData?.engine || "PostgreSQL", icon: "postgres", role: "Structured relational database" });
 
+  const splitMobile = hasWebFrontend && mobileItems.length > 0;
+  const splitExtension = extItems.length > 0;
+  const finalFeItems = [...feItems];
+  if (!splitMobile) {
+    for (const mi of mobileItems) addUnique(finalFeItems, mi);
+  }
+  if (finalFeItems.length === 0) addUnique(finalFeItems, { name: "HTML / JavaScript UI", icon: "javascript", role: "Application user interface" });
+
   const layers = [
-    { id: "frontend", title: "Frontend", subtitle: "User Screens", accent: "#38bdf8", col: 1, row: 1, description: "Renders responsive screens, interactive forms, and client state for end users.", items: feItems },
+    { id: "frontend", title: "Frontend", subtitle: splitMobile ? "Web PWA & Screens" : "User Screens", accent: "#38bdf8", col: 1, row: 1, description: "Renders responsive screens, interactive forms, and client state for end users.", items: finalFeItems },
     { id: "api", title: "API Layer", subtitle: "Data Bridge", accent: "#a855f7", col: 2, row: 1, description: "Connects Frontend and Backend with typed request/response contracts.", items: apiItems },
     { id: "auth", title: "Auth & Security Layer", subtitle: "Security Gate", accent: "#f59e0b", col: 2, row: 2, description: "Verifies user sessions, hashes credentials, and blocks invalid inputs.", items: authItems },
     { id: "backend", title: "Backend", subtitle: "Server Brain", accent: "#6366f1", col: 3, row: 1, description: "Executes core business rules, role authorization, and database transactions.", items: beItems },
@@ -337,8 +431,51 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
     { from: "backend", to: "deploy-testing", label: "Test & Release", description: "Automated tests verify builds before deployment." },
   ];
 
+  if (splitMobile) {
+    layers.push({
+      id: "mobile",
+      title: "Mobile / Native App",
+      subtitle: "Android / iOS",
+      accent: "#22d3ee",
+      col: 1,
+      row: 2,
+      description: "Packages the web client into a native mobile shell with device alarms, haptics, geolocation, and file sharing.",
+      items: mobileItems,
+    });
+    connections.push({ from: "mobile", to: "api", label: "Mobile API", description: "Native mobile wrapper fetches live content and caches snapshots locally." });
+  }
+  if (splitExtension) {
+    layers.push({
+      id: "extension",
+      title: "Browser Extension",
+      subtitle: "Chrome & Edge MV3",
+      accent: "#14b8a6",
+      col: 1,
+      row: splitMobile ? 3 : 2,
+      description: "Runs a standalone Manifest V3 browser companion with offscreen audio playback and local storage.",
+      items: extItems,
+    });
+    if (externalItems.length > 0) {
+      connections.push({ from: "extension", to: "external-api", label: "Direct Sync", description: "Browser extension syncs public schedule updates directly without backend login." });
+    } else {
+      connections.push({ from: "extension", to: "api", label: "Extension Sync", description: "Browser extension connects to shared read-only endpoints." });
+    }
+  }
+  if (externalItems.length > 0) {
+    layers.push({
+      id: "external-api",
+      title: "External Services",
+      subtitle: "3rd-Party APIs",
+      accent: "#f97316",
+      col: 3,
+      row: 2,
+      description: "Provides external schedule, payment, map, or AI endpoints with local offline fallbacks when unavailable.",
+      items: externalItems,
+    });
+    connections.push({ from: "api", to: "external-api", label: "External API", description: "Client data layer syncs external public feeds alongside offline fallbacks." });
+  }
   if (cacheItems.length) {
-    layers.push({ id: "cache", title: "Cache & Queue", subtitle: "In-Memory Speed", accent: "#ef4444", col: 3, row: 2, description: "Accelerates hot reads, rate limits, and asynchronous worker queues.", items: cacheItems });
+    layers.push({ id: "cache", title: "Cache & Queue", subtitle: "In-Memory Speed", accent: "#ef4444", col: 3, row: externalItems.length ? 3 : 2, description: "Accelerates hot reads, rate limits, and asynchronous worker queues.", items: cacheItems });
     connections.push({ from: "backend", to: "cache", label: "Cache / Job", description: "Backend offloads queues and caches frequent queries." });
   }
   if (storageItems.length) {
@@ -346,11 +483,15 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
     connections.push({ from: "backend", to: "storage", label: "Presigned URL", description: "Backend issues signed links for media uploads and downloads." });
   }
 
+  const topology = splitMobile || splitExtension ? "fullstack-monorepo" : "fullstack-server";
   return {
     updatedAt: nowIso(),
     source: "auto-detected",
-    topology: "fullstack-server",
-    summary: `Client-server ${layers.length}-node architecture mapping how Frontend, API, Auth, Backend, Storage, and Deploy interact.`,
+    topology,
+    summary:
+      topology === "fullstack-monorepo"
+        ? `Multi-client monorepo (${layers.length} nodes) connecting Web, Mobile/Extension clients, External APIs, Backend, Database, and Deploy.`
+        : `Client-server ${layers.length}-node architecture mapping how Frontend, API, Auth, Backend, Storage, and Deploy interact.`,
     layers,
     connections,
   };

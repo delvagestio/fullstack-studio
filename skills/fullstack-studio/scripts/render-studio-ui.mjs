@@ -125,7 +125,6 @@ ${renderStudioStyles()}
             <div class="roadmap-grid" id="roadmapGrid"></div>
           </div>
           ${renderZoomControls("roadmap", "Roadmap canvas controls")}
-          <div class="canvas-hint">Drag any card to reposition it, click or press Enter for details, or press Auto Align to tidy up.</div>
         </div>
       </section>
 
@@ -137,7 +136,6 @@ ${renderStudioStyles()}
             <div class="n8n-cols" id="techStackCols"></div>
           </div>
           ${renderZoomControls("techStack", "Tech Stack canvas controls")}
-          <div class="canvas-hint">Drag architecture layer nodes to reposition them, click a node for full details, or press Auto Align.</div>
         </div>
       </section>
 
@@ -149,7 +147,6 @@ ${renderStudioStyles()}
             <div class="erd-cols" id="erdCols"></div>
           </div>
           ${renderZoomControls("erd", "ERD canvas controls")}
-          <div class="canvas-hint">Drag table cards to reposition them, click or press Enter for column details, or press Auto Align.</div>
         </div>
       </section>
 
@@ -216,12 +213,9 @@ ${renderStudioStyles()}
           <strong>Your Notes</strong>
           <span class="gate-tag note" id="cntUserNotes">0</span>
         </div>
-        <div style="color:var(--muted);font-size:12px;margin-bottom:8px;">Click any card, PRD chapter, or Stitch screen to write a correction.</div>
         <button type="button" class="btn-sm primary" id="copyAllNotesBtn" style="width:100%;">Copy All Notes for AI</button>
         <div id="clipboardFallbackBox" style="display:none;margin-top:8px;"></div>
       </div>
-
-      <div class="sidebar-foot" id="sidebarFoot"></div>
     </aside>
   </div>
 
@@ -1231,10 +1225,13 @@ ${renderStudioStyles()}
     function getTechLayerColorVar(layerId) {
       const map = {
         frontend: "var(--role-frontend)",
+        mobile: "var(--role-mobile)",
+        extension: "var(--role-qa)",
         api: "var(--role-ai-ml)",
         "api-auth": "var(--role-ai-ml)",
         auth: "var(--role-bi)",
         backend: "var(--role-fullstack)",
+        "external-api": "var(--role-data-analyst)",
         database: "var(--role-backend)",
         "deploy-testing": "var(--role-deploy)",
         deploy: "var(--role-deploy)",
@@ -1313,12 +1310,9 @@ ${renderStudioStyles()}
         return (l.items || []).some((it) => (it.name + " " + (it.role || "")).toLowerCase().includes(q));
       });
 
-      const srcLabel = (ts.source === "auto-detected" ? "Auto-detected" : "Custom techstack.json") + (ts.topology ? " · " + ts.topology : "");
       bar.innerHTML = searchBannerHtml(qRaw, filtered.length) +
       '<div class="pill-row">' +
         '<span class="gate-tag done">' + layers.length + ' layers · ' + (ts.connections || []).length + ' connections</span>' +
-        '<span class="ts-source-badge">' + esc(srcLabel) + '</span>' +
-        '<span class="brand-sub">' + esc(ts.summary || "Click any architecture layer for technology details and relationships.") + '</span>' +
       '</div>' +
       '<div class="pill-row">' +
         (selectedTechLayerId ? '<button type="button" class="btn-sm" id="tsResetSel">Show All</button>' : '') +
@@ -1965,7 +1959,6 @@ ${renderStudioStyles()}
             '<div class="crew-head-left">' +
               '<span class="crew-head-title">Studio Crew</span>' +
               '<span class="gate-tag done">Standby · 12 Specialists Ready</span>' +
-              '<span class="brand-sub">' + (isLiveHttp ? "Live Watch active for automatic task handoffs." : "No specialists running right now.") + '</span>' +
             '</div>' +
             '<div class="crew-head-actions">' +
               '<button type="button" class="btn-sm" id="expandCrewArenaBtn" aria-expanded="false">Show Crew Stage</button>' +
@@ -2489,7 +2482,6 @@ ${renderStudioStyles()}
         '<div class="hero-card">' +
           '<div>' +
             '<h2 style="margin:0;font-size:18px;">Stitch Design Prototype: ' + esc(DATA.project) + '</h2>' +
-            '<div style="font-size:13px;color:var(--muted);margin-top:4px;">All design pages generated in Stage 2A are loaded automatically from the .stitch/designs/ folder.</div>' +
           '</div>' +
           '<div class="pill-row">' +
             '<div class="segmented" role="group" aria-label="Design subtabs">' +
@@ -2505,22 +2497,18 @@ ${renderStudioStyles()}
       if (ds) {
         let syncCls = "synced";
         let syncLabel = "Synced";
-        let syncDesc = ds.downloadedCount + " screen(s) downloaded and up to date.";
         let syncActionBtn = "";
         if (ds.status === "missing_downloads") {
           syncCls = "error";
           syncLabel = "Missing Downloads (" + ds.missingScreens.length + ")";
-          syncDesc = "Screens in .stitch/metadata.json missing local HTML: " + ds.missingScreens.map((m) => m.title || m.id).join(", ");
           syncActionBtn = '<button type="button" class="btn-sm primary" id="copyStitchDownloadBtn">Copy Sync Download Prompt</button>';
         } else if (ds.status === "design_stale") {
           syncCls = "warn";
           syncLabel = "DESIGN.md Updated";
-          syncDesc = "Local DESIGN.md was edited more recently than .stitch/metadata.json. Push updates to Stitch MCP.";
           syncActionBtn = '<button type="button" class="btn-sm primary" id="copyStitchPushBtn">Copy Push DESIGN.md to Stitch Prompt</button>';
         } else if (ds.status === "no_stitch_yet") {
           syncCls = "warn";
           syncLabel = "Ready for Stitch Push";
-          syncDesc = "Approve your anti-slop DESIGN.md below, then generate screens via Stitch MCP in Stage 2A.";
           syncActionBtn = '<button type="button" class="btn-sm primary" id="copyStitchPushBtn">Copy Push DESIGN.md to Stitch Prompt</button>';
         }
         syncBannerHtml = '<div class="design-sync-banner ' + syncCls + '">' +
@@ -2528,7 +2516,6 @@ ${renderStudioStyles()}
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
               '<strong>Stitch Sync Status</strong>' +
               '<span class="gate-tag ' + (syncCls === "synced" ? "done" : syncCls === "warn" ? "doing" : "failed") + '">' + esc(syncLabel) + '</span>' +
-              '<span class="ref-txt">' + esc(syncDesc) + '</span>' +
             '</div>' +
             syncActionBtn +
           '</div>' +
@@ -3563,7 +3550,6 @@ ${renderStudioStyles()}
         cntPrdEl.classList.remove("has-hits");
       }
       document.getElementById("cntWiki").textContent = String(DATA.wikiPages.length);
-      document.getElementById("sidebarFoot").textContent = "Synced locally from " + DATA.dirName + "/ · " + (isHttp ? "Live Watch" : "Offline");
     }
 
     function setSseErrorBanner(visible, message, onRetry) {
