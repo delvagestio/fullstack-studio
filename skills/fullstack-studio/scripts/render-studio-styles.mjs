@@ -603,6 +603,44 @@ export function renderStudioStyles() {
     }
     .design-modal-body { flex: 1; background: var(--bg); display: flex; justify-content: center; overflow: auto; padding: 14px; }
     .design-modal-iframe { border: 1px solid var(--border); border-radius: 10px; background: #ffffff; height: 100%; }
+    .design-sync-banner {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 16px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .design-sync-banner.synced { border-color: rgba(16, 185, 129, 0.45); }
+    .design-sync-banner.warn { border-color: rgba(245, 158, 11, 0.55); }
+    .design-sync-banner.error { border-color: rgba(239, 68, 68, 0.55); }
+    .design-sync-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+    .design-filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; align-items: center; }
+    .design-filter-btn {
+      border: 1px solid var(--border); background: var(--surface); border-radius: 8px;
+      padding: 5px 11px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer;
+    }
+    .design-filter-btn:hover { border-color: var(--accent); color: var(--text); }
+    .design-filter-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .design-card-notes { padding: 0 14px 10px; }
+    .design-note-btn {
+      border: 1px solid var(--border); background: var(--bg); border-radius: 7px;
+      padding: 4px 10px; font-size: 12px; cursor: pointer; font-weight: 600; color: var(--text);
+    }
+    .design-note-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .design-note-btn.active { border-color: var(--note); background: var(--accent-soft); color: var(--accent); }
+    .design-swatches {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 10px; margin-bottom: 14px;
+    }
+    .design-swatch-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .design-swatch-color { height: 42px; border-bottom: 1px solid var(--border); }
+    .design-swatch-meta { padding: 9px 11px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+    .design-contrast-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .design-modal-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .design-modal-note-bar {
+      padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+    }
+    .design-toc { border-color: var(--border); }
 
     /* Docs Viewer */
     .doc-scroll { flex: 1; overflow-y: auto; padding: 24px 30px; }

@@ -1,19 +1,22 @@
 # Design System: <Project Name>
 
-> Semantic Anti-Slop Design System for Google Stitch MCP (`upload_design_md` + `create_design_system_from_design_md`). Every visual rule below serves readability, brand identity, or WCAG accessibility without generic AI templates.
+> Semantic Anti-Slop & Business-Aligned Design System for Google Stitch MCP (`upload_design_md` + `create_design_system_from_design_md`). Every visual decision below serves business outcomes, user trust, readability, or WCAG accessibility without generic AI templates. Read token-efficiently with `node $STUDIO design --outline` and apply tracked edits with `node $STUDIO design --revise <id> --content "..."`.
 
-## 1. Visual Theme, Atmosphere & Purpose
+## 1. Visual Theme, Atmosphere & Business Purpose
+- **Business & Conversion Goal:** ... (state the primary business outcome, operational efficiency target, or revenue action this UI drives from PRD Chapter 1)
+- **Target Persona Fit:** ... (match information density and tone to the personas and roles defined in PRD Chapter 2)
+- **Trust & Credibility Signals:** ... (clear confirmation states, transparent pricing/metrics, predictable navigation, zero dark patterns)
 - **Product Personality & Mood:** ...
 - **Calibrated Taste Dials:** Density `[1-10]` · Variance `[1-10]` · Motion `[1-10]`
 - **Purpose & Logo-Swap Test:** ...
 
 ## 2. Color Palette & Functional Roles
-- **Canvas Background** (`#F8FAFC`) — Primary page surface (never use pure black `#000000` in dark surfaces; use `#0B0F17` or `#18181B`)
-- **Elevated Card Surface** (`#FFFFFF`) — Content containers and modals
-- **Primary Ink** (`#0F172A`) — High-contrast primary copy (>= 4.5:1 WCAG AA ratio)
-- **Muted Steel** (`#475569`) — Secondary labels, metadata, and table captions
-- **Hairline Border** (`#E2E8F0`) — Structural 1px dividers and input frames
-- **[Accent Name]** (`#XXXXXX`) — Single deliberate accent (< 80% saturation, zero neon purple/blue glow) for primary CTAs and focus rings
+- **Canvas Background** (`#F8FAFC`): Primary page surface (never use pure black `#000000` in dark surfaces; use `#0B0F17` or `#18181B`)
+- **Elevated Card Surface** (`#FFFFFF`): Content containers and modals
+- **Primary Ink** (`#0F172A`): High-contrast primary copy (>= 4.5:1 WCAG AA ratio against Canvas and Card surfaces)
+- **Muted Steel** (`#475569`): Secondary labels, metadata, and table captions (>= 4.5:1 WCAG AA contrast)
+- **Hairline Border** (`#E2E8F0`): Structural 1px dividers and input frames
+- **[Accent Name]** (`#XXXXXX`): Single deliberate accent (< 80% saturation, zero neon purple/blue glow) for primary CTAs and focus rings
 
 ## 3. Typography Rules
 - **Display & Headings:** ... (distinctive typeface; avoid generic defaults; track slightly tight, weight-led hierarchy)
@@ -42,5 +45,5 @@
 - No decorative grid/glassmorphism everywhere without clear functional hierarchy
 - No orphaned links, non-functional buttons, or horizontal mobile scroll
 
-## 8. Core Screen Inventory (PRD -> Stitch)
-- ...
+## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)
+- ... (list each screen from PRD Chapter 4 & 5 with `deviceType`, primary business KPI/user goal, main CTA, and required loading/empty/error states)

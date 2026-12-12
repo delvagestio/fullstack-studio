@@ -1,17 +1,17 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
-import { failExit, printVisualCard, RESOURCES_DIR } from "./common.mjs";
-import { parsePrdSections, resolvePrdPath } from "./prd.mjs";
+import { basename, isAbsolute, join } from "node:path";
+import { failExit, nowIso, printVisualCard, readOptionalJson, RESOURCES_DIR } from "./common.mjs";
+import { parsePrdSections, resolvePrdPath, slugify } from "./prd.mjs";
 
 const DESIGN_SECTIONS = [
-  { key: "theme", title: "1. Visual Theme, Atmosphere & Purpose", pattern: /(visual\s+theme|atmosphere|purpose)/i },
+  { key: "theme", title: "1. Visual Theme, Atmosphere & Business Purpose", pattern: /(visual\s+theme|atmosphere|purpose|business)/i },
   { key: "colors", title: "2. Color Palette & Functional Roles", pattern: /(color\s+palette|palette|colors)/i },
   { key: "typography", title: "3. Typography Rules", pattern: /(typography|typeface|fonts?)/i },
   { key: "components", title: "4. Component Stylings & Interactive States", pattern: /(component|buttons?|cards?|states)/i },
   { key: "layout", title: "5. Layout, Rhythm & Mobile Responsiveness", pattern: /(layout|rhythm|responsive|grid|mobile)/i },
   { key: "motion", title: "6. Motion & Micro-Interactions", pattern: /(motion|animation|micro-interaction)/i },
   { key: "guardrails", title: "7. Anti-Slop Guardrails (Never-Do Rules)", pattern: /(anti-slop|anti-pattern|never-do|guardrail|banned)/i },
-  { key: "screens", title: "8. Core Screen Inventory (PRD -> Stitch)", pattern: /(core\s+screen|screen\s+inventory|stitch)/i },
+  { key: "screens", title: "8. Core Screen Inventory & Business Flows (PRD -> Stitch)", pattern: /(core\s+screen|screen\s+inventory|stitch)/i },
 ];
 
 const SLOP_RULES = [
@@ -32,13 +32,129 @@ export function findDesignMdPath(paths) {
   return candidates.find((p) => existsSync(p)) || null;
 }
 
+function normalizeHex(hex) {
+  const clean = String(hex || "").trim().toUpperCase();
+  if (/^#[0-9A-F]{6}$/.test(clean)) return clean;
+  if (/^#[0-9A-F]{3}$/.test(clean)) {
+    return `#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`;
+  }
+  return "";
+}
+
+export function hexToRgb(hex) {
+  const norm = normalizeHex(hex);
+  if (!norm) return null;
+  return {
+    r: Number.parseInt(norm.slice(1, 3), 16),
+    g: Number.parseInt(norm.slice(3, 5), 16),
+    b: Number.parseInt(norm.slice(5, 7), 16),
+  };
+}
+
+export function relativeLuminance(hex) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return 0;
+  const lin = [rgb.r, rgb.g, rgb.b].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+}
+
+export function contrastRatio(hexA, hexB) {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  const light = Math.max(l1, l2);
+  const dark = Math.min(l1, l2);
+  return (light + 0.05) / (dark + 0.05);
+}
+
 function isNegatedRuleLine(line) {
   return /\b(?:no|never|banned|forbidden|avoid|do\s+not|don't|without|zero)\b/i.test(line) ||
     /^\s*[-*]\s*\*{0,2}banned\b/i.test(line);
 }
 
+function hasEmDashUiCopyViolation(line) {
+  if (!line.includes("\u2014")) return false;
+  if (/"[^"\n]*\u2014[^"\n]*"/.test(line) || /'[^'\n]*\u2014[^'\n]*'/.test(line)) return true;
+  return /^\s*[-*]?\s*(?:\*\*?)?(?:CTA|Headline|Subheadline|Label|Button|Empty\s+State|Error\s+State|Helper\s+Text)\b/i.test(line);
+}
+
 /**
- * Audits DESIGN.md readiness for Google Stitch push and anti-slop quality gates.
+ * Extracts color swatches ({ name, hex, role }) from Section 2 or positive color lines.
+ */
+export function extractDesignPalette(raw) {
+  const sections = parsePrdSections(String(raw || ""));
+  const colorSec = sections.find((s) => DESIGN_SECTIONS[1].pattern.test(s.rawTitle) || DESIGN_SECTIONS[1].pattern.test(s.title));
+  const sourceLines = (colorSec ? colorSec.content : String(raw || "")).split(/\r?\n/);
+  const palette = [];
+  const seen = new Set();
+
+  for (const line of sourceLines) {
+    if (/^\s*>|^\s*##/.test(line)) continue;
+    const namedMatch = /^\s*[-*]\s+\*\*([^*]+)\*\*\s*(?:\(\s*`?(#(?:[0-9a-f]{6}|[0-9a-f]{3}))`?\s*\)|`?(#(?:[0-9a-f]{6}|[0-9a-f]{3}))`?)\s*(?:[:\u2014-]+\s*(.+))?$/i.exec(line);
+    if (namedMatch) {
+      const hex = normalizeHex(namedMatch[2] || namedMatch[3]);
+      if (!hex) continue;
+      const role = (namedMatch[4] || "").replace(/\s*\(never use[\s\S]*$/i, "").trim();
+      const key = `${hex}:${namedMatch[1].trim().toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        palette.push({ name: namedMatch[1].trim(), hex, role });
+      }
+      continue;
+    }
+    if (!isNegatedRuleLine(line)) {
+      for (const m of line.matchAll(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi)) {
+        const hex = normalizeHex(m[0]);
+        if (hex && !palette.some((p) => p.hex === hex)) {
+          palette.push({ name: hex, hex, role: "" });
+        }
+      }
+    }
+  }
+  return palette;
+}
+
+function evaluateContrastChecks(palette) {
+  const bgItems = [];
+  const fgItems = [];
+  for (const item of palette) {
+    const label = `${item.name} ${item.role}`.toLowerCase();
+    if (/\b(?:canvas|background|bg|surface|card|page|shell)\b/.test(label)) {
+      bgItems.push(item);
+    } else if (/\b(?:ink|text|foreground|copy|body|heading|primary\s+copy|muted)\b/.test(label)) {
+      fgItems.push(item);
+    }
+  }
+
+  const checks = [];
+  const seenPairs = new Set();
+  for (const fg of fgItems) {
+    for (const bg of bgItems.slice(0, 2)) {
+      const key = `${fg.hex}->${bg.hex}`;
+      if (seenPairs.has(key)) continue;
+      seenPairs.add(key);
+      const ratio = Number(contrastRatio(fg.hex, bg.hex).toFixed(2));
+      const isPrimaryInk = /\b(?:primary\s+ink|pure\s+ink|ink|foreground|body|text)\b/i.test(`${fg.name} ${fg.role}`) &&
+        !/\b(?:muted|secondary|placeholder|disabled)\b/i.test(`${fg.name} ${fg.role}`);
+      checks.push({
+        fgName: fg.name,
+        fgHex: fg.hex,
+        bgName: bg.name,
+        bgHex: bg.hex,
+        ratio,
+        passesAA: ratio >= 4.5,
+        passesLargeAA: ratio >= 3.0,
+        isPrimaryPair: isPrimaryInk,
+      });
+    }
+  }
+  return checks;
+}
+
+/**
+ * Audits DESIGN.md readiness for Google Stitch push, business alignment, WCAG contrast, and anti-slop quality gates.
  */
 export function auditDesignMd(designMd, prdMarkdown = "") {
   const raw = String(designMd || "").replace(/^\uFEFF/, "");
@@ -51,10 +167,13 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
       sectionCount: 0,
       missingSections: DESIGN_SECTIONS.map((s) => s.title),
       hexCount: 0,
+      palette: [],
+      contrastChecks: [],
       placeholders: [],
       slopViolations: [],
       warnings: [],
       errors: ["DESIGN.md not found or empty. Run: node studio.mjs design --init"],
+      checks: { hasBusinessPurpose: false, hasWcagContrast: false, hasMobileReflow: false },
     };
   }
 
@@ -105,16 +224,49 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
           slopViolations.push({ line: i + 1, id: rule.id, label: rule.label, snippet: line.trim().slice(0, 90) });
         }
       }
+      if (hasEmDashUiCopyViolation(line)) {
+        slopViolations.push({
+          line: i + 1,
+          id: "em-dash-ui-copy",
+          label: "Em dash character in UI copy",
+          snippet: line.trim().slice(0, 90),
+        });
+      }
     }
   }
 
+  const palette = extractDesignPalette(raw);
+  const contrastChecks = evaluateContrastChecks(palette);
+  const failedPrimaryContrast = contrastChecks.filter((c) => c.isPrimaryPair && !c.passesAA);
+  const failedSecondaryContrast = contrastChecks.filter((c) => !c.isPrimaryPair && !c.passesAA);
+
+  for (const fc of failedPrimaryContrast) {
+    errors.push(`WCAG AA contrast failure: ${fc.fgName} (${fc.fgHex}) on ${fc.bgName} (${fc.bgHex}) is ${fc.ratio}:1 (minimum 4.5:1 required).`);
+  }
+  for (const sc of failedSecondaryContrast) {
+    warnings.push(`Low secondary contrast: ${sc.fgName} (${sc.fgHex}) on ${sc.bgName} (${sc.bgHex}) is ${sc.ratio}:1 (recommended >= 4.5:1 for body/metadata text).`);
+  }
+
+  const sec1 = sections.find((s) => DESIGN_SECTIONS[0].pattern.test(s.rawTitle) || DESIGN_SECTIONS[0].pattern.test(s.title));
+  const sec1Body = sec1 ? sec1.content.replace(/^##\s+.*\r?\n?/, "") : "";
+  const hasBusinessPurpose = Boolean(
+    sec1Body &&
+      (/\b(?:business|conversion|persona|trust|revenue|operational|kpi|workflow|checkout|retention|efficiency)\b/i.test(sec1Body) ||
+        sec1Body.replace(/\.\.\./g, "").trim().length >= 120),
+  );
+  const hasWcagContrast = /(wcag|4\.5:1|contrast)/i.test(raw) && failedPrimaryContrast.length === 0;
+  const hasMobileReflow = /(44px|768px|mobile|responsive)/i.test(raw);
+
+  if (!hasBusinessPurpose) {
+    warnings.push("Section 1 should state a clear business goal, target persona fit, or user trust signal aligned with PRD Chapters 1-2.");
+  }
   if (hexSet.size < 4) {
     warnings.push(`Color palette defines only ${hexSet.size} hex value(s); include at least 4 (background, surface, ink, muted/border, accent).`);
   }
   if (!/(wcag|4\.5:1|contrast)/i.test(raw)) {
     warnings.push("Missing explicit WCAG AA contrast guidance (4.5:1 normal text).");
   }
-  if (!/(44px|768px|mobile|responsive)/i.test(raw)) {
+  if (!hasMobileReflow) {
     warnings.push("Missing mobile reflow (< 768px) or minimum 44px tap-target rules.");
   }
   if (placeholders.length > 0) {
@@ -135,7 +287,9 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
         Math.min(40, missingSections.length * 10) -
         Math.min(25, placeholders.length * 5) -
         Math.min(30, slopViolations.length * 15) -
-        (hexSet.size < 4 ? 10 : 0),
+        Math.min(20, failedPrimaryContrast.length * 15) -
+        (hexSet.size < 4 ? 10 : 0) -
+        (hasBusinessPurpose ? 0 : 8),
     ),
   );
 
@@ -147,10 +301,17 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
     sectionCount: sections.length,
     missingSections,
     hexCount: hexSet.size,
+    palette,
+    contrastChecks,
     placeholders,
     slopViolations,
     warnings,
     errors,
+    checks: {
+      hasBusinessPurpose,
+      hasWcagContrast,
+      hasMobileReflow,
+    },
   };
 }
 
@@ -158,7 +319,7 @@ function buildDesignMdFromPrd(paths, projectName) {
   const tplPath = join(RESOURCES_DIR, "design-md-template.md");
   const baseTpl = existsSync(tplPath)
     ? readFileSync(tplPath, "utf8").replace(/^\uFEFF/, "")
-    : "# Design System: <Project Name>\n\n## 1. Visual Theme, Atmosphere & Purpose\n- **Product Personality & Mood:** ...\n";
+    : "# Design System: <Project Name>\n\n## 1. Visual Theme, Atmosphere & Business Purpose\n- **Business & Conversion Goal:** ...\n";
 
   let out = baseTpl.replace(/<Project Name>/g, projectName);
   const prdPath = resolvePrdPath(paths);
@@ -169,11 +330,86 @@ function buildDesignMdFromPrd(paths, projectName) {
       .filter((h) => !/<Feature Name>/i.test(h))
       .slice(0, 8);
     if (featureHeadings.length > 0) {
-      const screenLines = featureHeadings.map((h) => `- **${h}** — Confirm target \`DESKTOP\` / \`MOBILE\` layout and all empty/error states before Stitch generation`).join("\n");
-      out = out.replace(/## 8\. Core Screen Inventory \(PRD -> Stitch\)\r?\n-\s*\.\.\./, `## 8. Core Screen Inventory (PRD -> Stitch)\n${screenLines}`);
+      const screenLines = featureHeadings
+        .map((h) => `- **${h}**: Target \`DESKTOP\` / \`MOBILE\`, clear primary CTA, business outcome check, and loading/empty/error states`)
+        .join("\n");
+      out = out.replace(/## 8\. Core Screen Inventory[^\r\n]*\r?\n-\s*\.\.\.[^\r\n]*/, `## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)\n${screenLines}`);
     }
   }
   return out;
+}
+
+function readDesignReplacementText(paths, flags) {
+  if (typeof flags.file === "string" && flags.file.trim()) {
+    const filePath = isAbsolute(flags.file) ? flags.file : join(paths.root, flags.file);
+    if (!existsSync(filePath)) failExit(`DESIGN.md revision content file not found: ${filePath}`);
+    return readFileSync(filePath, "utf8").replace(/^\uFEFF/, "").trim();
+  }
+  if (typeof flags.content === "string" && flags.content.trim()) {
+    return flags.content.trim();
+  }
+  failExit('Provide revision text with --content "..." or --file <path>.');
+}
+
+function appendDesignRevision(paths, entry) {
+  const history = readOptionalJson(paths.designRevisions, { version: 1, updatedAt: nowIso(), entries: [] });
+  if (!Array.isArray(history.entries)) history.entries = [];
+  history.version = 1;
+  history.updatedAt = nowIso();
+  history.entries.push({
+    id: `drev-${history.entries.length + 1}`,
+    at: nowIso(),
+    ...entry,
+  });
+  writeFileSync(paths.designRevisions, JSON.stringify(history, null, 2) + "\n", "utf8");
+  return history;
+}
+
+/**
+ * Updates a targeted DESIGN.md section by index or slug and logs the change to .studio/design-revisions.json.
+ */
+export function reviseDesignSection(paths, designPath, options) {
+  const raw = readFileSync(designPath, "utf8").replace(/^\uFEFF/, "");
+  const sections = parsePrdSections(raw);
+  const lines = raw.split(/\r?\n/);
+  const query = String(options.target || "").trim().toLowerCase();
+  if (!query) failExit('Specify which DESIGN.md section to revise, e.g.: design --revise 2 --content "..."');
+
+  let targetSection = sections.find((s) => String(s.index) === query || s.slug === query);
+  if (!targetSection) {
+    const partial = sections.filter((s) => s.slug.includes(query) || s.rawTitle.toLowerCase().includes(query));
+    if (partial.length === 1) targetSection = partial[0];
+    else if (partial.length > 1) {
+      failExit(`Multiple DESIGN.md sections match '${options.target}': ${partial.map((s) => s.rawTitle).join(", ")}. Use the section number instead.`);
+    }
+  }
+  if (!targetSection) {
+    failExit(`DESIGN.md section '${options.target}' not found. Run: design --outline`);
+  }
+
+  const oldHeading = targetSection.rawTitle;
+  let nextHeading = oldHeading;
+  if (typeof options.title === "string" && options.title.trim()) {
+    const customTitle = options.title.trim();
+    const numMatch = /^(\d+\.\s*)/.exec(oldHeading);
+    nextHeading = /^\d+\./.test(customTitle) || !numMatch ? customTitle : `${numMatch[1]}${customTitle}`;
+  }
+
+  const cleanBody = options.content.replace(/^##\s+.*\r?\n+/, "").trim();
+  const before = lines.slice(0, targetSection.startLine - 1);
+  const after = lines.slice(targetSection.endLine);
+  const updated = [...before, `## ${nextHeading}`, cleanBody, "", ...after]
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trimEnd() + "\n";
+
+  writeFileSync(designPath, updated, "utf8");
+  const history = appendDesignRevision(paths, {
+    action: "revise",
+    target: nextHeading,
+    note: options.note || `Updated DESIGN.md section ${targetSection.index}: ${nextHeading}`,
+  });
+  return { action: "revise", title: nextHeading, path: designPath, revisionCount: history.entries.length, report: auditDesignMd(updated) };
 }
 
 export function cmdDesign(paths, flags, helpers = {}) {
@@ -195,8 +431,44 @@ export function cmdDesign(paths, flags, helpers = {}) {
     }
     printVisualCard("DESIGN.MD CREATED", targetPath, [
       `Location : ${targetPath}`,
-      `Readiness: ${report.score}/100 (fill brand mood, accent hex, and typography before Stitch push)`,
+      `Readiness: ${report.score}/100 (fill business goal, accent hex, and typography before Stitch push)`,
       `Next     : node studio.mjs design --check`,
+    ]);
+    return;
+  }
+
+  if (flags.history) {
+    const history = readOptionalJson(paths.designRevisions, { version: 1, updatedAt: null, entries: [] });
+    if (flags.json) {
+      console.log(JSON.stringify(history, null, 2));
+      return;
+    }
+    const entries = Array.isArray(history.entries) ? history.entries : [];
+    printVisualCard("DESIGN.MD REVISION HISTORY", existingPath || paths.designMdRoot, [
+      `Total Revisions : ${entries.length}`,
+      ...(entries.slice(-10).map((e) => `${e.at} · [${e.action}] ${e.target}${e.note ? ` — ${e.note}` : ""}`)),
+    ]);
+    return;
+  }
+
+  if (typeof flags.revise === "string") {
+    if (!existingPath) failExit("DESIGN.md not found. Run: node studio.mjs design --init");
+    const body = readDesignReplacementText(paths, flags);
+    const res = reviseDesignSection(paths, existingPath, {
+      target: flags.revise,
+      title: typeof flags.title === "string" ? flags.title : "",
+      content: body,
+      note: typeof flags.note === "string" ? flags.note : "",
+    });
+    if (typeof helpers.onChanged === "function") helpers.onChanged();
+    if (flags.json) {
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    printVisualCard("DESIGN.MD REVISED", res.title, [
+      `Location  : ${res.path}`,
+      `Revisions : ${res.revisionCount} recorded`,
+      `Score     : ${res.report.score}/100 (${res.report.ready ? "Ready for Stitch" : `${res.report.warnings.length} warning(s)`})`,
     ]);
     return;
   }
@@ -204,6 +476,21 @@ export function cmdDesign(paths, flags, helpers = {}) {
   const prdPath = resolvePrdPath(paths);
   const prdMarkdown = prdPath ? readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "") : "";
   const designMd = existingPath ? readFileSync(existingPath, "utf8").replace(/^\uFEFF/, "") : "";
+
+  if (flags.outline) {
+    if (!existingPath) failExit("DESIGN.md not found. Run: node studio.mjs design --init");
+    const sections = parsePrdSections(designMd);
+    if (flags.json) {
+      console.log(JSON.stringify(sections.map(({ content, ...meta }) => ({ ...meta, chars: content.length })), null, 2));
+      return;
+    }
+    console.log(`DESIGN.md Outline (${existingPath}):`);
+    for (const s of sections) {
+      console.log(`  ${s.index}. ${s.rawTitle} [slug: ${s.slug}] (${s.content.length} chars, L${s.startLine}-${s.endLine})`);
+    }
+    return;
+  }
+
   const report = auditDesignMd(designMd, prdMarkdown);
 
   if (flags.check || !existingPath) {
@@ -212,6 +499,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
     } else {
       const lines = [
         `Score   : ${report.score}/100 (${report.sectionCount}/8 sections, ${report.hexCount} palette hex codes)`,
+        `Contrast: ${report.contrastChecks.length} hex pair(s) checked (${report.contrastChecks.filter((c) => !c.passesAA).length} below 4.5:1)`,
         `Status  : ${report.ready ? "READY FOR STITCH MCP PUSH" : report.ok ? "DRAFT (customize placeholders before Stitch)" : "BLOCKED"}`,
       ];
       for (const e of report.errors) lines.push(`ERROR: ${e}`);

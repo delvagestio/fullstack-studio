@@ -116,6 +116,44 @@ function loadDesignPages(paths) {
   };
 }
 
+function computeDesignSync(paths, designPath, designPages) {
+  const stitchMeta = readOptionalJson(paths.stitchMeta, null);
+  const metaScreens = Array.isArray(stitchMeta?.screens) ? stitchMeta.screens : [];
+  const pageById = new Map((designPages || []).map((p) => [String(p.id || ""), p]));
+  const missingScreens = [];
+  for (const s of metaScreens) {
+    const id = String(s?.id || "");
+    const found = pageById.get(id);
+    if (!found || (!found.html && !found.imagePath)) {
+      missingScreens.push({
+        id: id || "unknown",
+        title: s?.title || id || "Screen",
+        deviceType: s?.deviceType || "MOBILE",
+      });
+    }
+  }
+  const downloadedCount = (designPages || []).filter((p) => Boolean(p.html || p.imagePath)).length;
+  const totalMetaScreens = metaScreens.length;
+  let designMdNewerThanStitch = false;
+  if (designPath && existsSync(designPath) && existsSync(paths.stitchMeta)) {
+    try {
+      designMdNewerThanStitch = statSync(designPath).mtimeMs > statSync(paths.stitchMeta).mtimeMs + 2000;
+    } catch {}
+  }
+  let status = "synced";
+  if (totalMetaScreens === 0 && downloadedCount === 0) status = "no_stitch_yet";
+  else if (missingScreens.length > 0) status = "missing_downloads";
+  else if (designMdNewerThanStitch) status = "design_stale";
+
+  return {
+    status,
+    totalMetaScreens,
+    downloadedCount,
+    missingScreens,
+    designMdNewerThanStitch,
+  };
+}
+
 function loadWorkspaceExtras(paths, tasksData = null) {
   const prdPath = resolvePrdPath(paths);
   const prdMarkdown = prdPath ? readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "") : "";
@@ -142,8 +180,11 @@ function loadWorkspaceExtras(paths, tasksData = null) {
   const resolvedTasks = tasksData || readTasksSafe(paths);
   const prdCheck = auditPrd(prdMarkdown, resolvedTasks);
   const designCheck = auditDesignMd(designMd, prdMarkdown);
+  const designSync = computeDesignSync(paths, designPath, designPages);
   const prdRevisionsRaw = readOptionalJson(paths.prdRevisions, { entries: [] });
   const prdRevisions = Array.isArray(prdRevisionsRaw?.entries) ? prdRevisionsRaw.entries : [];
+  const designRevisionsRaw = readOptionalJson(paths.designRevisions, { entries: [] });
+  const designRevisions = Array.isArray(designRevisionsRaw?.entries) ? designRevisionsRaw.entries : [];
 
   return {
     prdMarkdown,
@@ -152,6 +193,8 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     wikiPages,
     designMd,
     designCheck,
+    designSync,
+    designRevisions,
     designMeta,
     designPages,
     erdData,
@@ -245,6 +288,8 @@ function buildLivePayload(paths, data, extras) {
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
     designMd: extras.designMd || "",
     designCheck: extras.designCheck || null,
+    designSync: extras.designSync || null,
+    designRevisions: Array.isArray(extras.designRevisions) ? extras.designRevisions : [],
     designMeta: extras.designMeta || {},
     designPages: Array.isArray(extras.designPages) ? extras.designPages : [],
     erdData: extras.erdData && Array.isArray(extras.erdData.tables) ? extras.erdData : { engine: "", engineReason: "", tables: [], relations: [] },
@@ -732,13 +777,27 @@ function cmdValidate(paths, flags = {}) {
   const prdSummary = prdCheck.ready
     ? `${prdCheck.score}/100 Ready (${prdCheck.sectionCount}/${prdCheck.expectedSectionCount} chapters)`
     : `${prdCheck.score}/100 (${prdCheck.errors.length} error(s), ${prdCheck.warnings.length} warning(s))`;
-  printVisualCard("TASKS VALIDATED", `${data.features.length} features, ${data.tasks.length} tasks`, [
+  const phaseTasks = new Map();
+  for (const t of data.tasks) {
+    const p = Number(t.phase) || 1;
+    if (!phaseTasks.has(p)) phaseTasks.set(p, []);
+    phaseTasks.get(p).push(t);
+  }
+  const revisionOnlyPhases = [...phaseTasks.entries()]
+    .filter(([p, list]) => p > 1 && list.length > 0 && list.every((t) => t.kind === "revision"))
+    .map(([p]) => p);
+
+  const cardLines = [
     `Created: ${todoCount} | In Progress: ${doingCount} | Done: ${doneCount} | Failed: ${failedCount}`,
     `PRD Check: ${prdSummary}`,
     `Roadmap  : ${paths.dirName}/${ROADMAP_FILE}`,
     `Kanban   : ${paths.dirName}/${BOARD_FILE}`,
     `Visual   : ${paths.dirName}/${BOARD_HTML_FILE}`,
-  ]);
+  ];
+  if (revisionOnlyPhases.length > 0) {
+    cardLines.push(`Advisory : Phase(s) ${revisionOnlyPhases.join(", ")} contain only revision tasks; keep revisions in their existing feature phase.`);
+  }
+  printVisualCard("TASKS VALIDATED", `${data.features.length} features, ${data.tasks.length} tasks`, cardLines);
   if (flags.strict && (!prdCheck.ok || !prdCheck.ready)) {
     process.exit(1);
   }
@@ -1271,8 +1330,8 @@ Commands:
   index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
   prd [--outline | --section <id> | --check [--strict] | --revise <id> | --add-section <title> | --history]
                                     Read, audit, or revise the 7-chapter PRD to match user requirements
-  design [--init [--studio] | --check [--strict]] [--json]
-                                    Generate or audit an Anti-Slop DESIGN.md before pushing to Stitch MCP
+  design [--init [--studio] | --outline | --revise <id> | --check [--strict] | --history] [--json]
+                                    Generate, revise, or audit an Anti-Slop DESIGN.md before pushing to Stitch MCP
   roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
   lesson add|list [options]         Log AI Self-Improve lessons to lessons.json + LESSONS.md
   validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html

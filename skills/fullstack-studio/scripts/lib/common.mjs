@@ -10,6 +10,7 @@ export const STUDIO_DIR = ".studio";
 export const LEGACY_KANBAN_DIR = ".kanban";
 export const PRD_FILE = "PRD.md";
 export const PRD_REVISIONS_FILE = "prd-revisions.json";
+export const DESIGN_REVISIONS_FILE = "design-revisions.json";
 export const TASKS_FILE = "tasks.json";
 export const BOARD_FILE = "BOARD.md";
 export const ROADMAP_FILE = "ROADMAP.md";
@@ -76,6 +77,7 @@ export function getPaths(cwd = process.cwd(), preferInit = false) {
     wiki: join(dir, WIKI_DIR),
     designMdRoot: join(root, "DESIGN.md"),
     designMdStudio: join(dir, "DESIGN.md"),
+    designRevisions: join(dir, DESIGN_REVISIONS_FILE),
     stitchMeta: join(root, ".stitch", "metadata.json"),
     stitchDesigns: join(root, ".stitch", "designs"),
   };

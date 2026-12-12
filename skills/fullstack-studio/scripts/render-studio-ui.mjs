@@ -42,6 +42,8 @@ export function renderStudioHtml(paths, data, extras = {}) {
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
     designMd: extras.designMd || "",
     designCheck: extras.designCheck || null,
+    designSync: extras.designSync || null,
+    designRevisions: Array.isArray(extras.designRevisions) ? extras.designRevisions : [],
     designMeta: extras.designMeta || {},
     designPages: Array.isArray(extras.designPages) ? extras.designPages : [],
     erdData: extras.erdData && Array.isArray(extras.erdData.tables) ? extras.erdData : { engine: "", engineReason: "", tables: [], relations: [] },
@@ -171,7 +173,7 @@ ${renderStudioStyles()}
         <span class="phase-pill" id="sidebarPhasePill">PHASE 1</span>
         <button type="button" class="btn-sm" id="sidebarCollapseBtn" title="Collapse right panel">Close &raquo;</button>
       </div>
-      <input class="search-box" id="globalSearch" type="search" placeholder="Search PRD, tables, stack, features, tasks..." />
+      <input class="search-box" id="globalSearch" type="search" placeholder="Search PRD, DESIGN.md, tables, stack, features, tasks..." />
 
       <div class="nav-group">
         <div class="nav-group-head"><span>Workspace</span></div>
@@ -193,7 +195,7 @@ ${renderStudioStyles()}
           <strong>Your Notes</strong>
           <span class="gate-tag note" id="cntUserNotes">0</span>
         </div>
-        <div style="color:var(--muted);font-size:11.5px;margin-bottom:8px;">Click a card or PRD chapter to write a correction.</div>
+        <div style="color:var(--muted);font-size:11.5px;margin-bottom:8px;">Click a card, PRD chapter, or Stitch screen to write a correction.</div>
         <button type="button" class="btn-sm primary" id="copyAllNotesBtn" style="width:100%;">Copy All Notes for AI</button>
       </div>
 
@@ -221,8 +223,15 @@ ${renderStudioStyles()}
           <div class="ref-txt" id="designModalMeta"></div>
           <strong id="designModalTitle" style="font-size:15px;"></strong>
         </div>
-        <button type="button" class="drawer-close" id="designModalClose">Close</button>
+        <div class="design-modal-nav">
+          <button type="button" class="btn-sm" id="designModalPrev">&larr; Prev</button>
+          <span class="ref-txt" id="designModalCounter">0 / 0</span>
+          <button type="button" class="btn-sm" id="designModalNext">Next &rarr;</button>
+          <button type="button" class="btn-sm" id="designModalNoteBtn">Revise Note</button>
+          <button type="button" class="drawer-close" id="designModalClose">Close</button>
+        </div>
       </div>
+      <div class="design-modal-note-bar" id="designModalNoteBar" style="display:none;"></div>
       <div class="design-modal-body" id="designModalBody"></div>
     </div>
   </div>
@@ -252,6 +261,12 @@ ${renderStudioStyles()}
     let activeWikiIndex = 0;
     let activePrdSlug = "";
     const openPrdEditors = new Set();
+    let selectedDesignDevice = "ALL";
+    let activeDesignSlug = "";
+    const openDesignEditors = new Set();
+    let activeDesignModalList = [];
+    let activeDesignModalIndex = -1;
+    let designModalNoteOpen = false;
     let suppressNextClickUntil = 0;
     const canvasStates = {};
 
@@ -1328,22 +1343,104 @@ ${renderStudioStyles()}
     }
 
     /* ---------------- DESIGN STITCH SHOWCASE VIEW ---------------- */
-    function openDesignModal(page) {
-      document.getElementById("designModalMeta").textContent = (page.deviceType || "SCREEN") + " · " + page.width + "x" + page.height;
-      document.getElementById("designModalTitle").textContent = page.title || page.id;
+    function countDesignMatches(designMd, pages, q) {
+      const clean = String(q || "").trim().toLowerCase();
+      if (!clean) return 0;
+      let total = countTextMatches(designMd, clean);
+      for (const p of pages || []) {
+        const hay = String(p.title || "") + " " + String(p.id || "") + " " + String(p.deviceType || "");
+        total += countTextMatches(hay, clean);
+      }
+      return total;
+    }
+
+    function renderDesignModalNotePanel(page) {
+      const bar = document.getElementById("designModalNoteBar");
+      if (!bar || !page) return;
+      if (!designModalNoteOpen) {
+        bar.style.display = "none";
+        bar.innerHTML = "";
+        return;
+      }
+      const key = "design:screen-" + page.id;
+      const label = "Stitch Screen: " + (page.title || page.id) + " (" + (page.deviceType || "SCREEN") + ")";
+      const savedVal = getNoteText(key);
+      bar.style.display = "block";
+      bar.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+          '<strong>Revision Note — ' + esc(label) + '</strong>' +
+          '<span class="gate-tag note">' + (savedVal ? "Saved" : "Draft") + '</span>' +
+        '</div>' +
+        '<textarea class="prd-note-input" id="designModalNoteInput" placeholder="Describe layout, copy, or component fixes for this Stitch screen...">' + esc(savedVal) + '</textarea>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
+          '<button type="button" class="btn-sm primary" id="designModalSaveNoteBtn">Save Note</button>' +
+          '<button type="button" class="btn-sm" id="designModalCopyNoteBtn">Copy Correction for AI</button>' +
+          (savedVal ? '<button type="button" class="btn-sm" id="designModalDelNoteBtn">Delete</button>' : '') +
+        '</div>';
+
+      const inp = document.getElementById("designModalNoteInput");
+      document.getElementById("designModalSaveNoteBtn").addEventListener("click", () => {
+        saveNote(key, label, inp ? inp.value : "");
+        renderDesignModalNotePanel(page);
+        if (currentView === "design") renderDesignView();
+      });
+      document.getElementById("designModalCopyNoteBtn").addEventListener("click", (e) => {
+        const txt = inp ? inp.value : "";
+        saveNote(key, label, txt);
+        copyText("[Correction " + label + "]: " + (txt.trim() || "(Please revise this Stitch screen)"), e.target);
+        if (currentView === "design") renderDesignView();
+      });
+      const delBtn = document.getElementById("designModalDelNoteBtn");
+      if (delBtn) {
+        delBtn.addEventListener("click", () => {
+          saveNote(key, label, "");
+          renderDesignModalNotePanel(page);
+          if (currentView === "design") renderDesignView();
+        });
+      }
+      if (inp) inp.focus();
+    }
+
+    function openDesignModal(page, list, index) {
+      if (Array.isArray(list) && list.length > 0) {
+        activeDesignModalList = list;
+        activeDesignModalIndex = Math.max(0, Math.min(list.length - 1, Number(index) || 0));
+      } else {
+        activeDesignModalList = [page];
+        activeDesignModalIndex = 0;
+      }
+      const curPage = activeDesignModalList[activeDesignModalIndex] || page;
+      document.getElementById("designModalMeta").textContent = (curPage.deviceType || "SCREEN") + " · " + curPage.width + "x" + curPage.height;
+      document.getElementById("designModalTitle").textContent = curPage.title || curPage.id;
+
+      const prevBtn = document.getElementById("designModalPrev");
+      const nextBtn = document.getElementById("designModalNext");
+      const ctr = document.getElementById("designModalCounter");
+      const noteBtn = document.getElementById("designModalNoteBtn");
+      if (ctr) ctr.textContent = (activeDesignModalIndex + 1) + " / " + activeDesignModalList.length;
+      if (prevBtn) prevBtn.disabled = activeDesignModalIndex <= 0;
+      if (nextBtn) nextBtn.disabled = activeDesignModalIndex >= activeDesignModalList.length - 1;
+      if (noteBtn) {
+        const hasN = Boolean(getNoteText("design:screen-" + curPage.id));
+        noteBtn.textContent = designModalNoteOpen ? "Hide Note" : (hasN ? "Edit Note" : "Revise Note");
+        noteBtn.classList.toggle("active", designModalNoteOpen || hasN);
+      }
+
+      renderDesignModalNotePanel(curPage);
+
       const body = document.getElementById("designModalBody");
       body.innerHTML = "";
-      if (page.html) {
+      if (curPage.html) {
         const frame = document.createElement("iframe");
         frame.className = "design-modal-iframe";
         frame.setAttribute("sandbox", "allow-scripts");
-        frame.style.width = (page.deviceType === "MOBILE" ? Math.min(430, page.width + 24) : Math.min(1180, page.width)) + "px";
-        frame.srcdoc = page.html;
+        frame.style.width = (curPage.deviceType === "MOBILE" ? Math.min(430, curPage.width + 24) : Math.min(1180, curPage.width)) + "px";
+        frame.srcdoc = curPage.html;
         body.appendChild(frame);
-      } else if (page.imagePath) {
+      } else if (curPage.imagePath) {
         const img = document.createElement("img");
-        img.src = page.imagePath;
-        img.alt = page.title || "Design Preview";
+        img.src = curPage.imagePath;
+        img.alt = curPage.title || "Design Preview";
         img.style.maxWidth = "100%";
         img.style.borderRadius = "10px";
         body.appendChild(img);
@@ -1353,20 +1450,34 @@ ${renderStudioStyles()}
       document.getElementById("designModalBackdrop").classList.add("open");
     }
 
+    function stepDesignModal(delta) {
+      if (!activeDesignModalList.length) return;
+      const nextIdx = activeDesignModalIndex + delta;
+      if (nextIdx < 0 || nextIdx >= activeDesignModalList.length) return;
+      openDesignModal(activeDesignModalList[nextIdx], activeDesignModalList, nextIdx);
+    }
+
     function closeDesignModal() {
+      designModalNoteOpen = false;
       document.getElementById("designModalBackdrop").classList.remove("open");
       document.getElementById("designModalBody").innerHTML = "";
+      const bar = document.getElementById("designModalNoteBar");
+      if (bar) { bar.style.display = "none"; bar.innerHTML = ""; }
     }
 
     function renderDesignView() {
       const container = document.getElementById("designContainer");
       const pages = Array.isArray(DATA.designPages) ? DATA.designPages : [];
       const meta = DATA.designMeta || {};
-      const q = (document.getElementById("globalSearch").value || "").trim().toLowerCase();
+      const q = (document.getElementById("globalSearch").value || "").trim();
+      const qLower = q.toLowerCase();
+      const notes = loadNotes();
 
       const filteredPages = pages.filter((p) => {
-        if (!q) return true;
-        return (String(p.title || "") + " " + String(p.id || "") + " " + String(p.deviceType || "")).toLowerCase().includes(q);
+        const dev = String(p.deviceType || "MOBILE").toUpperCase();
+        if (selectedDesignDevice !== "ALL" && dev !== selectedDesignDevice) return false;
+        if (!qLower) return true;
+        return (String(p.title || "") + " " + String(p.id || "") + " " + dev).toLowerCase().includes(qLower);
       });
 
       const safeProjectUrl = safeHttpUrl(meta.projectUrl);
@@ -1389,39 +1500,233 @@ ${renderStudioStyles()}
           '</div>' +
         '</div>';
 
+      const ds = DATA.designSync || null;
+      let syncBannerHtml = "";
+      if (ds) {
+        let syncCls = "synced";
+        let syncLabel = "Synced";
+        let syncDesc = ds.downloadedCount + " screen(s) downloaded and up to date.";
+        let syncActionBtn = "";
+        if (ds.status === "missing_downloads") {
+          syncCls = "error";
+          syncLabel = "Missing Downloads (" + ds.missingScreens.length + ")";
+          syncDesc = "Screens in .stitch/metadata.json missing local HTML: " + ds.missingScreens.map((m) => m.title || m.id).join(", ");
+          syncActionBtn = '<button type="button" class="btn-sm primary" id="copyStitchDownloadBtn">Copy Sync Download Prompt</button>';
+        } else if (ds.status === "design_stale") {
+          syncCls = "warn";
+          syncLabel = "DESIGN.md Updated";
+          syncDesc = "Local DESIGN.md was edited more recently than .stitch/metadata.json. Push updates to Stitch MCP.";
+          syncActionBtn = '<button type="button" class="btn-sm primary" id="copyStitchPushBtn">Copy Push DESIGN.md to Stitch Prompt</button>';
+        } else if (ds.status === "no_stitch_yet") {
+          syncCls = "warn";
+          syncLabel = "Ready for Stitch Push";
+          syncDesc = "Approve your anti-slop DESIGN.md below, then generate screens via Stitch MCP in Stage 2A.";
+          syncActionBtn = '<button type="button" class="btn-sm primary" id="copyStitchPushBtn">Copy Push DESIGN.md to Stitch Prompt</button>';
+        }
+        syncBannerHtml = '<div class="design-sync-banner ' + syncCls + '">' +
+          '<div class="design-sync-head">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<strong>Stitch Sync Status</strong>' +
+              '<span class="gate-tag ' + (syncCls === "synced" ? "done" : syncCls === "warn" ? "doing" : "failed") + '">' + esc(syncLabel) + '</span>' +
+              '<span class="ref-txt">' + esc(syncDesc) + '</span>' +
+            '</div>' +
+            syncActionBtn +
+          '</div>' +
+        '</div>';
+      }
+
       if (designSubTab === "system") {
         const dc = DATA.designCheck;
-        const dcBanner = dc && dc.exists
-          ? '<div class="prd-check-banner ' + (dc.ready ? "ready" : dc.ok ? "warn" : "error") + '" style="margin-bottom:14px;">' +
-              '<div class="prd-check-head">' +
-                '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-                  '<strong>Anti-Slop DESIGN.md Audit</strong>' +
-                  '<span class="gate-tag ' + (dc.ready ? "done" : dc.ok ? "doing" : "failed") + '">' + esc(dc.score + "/100") + '</span>' +
-                  '<span class="ref-txt">' + esc(dc.sectionCount + "/8 sections · " + dc.hexCount + " hex tokens") + '</span>' +
-                '</div>' +
-                '<span class="ref-txt">' + (dc.ready ? "Ready to push to Stitch MCP" : "Needs customization before Stitch push") + '</span>' +
+        let dcBanner = "";
+        if (dc && dc.exists) {
+          const allIssues = [].concat(dc.errors || []).concat(dc.warnings || []);
+          const ccTotal = (dc.contrastChecks || []).length;
+          const ccPass = (dc.contrastChecks || []).filter((c) => c.passesAA).length;
+          const issuesHtml = allIssues.length
+            ? '<details><summary style="cursor:pointer;font-size:12.5px;font-weight:600;">View ' + allIssues.length + ' design finding(s)</summary>' +
+                '<ul class="prd-check-issues">' + allIssues.map((it) => '<li>' + esc(it) + '</li>').join("") + '</ul></details>'
+            : '';
+          dcBanner = '<div class="prd-check-banner ' + (dc.ready ? "ready" : dc.ok ? "warn" : "error") + '" style="margin-bottom:14px;">' +
+            '<div class="prd-check-head">' +
+              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                '<strong>Anti-Slop &amp; Business DESIGN.md Audit</strong>' +
+                '<span class="gate-tag ' + (dc.ready ? "done" : dc.ok ? "doing" : "failed") + '">' + esc((dc.ready ? "Ready" : dc.ok ? "Needs Details" : "Blocked") + " · " + dc.score + "/100") + '</span>' +
+                '<span class="ref-txt">' + esc(dc.sectionCount + "/8 sections · " + dc.hexCount + " hex tokens · WCAG pairs " + ccPass + "/" + ccTotal) + '</span>' +
               '</div>' +
+              (allIssues.length ? '<button type="button" class="btn-sm primary" id="copyDesignAuditBtn">Copy DESIGN.md Fix Prompt</button>' : '') +
+            '</div>' +
+            issuesHtml +
+          '</div>';
+        }
+
+        const palette = dc && Array.isArray(dc.palette) ? dc.palette : [];
+        const ccList = dc && Array.isArray(dc.contrastChecks) ? dc.contrastChecks : [];
+        const swatchesHtml = palette.length
+          ? '<div class="design-swatches">' + palette.map((sw) => {
+              const relatedChecks = ccList.filter((c) => c.fgHex === sw.hex || c.bgHex === sw.hex).slice(0, 2);
+              const badgeHtml = relatedChecks.length
+                ? '<div class="design-contrast-row">' + relatedChecks.map((c) =>
+                    '<span class="gate-tag ' + (c.passesAA ? "done" : "failed") + '">' + esc(c.ratio + ":1 " + (c.passesAA ? "AA" : "Low")) + '</span>'
+                  ).join("") + '</div>'
+                : '';
+              return '<div class="design-swatch-card">' +
+                '<div class="design-swatch-color" style="background:' + esc(sw.hex) + '"></div>' +
+                '<div class="design-swatch-meta">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong>' + esc(sw.name) + '</strong><code>' + esc(sw.hex) + '</code></div>' +
+                  (sw.role ? '<div style="color:var(--muted);font-size:11.5px;">' + esc(sw.role) + '</div>' : '') +
+                  badgeHtml +
+                '</div>' +
+              '</div>';
+            }).join("") + '</div>'
+          : '';
+
+        if (!DATA.designMd) {
+          container.innerHTML = headerHtml + syncBannerHtml + dcBanner + '<article class="doc-box"><p>No DESIGN.md file found yet. Run <code>node studio.mjs design --init</code> in Stage 1.6.</p></article>';
+        } else {
+          const parsedDesign = parsePrdSectionsClient(DATA.designMd);
+          const dSections = parsedDesign.sections;
+          if (!activeDesignSlug && dSections.length) activeDesignSlug = dSections[0].slug;
+          const totalHits = q ? countTextMatches(DATA.designMd, q) : 0;
+          const searchBarHtml = q
+            ? '<div class="prd-search-bar" style="margin-bottom:14px;"><span>Found <strong>' + totalHits + '</strong> match(es) in DESIGN.md for &ldquo;' + esc(q) + '&rdquo;.</span><button type="button" class="btn-sm" id="clearDesignSearchBtn">Clear search</button></div>'
+            : '';
+
+          const dTocItemsHtml = dSections.map((sec) => {
+            const noteKey = "design:sec-" + sec.slug;
+            const hasNote = Boolean(notes[noteKey]);
+            const hits = q ? countTextMatches(sec.rawTitle + "\\n" + sec.bodyMarkdown, q) : 0;
+            return '<button type="button" class="prd-toc-item ' + (activeDesignSlug === sec.slug ? "active" : "") + '" data-design-toc="' + esc(sec.slug) + '">' +
+              '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(sec.rawTitle) + '</span>' +
+              '<span class="prd-toc-badges">' +
+                (hits > 0 ? '<span class="gate-tag note">' + hits + '</span>' : '') +
+                (hasNote ? '<span class="prd-dot-note" title="Has your revision note"></span>' : '') +
+              '</span>' +
+            '</button>';
+          }).join("");
+
+          const genDesignKey = "design:general";
+          const genDesignHasNote = Boolean(notes[genDesignKey]);
+          const dTocHtml = '<aside class="prd-toc design-toc" aria-label="DESIGN.md Table of Contents">' +
+            '<div class="prd-toc-title">DESIGN.md Sections</div>' +
+            '<div class="prd-toc-list">' + dTocItemsHtml + '</div>' +
+            '<div style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px;">' +
+              '<button type="button" class="design-note-btn ' + (genDesignHasNote || openDesignEditors.has(genDesignKey) ? "active" : "") + '" data-inline-toggle="' + genDesignKey + '" style="width:100%;">' +
+                (genDesignHasNote ? "Edit General DESIGN.md Note" : "+ General DESIGN.md Note") +
+              '</button>' +
+            '</div>' +
+          '</aside>';
+
+          const dIntroHtml = parsedDesign.introMarkdown
+            ? '<div class="doc-box prd-intro-card">' + renderMarkdown(parsedDesign.introMarkdown, { highlightQuery: q }) + renderInlineNoteBlock(genDesignKey, "DESIGN.md General", openDesignEditors, "Describe visual direction, brand, or business adjustments...") + '</div>'
+            : (genDesignHasNote || openDesignEditors.has(genDesignKey)
+                ? '<div class="doc-box prd-intro-card">' + renderInlineNoteBlock(genDesignKey, "DESIGN.md General", openDesignEditors, "Describe visual direction, brand, or business adjustments...") + '</div>'
+                : '');
+
+          const dSectionsHtml = dSections.map((sec) => {
+            const noteKey = "design:sec-" + sec.slug;
+            const noteLabel = "DESIGN.md " + sec.rawTitle;
+            const hasNote = Boolean(notes[noteKey]);
+            const hits = q ? countTextMatches(sec.rawTitle + "\\n" + sec.bodyMarkdown, q) : 0;
+            if (q && hits === 0) return "";
+            return '<section class="doc-box prd-section' + (hasNote ? " has-note" : "") + (hits > 0 ? " search-hit" : "") + '" id="design-sec-' + esc(sec.slug) + '">' +
+              '<div class="prd-sec-head">' +
+                '<h2>' + formatMdInline(sec.rawTitle, q) + '</h2>' +
+                '<div class="prd-sec-actions">' +
+                  (hits > 0 ? '<span class="gate-tag note">' + hits + ' hit(s)</span>' : '') +
+                  '<button type="button" class="prd-note-btn design-note-btn ' + (hasNote || openDesignEditors.has(noteKey) ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' +
+                    (hasNote ? "Edit Note" : "+ Revise Note") +
+                  '</button>' +
+                '</div>' +
+              '</div>' +
+              renderInlineNoteBlock(noteKey, noteLabel, openDesignEditors, "Describe changes for this DESIGN.md section...") +
+              renderMarkdown(sec.bodyMarkdown, { highlightQuery: q }) +
+            '</section>';
+          }).join("");
+
+          const emptySearchHtml = q && !dSectionsHtml
+            ? '<article class="doc-box"><p>No DESIGN.md sections match &ldquo;' + esc(q) + '&rdquo;.</p></article>'
+            : '';
+
+          const dRevs = Array.isArray(DATA.designRevisions) ? DATA.designRevisions : [];
+          const dRevHtml = dRevs.length
+            ? '<details class="prd-history-box"><summary style="cursor:pointer;font-weight:700;">DESIGN.md Revision Log (' + dRevs.length + ')</summary>' +
+                '<ul style="margin:8px 0 0;padding-left:18px;color:var(--muted);">' +
+                  dRevs.slice(-15).reverse().map((r) => '<li><strong>' + esc(r.target) + '</strong> (' + esc(r.action) + ') — ' + esc(r.note || r.at) + '</li>').join("") +
+                '</ul></details>'
+            : '';
+
+          container.innerHTML = headerHtml + syncBannerHtml + dcBanner + swatchesHtml + searchBarHtml +
+            '<div class="prd-shell"><div class="prd-layout">' + dTocHtml + '<div class="prd-content">' + dIntroHtml + dSectionsHtml + emptySearchHtml + dRevHtml + '</div></div></div>';
+
+          const auditBtn = document.getElementById("copyDesignAuditBtn");
+          if (auditBtn && dc) {
+            auditBtn.addEventListener("click", () => {
+              const items = [].concat(dc.errors || []).concat(dc.warnings || []);
+              const prompt = "Please audit and revise DESIGN.md using node studio.mjs design --revise to resolve:\\n" + items.map((x, idx) => (idx + 1) + ". " + x).join("\\n");
+              copyText(prompt, auditBtn);
+            });
+          }
+          const clrBtn = document.getElementById("clearDesignSearchBtn");
+          if (clrBtn) {
+            clrBtn.addEventListener("click", () => {
+              document.getElementById("globalSearch").value = "";
+              syncHeaderAndCounts();
+              rerenderCurrentView();
+            });
+          }
+          container.querySelectorAll("[data-design-toc]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const slug = btn.dataset.designToc;
+              activeDesignSlug = slug;
+              container.querySelectorAll("[data-design-toc]").forEach((b) => b.classList.toggle("active", b.dataset.designToc === slug));
+              const targetEl = document.getElementById("design-sec-" + slug);
+              if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
+          });
+          bindInlineNoteActions(container, openDesignEditors, renderDesignView, "(Please revise this DESIGN.md section)");
+        }
+      } else {
+        const devCounts = { ALL: pages.length, DESKTOP: 0, MOBILE: 0, TABLET: 0 };
+        pages.forEach((p) => {
+          const d = String(p.deviceType || "MOBILE").toUpperCase();
+          if (Object.prototype.hasOwnProperty.call(devCounts, d)) devCounts[d]++;
+        });
+        const filterButtonsHtml = pages.length
+          ? '<div class="design-filter-bar">' +
+              ["ALL", "DESKTOP", "MOBILE", "TABLET"].filter((d) => d === "ALL" || devCounts[d] > 0).map((d) =>
+                '<button type="button" class="design-filter-btn ' + (selectedDesignDevice === d ? "active" : "") + '" data-design-device="' + d + '">' +
+                  esc(d + " (" + devCounts[d] + ")") +
+                '</button>'
+              ).join("") +
             '</div>'
           : '';
-        container.innerHTML = headerHtml + dcBanner + '<article class="doc-box">' + renderMarkdown(DATA.designMd) + '</article>';
-      } else {
+
         const cardsHtml = filteredPages.length
-          ? '<div class="design-grid" id="designGridCards">' + filteredPages.map((p, idx) =>
-              '<article class="design-card">' +
+          ? '<div class="design-grid" id="designGridCards">' + filteredPages.map((p, idx) => {
+              const noteKey = "design:screen-" + p.id;
+              const noteLabel = "Stitch Screen: " + (p.title || p.id) + " (" + (p.deviceType || "SCREEN") + ")";
+              const hasNote = Boolean(notes[noteKey]);
+              return '<article class="design-card">' +
                 '<div class="design-card-head">' +
-                  '<div><div class="design-card-title">' + esc(p.title) + '</div><div class="ref-txt">' + esc(p.deviceType || "MOBILE") + ' · ' + esc(p.width) + 'x' + esc(p.height) + '</div></div>' +
+                  '<div><div class="design-card-title">' + formatMdInline(p.title, q) + '</div><div class="ref-txt">' + esc((p.deviceType || "MOBILE") + " · " + p.width + "x" + p.height) + '</div></div>' +
                   '<span class="gate-tag ' + (p.html || p.imagePath ? "done" : "doing") + '">' + (p.html ? "HTML Ready" : p.imagePath ? "Image" : "Metadata") + '</span>' +
                 '</div>' +
                 '<div class="design-frame-wrap" data-design-slot="' + idx + '"></div>' +
+                '<div class="design-card-notes">' +
+                  renderInlineNoteBlock(noteKey, noteLabel, openDesignEditors, "Write UI/UX changes for this Stitch screen...") +
+                '</div>' +
                 '<div class="design-card-foot">' +
                   '<span class="ref-txt">' + esc(p.htmlFile || p.id) + '</span>' +
-                  '<button type="button" class="btn-sm primary" data-preview-idx="' + idx + '">Full Preview</button>' +
+                  '<div style="display:flex;gap:6px;align-items:center;">' +
+                    '<button type="button" class="design-note-btn ' + (hasNote || openDesignEditors.has(noteKey) ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' + (hasNote ? "Edit Note" : "+ Revise Note") + '</button>' +
+                    '<button type="button" class="btn-sm primary" data-preview-idx="' + idx + '">Full Preview</button>' +
+                  '</div>' +
                 '</div>' +
-              '</article>'
-            ).join("") + '</div>'
-          : '<div class="drawer-box">No design pages in .stitch/designs/ yet. When Stage 2A runs, the AI automatically downloads all screens from Stitch MCP so they appear here right away.</div>';
+              '</article>';
+            }).join("") + '</div>'
+          : '<div class="drawer-box">' + (pages.length ? 'No Stitch screens match the active filter.' : 'No design pages in .stitch/designs/ yet. When Stage 2A runs, the AI automatically downloads all screens from Stitch MCP so they appear here right away.') + '</div>';
 
-        container.innerHTML = headerHtml + cardsHtml;
+        container.innerHTML = headerHtml + syncBannerHtml + filterButtonsHtml + cardsHtml;
 
         filteredPages.forEach((p, idx) => {
           const slot = container.querySelector('[data-design-slot="' + idx + '"]');
@@ -1450,11 +1755,33 @@ ${renderStudioStyles()}
           }
         });
 
+        container.querySelectorAll("[data-design-device]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            selectedDesignDevice = btn.dataset.designDevice || "ALL";
+            renderDesignView();
+          });
+        });
         container.querySelectorAll("[data-preview-idx]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const page = filteredPages[Number(btn.dataset.previewIdx)];
-            if (page) openDesignModal(page);
+            const idx = Number(btn.dataset.previewIdx);
+            const page = filteredPages[idx];
+            if (page) openDesignModal(page, filteredPages, idx);
           });
+        });
+        bindInlineNoteActions(container, openDesignEditors, renderDesignView, "(Please revise this Stitch screen)");
+      }
+
+      const dlBtn = document.getElementById("copyStitchDownloadBtn");
+      if (dlBtn && ds && ds.missingScreens) {
+        dlBtn.addEventListener("click", () => {
+          const list = ds.missingScreens.map((m) => m.title + " (" + m.id + ")").join(", ");
+          copyText("Please download missing Stitch screen HTML files into .stitch/designs/ via Stitch MCP download_file for: " + list + ", then run node studio.mjs board.", dlBtn);
+        });
+      }
+      const pushBtn = document.getElementById("copyStitchPushBtn");
+      if (pushBtn) {
+        pushBtn.addEventListener("click", () => {
+          copyText("Please verify DESIGN.md with node studio.mjs design --check --strict and push it to Stitch MCP (upload_design_md, create_design_system_from_design_md / update_design_system, and edit_screens / generate_screen_from_text), then download all screens to .stitch/designs/ and run node studio.mjs board.", pushBtn);
         });
       }
 
@@ -1656,7 +1983,7 @@ ${renderStudioStyles()}
       };
     }
 
-    function countPrdMatches(md, q) {
+    function countTextMatches(md, q) {
       const clean = String(q || "").trim().toLowerCase();
       if (!clean || !md) return 0;
       const lower = String(md).toLowerCase();
@@ -1669,29 +1996,86 @@ ${renderStudioStyles()}
       return count;
     }
 
-    function renderPrdInlineNoteBlock(noteKey, noteLabel) {
+    function countPrdMatches(md, q) {
+      return countTextMatches(md, q);
+    }
+
+    function renderInlineNoteBlock(noteKey, noteLabel, openSet, placeholder) {
       const savedVal = getNoteText(noteKey);
-      const isOpen = openPrdEditors.has(noteKey);
+      const isOpen = openSet.has(noteKey);
       let html = "";
       if (savedVal && !isOpen) {
         html += '<div class="prd-saved-note"><strong>Revision Note:</strong> ' + esc(savedVal) + '</div>';
       }
       if (isOpen) {
-        html += '<div class="prd-inline-note-editor" data-prd-editor="' + esc(noteKey) + '">' +
+        html += '<div class="prd-inline-note-editor" data-inline-editor="' + esc(noteKey) + '">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-            '<strong>Direct PRD Revision Note — ' + esc(noteLabel) + '</strong>' +
+            '<strong>Revision Note — ' + esc(noteLabel) + '</strong>' +
             '<span class="gate-tag note">' + (savedVal ? "Saved" : "Draft") + '</span>' +
           '</div>' +
-          '<textarea class="prd-note-input" data-prd-input="' + esc(noteKey) + '" placeholder="Describe changes for this chapter, e.g. add role permissions or adjust Non-Goals...">' + esc(savedVal) + '</textarea>' +
+          '<textarea class="prd-note-input" data-inline-input="' + esc(noteKey) + '" placeholder="' + esc(placeholder || "Write your revision instructions for AI...") + '">' + esc(savedVal) + '</textarea>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
-            '<button type="button" class="btn-sm primary" data-prd-save="' + esc(noteKey) + '" data-prd-label="' + esc(noteLabel) + '">Save Note</button>' +
-            '<button type="button" class="btn-sm" data-prd-copy="' + esc(noteKey) + '" data-prd-label="' + esc(noteLabel) + '">Copy Revision for AI</button>' +
-            (savedVal ? '<button type="button" class="btn-sm" data-prd-del="' + esc(noteKey) + '" data-prd-label="' + esc(noteLabel) + '">Delete</button>' : '') +
-            '<button type="button" class="btn-sm" data-prd-close="' + esc(noteKey) + '">Close</button>' +
+            '<button type="button" class="btn-sm primary" data-inline-save="' + esc(noteKey) + '" data-inline-label="' + esc(noteLabel) + '">Save Note</button>' +
+            '<button type="button" class="btn-sm" data-inline-copy="' + esc(noteKey) + '" data-inline-label="' + esc(noteLabel) + '">Copy Revision for AI</button>' +
+            (savedVal ? '<button type="button" class="btn-sm" data-inline-del="' + esc(noteKey) + '" data-inline-label="' + esc(noteLabel) + '">Delete</button>' : '') +
+            '<button type="button" class="btn-sm" data-inline-close="' + esc(noteKey) + '">Close</button>' +
           '</div>' +
         '</div>';
       }
       return html;
+    }
+
+    function bindInlineNoteActions(rootEl, openSet, rerenderFn, defaultCopyMsg) {
+      rootEl.querySelectorAll("[data-inline-toggle]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.inlineToggle;
+          if (openSet.has(key)) openSet.delete(key);
+          else openSet.add(key);
+          rerenderFn();
+          const inp = rootEl.querySelector('[data-inline-input="' + key + '"]');
+          if (inp) inp.focus();
+        });
+      });
+      rootEl.querySelectorAll("[data-inline-save]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.inlineSave;
+          const label = btn.dataset.inlineLabel;
+          const inp = rootEl.querySelector('[data-inline-input="' + key + '"]');
+          saveNote(key, label, inp ? inp.value : "");
+          openSet.delete(key);
+          rerenderFn();
+        });
+      });
+      rootEl.querySelectorAll("[data-inline-copy]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.inlineCopy;
+          const label = btn.dataset.inlineLabel;
+          const inp = rootEl.querySelector('[data-inline-input="' + key + '"]');
+          const text = inp ? inp.value : "";
+          saveNote(key, label, text);
+          const msg = "[Correction " + label + "]: " + (text.trim() || defaultCopyMsg || "(Please revise this item)");
+          copyText(msg, btn);
+        });
+      });
+      rootEl.querySelectorAll("[data-inline-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.inlineDel;
+          const label = btn.dataset.inlineLabel;
+          saveNote(key, label, "");
+          openSet.delete(key);
+          rerenderFn();
+        });
+      });
+      rootEl.querySelectorAll("[data-inline-close]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openSet.delete(btn.dataset.inlineClose);
+          rerenderFn();
+        });
+      });
+    }
+
+    function renderPrdInlineNoteBlock(noteKey, noteLabel) {
+      return renderInlineNoteBlock(noteKey, noteLabel, openPrdEditors, "Describe changes for this chapter, e.g. add role permissions or adjust Non-Goals...");
     }
 
     function renderDocView(mode) {
@@ -1767,7 +2151,7 @@ ${renderStudioStyles()}
           '<div class="prd-toc-title">Table of Contents</div>' +
           '<div class="prd-toc-list">' + tocItemsHtml + '</div>' +
           '<div style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px;display:flex;flex-direction:column;gap:6px;">' +
-            '<button type="button" class="prd-note-btn ' + (genHasNote || openPrdEditors.has(genKey) ? "active" : "") + '" data-prd-toggle="' + genKey + '" style="width:100%;">' +
+            '<button type="button" class="prd-note-btn ' + (genHasNote || openPrdEditors.has(genKey) ? "active" : "") + '" data-inline-toggle="' + genKey + '" style="width:100%;">' +
               (genHasNote ? "Edit General PRD Note" : "+ General PRD Note") +
             '</button>' +
           '</div>' +
@@ -1792,7 +2176,7 @@ ${renderStudioStyles()}
               '<div class="prd-sec-actions">' +
                 (meta && meta.placeholderCount > 0 ? '<span class="gate-tag doing">' + meta.placeholderCount + ' placeholder(s)</span>' : '') +
                 (hits > 0 ? '<span class="gate-tag note">' + hits + ' hit(s)</span>' : '') +
-                '<button type="button" class="prd-note-btn ' + (hasNote || openPrdEditors.has(noteKey) ? "active" : "") + '" data-prd-toggle="' + esc(noteKey) + '">' +
+                '<button type="button" class="prd-note-btn ' + (hasNote || openPrdEditors.has(noteKey) ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' +
                   (hasNote ? "Edit Note" : "+ Revise Note") +
                 '</button>' +
               '</div>' +
@@ -1841,52 +2225,7 @@ ${renderStudioStyles()}
             if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
           });
         });
-        bodyEl.querySelectorAll("[data-prd-toggle]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const key = btn.dataset.prdToggle;
-            if (openPrdEditors.has(key)) openPrdEditors.delete(key);
-            else openPrdEditors.add(key);
-            renderDocView("prd");
-            const inp = bodyEl.querySelector('[data-prd-input="' + key + '"]');
-            if (inp) inp.focus();
-          });
-        });
-        bodyEl.querySelectorAll("[data-prd-save]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const key = btn.dataset.prdSave;
-            const label = btn.dataset.prdLabel;
-            const inp = bodyEl.querySelector('[data-prd-input="' + key + '"]');
-            saveNote(key, label, inp ? inp.value : "");
-            openPrdEditors.delete(key);
-            renderDocView("prd");
-          });
-        });
-        bodyEl.querySelectorAll("[data-prd-copy]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const key = btn.dataset.prdCopy;
-            const label = btn.dataset.prdLabel;
-            const inp = bodyEl.querySelector('[data-prd-input="' + key + '"]');
-            const text = inp ? inp.value : "";
-            saveNote(key, label, text);
-            const msg = "[Correction " + label + "]: " + (text.trim() || "(Please review or revise this PRD chapter)");
-            copyText(msg, btn);
-          });
-        });
-        bodyEl.querySelectorAll("[data-prd-del]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const key = btn.dataset.prdDel;
-            const label = btn.dataset.prdLabel;
-            saveNote(key, label, "");
-            openPrdEditors.delete(key);
-            renderDocView("prd");
-          });
-        });
-        bodyEl.querySelectorAll("[data-prd-close]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            openPrdEditors.delete(btn.dataset.prdClose);
-            renderDocView("prd");
-          });
-        });
+        bindInlineNoteActions(bodyEl, openPrdEditors, () => renderDocView("prd"), "(Please review or revise this PRD chapter)");
       } else if (mode === "wiki") {
         bodyEl.className = "doc-box";
         if (!DATA.wikiPages.length) {
@@ -2015,8 +2354,16 @@ ${renderStudioStyles()}
       document.getElementById("cntTechStack").textContent = ((DATA.techStack.layers || []).length) + " layers";
       document.getElementById("cntErd").textContent = ((DATA.erdData.tables || []).length) + " tables";
       document.getElementById("cntTasks").textContent = String(DATA.tasks.length);
-      document.getElementById("cntDesign").textContent = ((DATA.designPages || []).length) + " screens";
       const searchQ = (document.getElementById("globalSearch").value || "").trim();
+      const cntDesignEl = document.getElementById("cntDesign");
+      if (searchQ && (DATA.designMd || (DATA.designPages && DATA.designPages.length))) {
+        const dHits = countDesignMatches(DATA.designMd, DATA.designPages, searchQ);
+        cntDesignEl.textContent = dHits + " hits";
+        cntDesignEl.classList.toggle("has-hits", dHits > 0);
+      } else {
+        cntDesignEl.textContent = ((DATA.designPages || []).length) + " screens";
+        cntDesignEl.classList.remove("has-hits");
+      }
       const cntPrdEl = document.getElementById("cntPrd");
       if (searchQ && DATA.prdMarkdown) {
         const hits = countPrdMatches(DATA.prdMarkdown, searchQ);
@@ -2149,8 +2496,30 @@ ${renderStudioStyles()}
         if (e.target.id === "drawerBackdrop") closeDrawer();
       });
       document.getElementById("designModalClose").addEventListener("click", closeDesignModal);
+      document.getElementById("designModalPrev").addEventListener("click", () => stepDesignModal(-1));
+      document.getElementById("designModalNext").addEventListener("click", () => stepDesignModal(1));
+      document.getElementById("designModalNoteBtn").addEventListener("click", () => {
+        designModalNoteOpen = !designModalNoteOpen;
+        const curPage = activeDesignModalList[activeDesignModalIndex];
+        if (curPage) {
+          const noteBtn = document.getElementById("designModalNoteBtn");
+          const hasN = Boolean(getNoteText("design:screen-" + curPage.id));
+          if (noteBtn) {
+            noteBtn.textContent = designModalNoteOpen ? "Hide Note" : (hasN ? "Edit Note" : "Revise Note");
+            noteBtn.classList.toggle("active", designModalNoteOpen || hasN);
+          }
+          renderDesignModalNotePanel(curPage);
+        }
+      });
       document.getElementById("designModalBackdrop").addEventListener("click", (e) => {
         if (e.target.id === "designModalBackdrop") closeDesignModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        const backdrop = document.getElementById("designModalBackdrop");
+        if (!backdrop || !backdrop.classList.contains("open")) return;
+        if (e.key === "Escape") closeDesignModal();
+        else if (e.key === "ArrowLeft" && document.activeElement?.tagName !== "TEXTAREA") stepDesignModal(-1);
+        else if (e.key === "ArrowRight" && document.activeElement?.tagName !== "TEXTAREA") stepDesignModal(1);
       });
       window.addEventListener("resize", redrawActiveCanvas);
 

@@ -37,6 +37,7 @@
       "feature": "authentication",
       "phase": 1,
       "layer": "prototype",
+      "kind": "feature",
       "position": 1,
       "status": "todo",
       "description": "Write DESIGN.md, then create a visual prototype of the login page in Stitch MCP as approved by the user.",

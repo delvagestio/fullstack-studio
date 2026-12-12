@@ -2,6 +2,16 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.3.0] - 2026-12-12
+
+### Added
+- Interactive Stitch Design tab upgrades in `.studio/board.html`: Stitch sync status banner (`missing_downloads`, `design_stale`, `synced`) with prompt copy actions, `ALL`/`DESKTOP`/`MOBILE`/`TABLET` device filters, direct inline revision notes per Stitch screen synced to `Your Notes` & `Copy All Notes for AI`, and `Full Preview` modal `Prev`/`Next` navigation with keyboard shortcuts (`ArrowLeft`/`ArrowRight`/`Escape`) and modal note editing.
+- Interactive `DESIGN.md` Design System workspace in `board.html`: visual color palette swatches with live WCAG contrast badges, anti-slop & business audit banner, sticky Table of Contents, inline per-section revision note editors, `#globalSearch` coverage with `#cntDesign` match counts, and collapsible `DESIGN.md Revision Log`.
+- Business-aligned `DESIGN.md` validation and revision CLI in `scripts/lib/design.mjs`: mathematical WCAG 2.1 contrast ratio checks (`>= 4.5:1`), em-dash UI copy guard, business/persona purpose check in Section 1, plus `design --outline`, `design --revise`, and `design --history` backed by `.studio/design-revisions.json`.
+
+### Changed
+- Enforced Roadmap phase discipline, automatic revision doc sync, and conditional ERD updates across `rules/AGENTS.md`, `cursor-rules/fullstack-studio.mdc`, `SKILL.md`, and stage guides: keep revisions (`kind: "revision"`) in their existing phase, advance phases only for new features, sync `PRD.md` and `DESIGN.md` on revisions, and update `erd.json` whenever schema changes are needed.
+
 ## [1.2.0] - 2026-12-12
 
 ### Added

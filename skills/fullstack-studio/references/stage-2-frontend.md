@@ -17,8 +17,8 @@ Run this stage after the frontend tech stack and Stage 1.6 anti-slop `DESIGN.md`
      - Call `generate_screen_from_text` with a structured prompt (without repeating hex codes, to avoid conflicts with the project's Design System) to generate the core screens for the target `deviceType` (`DESKTOP`, `MOBILE`, `TABLET`, `AGNOSTIC`).
      - Download **all** generated screen HTML using the Stitch MCP `download_file` to `.stitch/designs/<screenId>.html`, then run `node $STUDIO board` so each page appears automatically in the **Design** tab of `.studio/board.html`.
      - **Mandatory automatic verification:** Make sure `.stitch/designs/` contains `.html` (or image) files matching the number of screens in `.stitch/metadata.json`. If any are missing from the Design tab, download the missing ones again and run `node $STUDIO board` until every page appears, without waiting for the user to ask again.
-     - Run `edit_screens` or `generate_variants` when the user requests visual revisions, then re-download the latest HTML files and run `node $STUDIO board`.
-3. **2A Approval Gate:** Make sure the user approves the screen prototypes in Stitch before writing any application code in Stage 2B.
+     - Run `edit_screens` or `generate_variants` when the user requests visual revisions, update both `.studio/PRD.md` (`node $STUDIO prd --revise`) and `DESIGN.md` (`node $STUDIO design --revise`) to reflect the visual/functional changes, re-download the latest HTML files into `.stitch/designs/`, and run `node $STUDIO board`.
+3. **2A Approval Gate:** Make sure the user approves the screen prototypes in Stitch before writing any application code in Stage 2B. If any prototype revision requires new data fields or tables, update `.studio/erd.json` and run `node $STUDIO board` right away.
 
 ## Stage 2B — Frontend Code (Chosen Framework + Mock Data)
 

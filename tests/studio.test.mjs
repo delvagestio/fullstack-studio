@@ -109,6 +109,8 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "n8n-node", "setAttribute(\"sandbox\", \"allow-scripts\")", "safeHttpUrl",
       "kCardMove", "sidebarToggle", "subagentMonitor", "liveStatusBtn", "EventSource", "/api/events",
       "prd-toc", "prd-note-btn", "prd-inline-note-editor", "prd-check-banner", "doc-hl", "countPrdMatches",
+      "design-sync-banner", "design-filter-bar", "design-swatches", "design-toc",
+      "designModalPrev", "designModalNext", "design-note-btn", "countDesignMatches",
     ]) {
       assert.ok(html.includes(marker), `board.html missing required marker: ${marker}`);
     }
@@ -249,7 +251,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.2.0");
+    assert.equal(agManifest.version, "1.3.0");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -440,16 +442,17 @@ test("7-chapter PRD audit, tracked revisions, and Stage 1.6 Anti-Slop DESIGN.md 
     assert.ok(designDraft.placeholders.length > 0);
     assert.throws(() => runStudio(testDir, ["design", "--check", "--strict"]));
 
-    // Inject anti-slop violation (#000000 and Elevate) outside Never-Do section and verify audit catches it
+    // Inject anti-slop violations (#000000, Elevate, em-dash UI copy) and verify audit catches them
     const badDesign = [
       "# Design System: Merchant Hub",
-      "## 1. Visual Theme, Atmosphere & Purpose",
+      "## 1. Visual Theme, Atmosphere & Business Purpose",
+      "- **Business & Conversion Goal:** Reduce warehouse check-in errors with crisp scan confirmation.",
       "- **Product Personality & Mood:** Crisp operational cockpit.",
       "## 2. Color Palette & Functional Roles",
-      "- **Pure Ink** (`#000000`) — Primary ink (WCAG AA 4.5:1)",
-      "- **Canvas** (`#F8FAFC`) — Background",
-      "- **Surface** (`#FFFFFF`) — Card fill",
-      "- **Accent** (`#0F766E`) — Primary buttons",
+      "- **Pure Ink** (`#000000`): Primary ink (WCAG AA 4.5:1)",
+      "- **Canvas** (`#F8FAFC`): Background",
+      "- **Surface** (`#FFFFFF`): Card fill",
+      "- **Accent** (`#0F766E`): Primary buttons",
       "## 3. Typography Rules",
       "- **Display & Headings:** Geist Sans",
       "## 4. Component Stylings & Interactive States",
@@ -460,7 +463,8 @@ test("7-chapter PRD audit, tracked revisions, and Stage 1.6 Anti-Slop DESIGN.md 
       "- Animate transform/opacity and respect prefers-reduced-motion.",
       "## 7. Anti-Slop Guardrails (Never-Do Rules)",
       "- No neon gradients or fake metrics.",
-      "## 8. Core Screen Inventory (PRD -> Stitch)",
+      "## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)",
+      "- **CTA:** \"Ship faster — today\" (`DESKTOP`).",
       "- Elevate operations dashboard (`DESKTOP`).",
     ].join("\n");
     writeFileSync(join(testDir, "DESIGN.md"), badDesign, "utf8");
@@ -472,17 +476,57 @@ test("7-chapter PRD audit, tracked revisions, and Stage 1.6 Anti-Slop DESIGN.md 
       slopAudit = JSON.parse(String(err.stdout || "{}"));
     }
     assert.equal(slopAudit.ok, false);
-    assert.ok(slopAudit.slopViolations.length >= 2);
+    assert.ok(slopAudit.slopViolations.some((v) => v.id === "pure-black"));
+    assert.ok(slopAudit.slopViolations.some((v) => v.id === "em-dash-ui-copy"));
+    assert.ok(slopAudit.slopViolations.some((v) => v.id === "copy-cliche"));
 
-    // Fix DESIGN.md cleanly and verify strict pass
-    const cleanDesign = badDesign
-      .replace("#000000", "#111827")
+    // Mathematical WCAG AA contrast failure check (#94A3B8 light slate ink on #F8FAFC canvas -> ~2.45:1 < 4.5:1)
+    const lowContrastDesign = badDesign
+      .replace("#000000", "#94A3B8")
+      .replace("\"Ship faster — today\"", "\"Ship faster, today\"")
       .replace("Elevate operations dashboard", "Warehouse Inbound Dashboard");
+    writeFileSync(join(testDir, "DESIGN.md"), lowContrastDesign, "utf8");
+    let contrastAudit = null;
+    try {
+      runStudio(testDir, ["design", "--check", "--json"]);
+      assert.fail("Expected design --check to exit 1 when primary ink fails WCAG AA contrast");
+    } catch (err) {
+      contrastAudit = JSON.parse(String(err.stdout || "{}"));
+    }
+    assert.equal(contrastAudit.ok, false);
+    assert.ok(contrastAudit.contrastChecks.some((c) => c.isPrimaryPair && !c.passesAA));
+
+    // Fix contrast cleanly and verify strict pass + outline + tracked design --revise + history
+    const cleanDesign = lowContrastDesign.replace("#94A3B8", "#0F172A");
     writeFileSync(join(testDir, "DESIGN.md"), cleanDesign, "utf8");
     const cleanAudit = JSON.parse(runStudio(testDir, ["design", "--check", "--strict", "--json"]));
     assert.equal(cleanAudit.ok, true);
     assert.equal(cleanAudit.ready, true);
     assert.equal(cleanAudit.score, 100);
+    assert.ok(cleanAudit.palette.length >= 4);
+    assert.ok(cleanAudit.contrastChecks.some((c) => c.passesAA && c.ratio >= 10));
+
+    const designOutline = JSON.parse(runStudio(testDir, ["design", "--outline", "--json"]));
+    assert.equal(designOutline.length, 8);
+    runStudio(testDir, ["design", "--revise", "6", "--content", "- Animate transform and opacity only; respect prefers-reduced-motion.", "--note", "Clarified reduced motion rule"]);
+    const designHist = JSON.parse(runStudio(testDir, ["design", "--history", "--json"]));
+    assert.equal(designHist.entries.length, 1);
+
+    // Stitch sync status detection: missing_downloads -> synced
+    mkdirSync(join(testDir, ".stitch", "designs"), { recursive: true });
+    writeFileSync(join(testDir, ".stitch", "metadata.json"), JSON.stringify({
+      projectId: "p-sync",
+      screens: [{ id: "scr-missing", title: "Missing Screen", deviceType: "DESKTOP", width: 1280, height: 800 }],
+    }), "utf8");
+    runStudio(testDir, ["board"]);
+    let htmlData = JSON.parse(/<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/.exec(readFileSync(join(testDir, ".studio", "board.html"), "utf8"))[1].replace(/<\\\//g, "</"));
+    assert.equal(htmlData.designSync.status, "missing_downloads");
+    assert.equal(htmlData.designSync.missingScreens.length, 1);
+
+    writeFileSync(join(testDir, ".stitch", "designs", "scr-missing.html"), "<h1>Synced Screen</h1>", "utf8");
+    runStudio(testDir, ["board"]);
+    htmlData = JSON.parse(/<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/.exec(readFileSync(join(testDir, ".studio", "board.html"), "utf8"))[1].replace(/<\\\//g, "</"));
+    assert.equal(htmlData.designSync.missingScreens.length, 0);
   } finally {
     rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
