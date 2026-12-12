@@ -2,6 +2,17 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.2.0] - 2026-12-12
+
+### Added
+- Interactive PRD workspace in `.studio/board.html`: sticky Table of Contents with active/warning/note/hit indicators, inline direct revision note editors per chapter synced to `Your Notes` & `Copy All Notes for AI`, completeness audit banner, and full-text PRD search with `<mark>` highlighting and `#cntPrd` match counters.
+- Rich Markdown rendering in `board.html` supporting `h1`–`h4`, tables, ordered/unordered lists, `- [ ]` acceptance-criteria checkboxes, blockquotes, horizontal rules, and safe links.
+- Modular PRD completeness auditor & revision CLI (`scripts/lib/prd.mjs`): `prd --check [--strict] [--json]`, `prd --revise <id|slug>`, `prd --add-section "<Title>"`, and `prd --history` backed by `.studio/prd-revisions.json`.
+- Stage 1.6 Anti-Slop `DESIGN.md` Planning workflow (`scripts/lib/design.mjs`, `resources/design-md-template.md`, `design --init`, `design --check [--strict]`) integrated with `miqdadbadjuber/anti-slop` (and optional `taste-design`) plus live root `DESIGN.md` file watching in `watch`.
+
+### Changed
+- Unified `.studio/PRD.md` creation in `init` and `resources/prd-template.md` onto a single 7-chapter business-standard structure (`1. Executive Summary & Business Goals` through `7. Release Milestones, Testing & Risks`).
+
 ## [1.1.0] - 2026-12-12
 
 ### Added

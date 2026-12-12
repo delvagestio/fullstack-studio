@@ -109,7 +109,7 @@ export function inspectDependencies(options = {}) {
     name: "anti-slop Companion Skills (miqdadbadjuber/anti-slop)",
     required: false,
     recommended: true,
-    stage: "2B+",
+    stage: "1.6+",
     configured: installedSkills.length > 0,
     installedCount: installedSkills.length,
     totalCount: ANTI_SLOP_SKILLS.length,
@@ -165,7 +165,7 @@ export function cmdDoctor(flags) {
   const lines = [
     `Node.js     : v${report.nodeVersion} (OK)`,
     `Stitch MCP  : ${stitchLabel}`,
-    `anti-slop   : ${report.antiSlop.installedCount}/${report.antiSlop.totalCount} skills installed${report.antiSlop.configured ? " (OK)" : " (Recommended for Stage 2B+)"}`,
+    `anti-slop   : ${report.antiSlop.installedCount}/${report.antiSlop.totalCount} skills installed${report.antiSlop.configured ? " (OK)" : " (Recommended for Stage 1.6+)"}`,
     `Catalog     : ${report.catalogPath}`,
   ];
   printVisualCard("DEPENDENCY DOCTOR", "Fullstack Studio Environment Check", lines);

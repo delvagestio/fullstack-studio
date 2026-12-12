@@ -23,10 +23,10 @@
       "name": "anti-slop Companion Skills",
       "required": false,
       "recommended": true,
-      "stage": "2B+",
+      "stage": "1.6+",
       "author": "miqdadbadjuber",
       "repository": "https://github.com/miqdadbadjuber/anti-slop",
-      "purpose": "Filters generic AI UI designs, enforces contrast and mobile layout checks, refines interface copy, and keeps code comments clean.",
+      "purpose": "Guides anti-slop DESIGN.md creation in Stage 1.6, filters generic AI UI designs, enforces contrast and mobile layout checks, refines interface copy, and keeps code comments clean.",
       "installCommands": [
         "npx skills add miqdadbadjuber/anti-slop",
         "npx antislop-ai"
@@ -41,6 +41,16 @@
         "antislop-code",
         "antislop-pixel"
       ]
+    },
+    {
+      "id": "taste-design",
+      "name": "Stitch Taste Design Skill (Optional)",
+      "required": false,
+      "recommended": false,
+      "stage": "1.6",
+      "purpose": "Optional Stitch semantic DESIGN.md synthesizer when installed alongside Fullstack Studio's built-in anti-slop DESIGN.md template.",
+      "installCommands": [],
+      "skills": ["taste-design"]
     }
   ]
 }

@@ -9,6 +9,7 @@ export const RESOURCES_DIR = join(SCRIPT_DIR, "..", "resources");
 export const STUDIO_DIR = ".studio";
 export const LEGACY_KANBAN_DIR = ".kanban";
 export const PRD_FILE = "PRD.md";
+export const PRD_REVISIONS_FILE = "prd-revisions.json";
 export const TASKS_FILE = "tasks.json";
 export const BOARD_FILE = "BOARD.md";
 export const ROADMAP_FILE = "ROADMAP.md";
@@ -59,6 +60,7 @@ export function getPaths(cwd = process.cwd(), preferInit = false) {
     dirName: activeName,
     dir,
     prd: join(dir, PRD_FILE),
+    prdRevisions: join(dir, PRD_REVISIONS_FILE),
     docsPrd: join(root, "docs", PRD_FILE),
     tasks: join(dir, TASKS_FILE),
     board: join(dir, BOARD_FILE),

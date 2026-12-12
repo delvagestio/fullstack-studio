@@ -37,8 +37,11 @@ export function renderStudioHtml(paths, data, extras = {}) {
     features: Array.isArray(data.features) ? data.features : [],
     tasks: Array.isArray(data.tasks) ? data.tasks : [],
     prdMarkdown: extras.prdMarkdown || "",
+    prdCheck: extras.prdCheck || null,
+    prdRevisions: Array.isArray(extras.prdRevisions) ? extras.prdRevisions : [],
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
     designMd: extras.designMd || "",
+    designCheck: extras.designCheck || null,
     designMeta: extras.designMeta || {},
     designPages: Array.isArray(extras.designPages) ? extras.designPages : [],
     erdData: extras.erdData && Array.isArray(extras.erdData.tables) ? extras.erdData : { engine: "", engineReason: "", tables: [], relations: [] },
@@ -168,7 +171,7 @@ ${renderStudioStyles()}
         <span class="phase-pill" id="sidebarPhasePill">PHASE 1</span>
         <button type="button" class="btn-sm" id="sidebarCollapseBtn" title="Collapse right panel">Close &raquo;</button>
       </div>
-      <input class="search-box" id="globalSearch" type="search" placeholder="Search tables, stack, features, tasks..." />
+      <input class="search-box" id="globalSearch" type="search" placeholder="Search PRD, tables, stack, features, tasks..." />
 
       <div class="nav-group">
         <div class="nav-group-head"><span>Workspace</span></div>
@@ -190,7 +193,7 @@ ${renderStudioStyles()}
           <strong>Your Notes</strong>
           <span class="gate-tag note" id="cntUserNotes">0</span>
         </div>
-        <div style="color:var(--muted);font-size:11.5px;margin-bottom:8px;">Click a card in Roadmap, Tech Stack, ERD, or Kanban to write a correction.</div>
+        <div style="color:var(--muted);font-size:11.5px;margin-bottom:8px;">Click a card or PRD chapter to write a correction.</div>
         <button type="button" class="btn-sm primary" id="copyAllNotesBtn" style="width:100%;">Copy All Notes for AI</button>
       </div>
 
@@ -247,6 +250,8 @@ ${renderStudioStyles()}
     let selectedErdTableId = null;
     let designSubTab = "screens";
     let activeWikiIndex = 0;
+    let activePrdSlug = "";
+    const openPrdEditors = new Set();
     let suppressNextClickUntil = 0;
     const canvasStates = {};
 
@@ -1385,7 +1390,20 @@ ${renderStudioStyles()}
         '</div>';
 
       if (designSubTab === "system") {
-        container.innerHTML = headerHtml + '<article class="doc-box">' + renderMarkdown(DATA.designMd) + '</article>';
+        const dc = DATA.designCheck;
+        const dcBanner = dc && dc.exists
+          ? '<div class="prd-check-banner ' + (dc.ready ? "ready" : dc.ok ? "warn" : "error") + '" style="margin-bottom:14px;">' +
+              '<div class="prd-check-head">' +
+                '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                  '<strong>Anti-Slop DESIGN.md Audit</strong>' +
+                  '<span class="gate-tag ' + (dc.ready ? "done" : dc.ok ? "doing" : "failed") + '">' + esc(dc.score + "/100") + '</span>' +
+                  '<span class="ref-txt">' + esc(dc.sectionCount + "/8 sections · " + dc.hexCount + " hex tokens") + '</span>' +
+                '</div>' +
+                '<span class="ref-txt">' + (dc.ready ? "Ready to push to Stitch MCP" : "Needs customization before Stitch push") + '</span>' +
+              '</div>' +
+            '</div>'
+          : '';
+        container.innerHTML = headerHtml + dcBanner + '<article class="doc-box">' + renderMarkdown(DATA.designMd) + '</article>';
       } else {
         const cardsHtml = filteredPages.length
           ? '<div class="design-grid" id="designGridCards">' + filteredPages.map((p, idx) =>
@@ -1464,52 +1482,413 @@ ${renderStudioStyles()}
     }
 
     /* ---------------- MARKDOWN & DOC VIEW ---------------- */
-    function renderMarkdown(md) {
+    function escRegExpClient(s) {
+      return String(s || "").replace(/[.*+?^(){}|[\\]$\\\\]/g, (m) => "\\\\" + m);
+    }
+
+    function highlightHtmlText(htmlStr, query) {
+      if (!query) return htmlStr;
+      const re = new RegExp("(" + escRegExpClient(query) + ")", "gi");
+      return String(htmlStr || "").split(/(<[^>]+>)/g).map((part) => {
+        if (!part || part.charAt(0) === "<") return part;
+        return part.replace(re, '<mark class="doc-hl">$1</mark>');
+      }).join("");
+    }
+
+    function formatMdInline(str, highlightQuery) {
+      let s = esc(str);
+      s = s.replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, (_m, label, url) => {
+        const safe = safeHttpUrl(url);
+        return safe ? '<a href="' + esc(safe) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label;
+      });
+      s = s.replace(/\\*\\*(.+?)\\*\\*/g, "<strong>$1</strong>");
+      s = s.replace(/(^|[^*])\\*([^*]+)\\*(?!\\*)/g, "$1<em>$2</em>");
+      s = s.replace(/\`([^\`]+)\`/g, "<code>$1</code>");
+      return highlightQuery ? highlightHtmlText(s, highlightQuery) : s;
+    }
+
+    function parseTableCells(rowLine) {
+      return String(rowLine || "").trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map((c) => c.trim());
+    }
+
+    function renderMarkdown(md, opts = {}) {
       if (!md) return "<p>No document is available for this project.</p>";
-      const lines = md.split(/\\r?\\n/);
-      let out = [];
+      const hq = opts && opts.highlightQuery ? String(opts.highlightQuery).trim() : "";
+      const lines = String(md).split(/\\r?\\n/);
+      const out = [];
       let inCode = false;
-      let inList = false;
-      for (const raw of lines) {
-        if (raw.trim().startsWith("\`\`\`")) {
-          if (inList) { out.push("</ul>"); inList = false; }
+      let listMode = "";
+      let inQuote = false;
+      const closeList = () => {
+        if (listMode === "ul" || listMode === "task") out.push("</ul>");
+        else if (listMode === "ol") out.push("</ol>");
+        listMode = "";
+      };
+      const closeQuote = () => {
+        if (inQuote) { out.push("</blockquote>"); inQuote = false; }
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const raw = lines[i];
+        const trimmed = raw.trim();
+        if (trimmed.startsWith("\`\`\`")) {
+          closeList();
+          closeQuote();
           if (!inCode) { out.push("<pre><code>"); inCode = true; }
           else { out.push("</code></pre>"); inCode = false; }
           continue;
         }
         if (inCode) { out.push(esc(raw) + "\\n"); continue; }
+
+        if (/^---+$/.test(trimmed)) {
+          closeList();
+          closeQuote();
+          out.push("<hr />");
+          continue;
+        }
+
+        if (trimmed.startsWith("|") && i + 1 < lines.length && /^\\|?[\\s:-]+\\|/.test(lines[i + 1].trim())) {
+          closeList();
+          closeQuote();
+          const headers = parseTableCells(raw);
+          out.push("<table><thead><tr>" + headers.map((h) => "<th>" + formatMdInline(h, hq) + "</th>").join("") + "</tr></thead><tbody>");
+          i += 2;
+          while (i < lines.length && lines[i].trim().startsWith("|")) {
+            const cells = parseTableCells(lines[i]);
+            out.push("<tr>" + headers.map((_, ci) => "<td>" + formatMdInline(cells[ci] || "", hq) + "</td>").join("") + "</tr>");
+            i++;
+          }
+          i--;
+          out.push("</tbody></table>");
+          continue;
+        }
+
+        const bq = /^\\s*>\\s?(.*)$/.exec(raw);
+        if (bq) {
+          closeList();
+          if (!inQuote) { out.push("<blockquote>"); inQuote = true; }
+          if (bq[1].trim()) out.push("<p>" + formatMdInline(bq[1], hq) + "</p>");
+          continue;
+        }
+        closeQuote();
+
+        const h4 = /^####\\s+(.+)$/.exec(raw);
         const h3 = /^###\\s+(.+)$/.exec(raw);
         const h2 = /^##\\s+(.+)$/.exec(raw);
         const h1 = /^#\\s+(.+)$/.exec(raw);
-        const li = /^[-*]\\s+(.+)$/.exec(raw.trim());
-        const fmt = (s) => esc(s).replace(/\\*\\*(.+?)\\*\\*/g, "<strong>$1</strong>").replace(/\`([^\`]+)\`/g, "<code>$1</code>");
-        if (h1 || h2 || h3) {
-          if (inList) { out.push("</ul>"); inList = false; }
-          const tag = h1 ? "h1" : h2 ? "h2" : "h3";
-          const txt = (h1 || h2 || h3)[1];
-          out.push("<" + tag + ">" + fmt(txt) + "</" + tag + ">");
-        } else if (li) {
-          if (!inList) { out.push("<ul>"); inList = true; }
-          out.push("<li>" + fmt(li[1]) + "</li>");
-        } else if (!raw.trim()) {
-          if (inList) { out.push("</ul>"); inList = false; }
+        if (h1 || h2 || h3 || h4) {
+          closeList();
+          const tag = h1 ? "h1" : h2 ? "h2" : h3 ? "h3" : "h4";
+          const txt = (h1 || h2 || h3 || h4)[1];
+          out.push("<" + tag + ">" + formatMdInline(txt, hq) + "</" + tag + ">");
+          continue;
+        }
+
+        const taskMatch = /^\\s*[-*]\\s+\\[([ xX])\\]\\s+(.+)$/.exec(raw);
+        if (taskMatch) {
+          if (listMode !== "task") { closeList(); out.push('<ul class="task-list">'); listMode = "task"; }
+          const checked = taskMatch[1].toLowerCase() === "x" ? " checked" : "";
+          out.push('<li class="task-item"><input type="checkbox" disabled' + checked + ' /><span>' + formatMdInline(taskMatch[2], hq) + '</span></li>');
+          continue;
+        }
+
+        const olMatch = /^\\s*\\d+\\.\\s+(.+)$/.exec(raw);
+        if (olMatch) {
+          if (listMode !== "ol") { closeList(); out.push("<ol>"); listMode = "ol"; }
+          out.push("<li>" + formatMdInline(olMatch[1], hq) + "</li>");
+          continue;
+        }
+
+        const liMatch = /^\\s*[-*]\\s+(.+)$/.exec(raw);
+        if (liMatch) {
+          if (listMode !== "ul") { closeList(); out.push("<ul>"); listMode = "ul"; }
+          out.push("<li>" + formatMdInline(liMatch[1], hq) + "</li>");
+          continue;
+        }
+
+        if (!trimmed) {
+          closeList();
         } else {
-          if (inList) { out.push("</ul>"); inList = false; }
-          out.push("<p>" + fmt(raw) + "</p>");
+          closeList();
+          out.push("<p>" + formatMdInline(raw, hq) + "</p>");
         }
       }
-      if (inList) out.push("</ul>");
+      closeList();
+      closeQuote();
       if (inCode) out.push("</code></pre>");
       return out.join("");
+    }
+
+    function slugifyClient(text) {
+      return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    }
+
+    function parsePrdSectionsClient(md) {
+      const lines = String(md || "").split(/\\r?\\n/);
+      const introLines = [];
+      const sections = [];
+      let current = null;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const m = /^##\\s+(.+)$/.exec(line);
+        if (m) {
+          if (current) sections.push(current);
+          const rawTitle = m[1].trim();
+          const numMatch = /^(\\d+)\\.\\s*(.+)$/.exec(rawTitle);
+          const title = numMatch ? numMatch[2].trim() : rawTitle;
+          current = {
+            index: sections.length + 1,
+            rawTitle,
+            title,
+            slug: slugifyClient(title) || ("section-" + (sections.length + 1)),
+            bodyLines: [],
+          };
+        } else if (current) {
+          current.bodyLines.push(line);
+        } else {
+          introLines.push(line);
+        }
+      }
+      if (current) sections.push(current);
+      return {
+        introMarkdown: introLines.join("\\n").trim(),
+        sections: sections.map((s) => ({ ...s, bodyMarkdown: s.bodyLines.join("\\n").trim() })),
+      };
+    }
+
+    function countPrdMatches(md, q) {
+      const clean = String(q || "").trim().toLowerCase();
+      if (!clean || !md) return 0;
+      const lower = String(md).toLowerCase();
+      let count = 0;
+      let idx = 0;
+      while ((idx = lower.indexOf(clean, idx)) !== -1) {
+        count++;
+        idx += clean.length;
+      }
+      return count;
+    }
+
+    function renderPrdInlineNoteBlock(noteKey, noteLabel) {
+      const savedVal = getNoteText(noteKey);
+      const isOpen = openPrdEditors.has(noteKey);
+      let html = "";
+      if (savedVal && !isOpen) {
+        html += '<div class="prd-saved-note"><strong>Revision Note:</strong> ' + esc(savedVal) + '</div>';
+      }
+      if (isOpen) {
+        html += '<div class="prd-inline-note-editor" data-prd-editor="' + esc(noteKey) + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+            '<strong>Direct PRD Revision Note — ' + esc(noteLabel) + '</strong>' +
+            '<span class="gate-tag note">' + (savedVal ? "Saved" : "Draft") + '</span>' +
+          '</div>' +
+          '<textarea class="prd-note-input" data-prd-input="' + esc(noteKey) + '" placeholder="Describe changes for this chapter, e.g. add role permissions or adjust Non-Goals...">' + esc(savedVal) + '</textarea>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
+            '<button type="button" class="btn-sm primary" data-prd-save="' + esc(noteKey) + '" data-prd-label="' + esc(noteLabel) + '">Save Note</button>' +
+            '<button type="button" class="btn-sm" data-prd-copy="' + esc(noteKey) + '" data-prd-label="' + esc(noteLabel) + '">Copy Revision for AI</button>' +
+            (savedVal ? '<button type="button" class="btn-sm" data-prd-del="' + esc(noteKey) + '" data-prd-label="' + esc(noteLabel) + '">Delete</button>' : '') +
+            '<button type="button" class="btn-sm" data-prd-close="' + esc(noteKey) + '">Close</button>' +
+          '</div>' +
+        '</div>';
+      }
+      return html;
     }
 
     function renderDocView(mode) {
       const tabsEl = document.getElementById("docTabs");
       const bodyEl = document.getElementById("docBody");
+      const q = (document.getElementById("globalSearch").value || "").trim();
       tabsEl.innerHTML = "";
       if (mode === "prd") {
-        bodyEl.innerHTML = renderMarkdown(DATA.prdMarkdown);
+        bodyEl.className = "prd-shell";
+        const parsed = parsePrdSectionsClient(DATA.prdMarkdown);
+        const chk = DATA.prdCheck || null;
+        const notes = loadNotes();
+        const sections = parsed.sections;
+        if (!activePrdSlug && sections.length) activePrdSlug = sections[0].slug;
+
+        let bannerHtml = "";
+        if (chk) {
+          const statusCls = chk.ready ? "ready" : chk.ok ? "warn" : "error";
+          const statusTxt = chk.ready ? "Ready" : chk.ok ? "Needs Details" : "Incomplete";
+          const allIssues = [].concat(chk.errors || []).concat(chk.warnings || []);
+          const placeholderCount = (chk.placeholders || []).length;
+          const issuesHtml = allIssues.length
+            ? '<details><summary style="cursor:pointer;font-size:12.5px;font-weight:600;">View ' + allIssues.length + ' completeness finding(s)</summary>' +
+                '<ul class="prd-check-issues">' + allIssues.map((it) => '<li>' + esc(it) + '</li>').join("") + '</ul></details>'
+            : '';
+          bannerHtml = '<div class="prd-check-banner ' + statusCls + '">' +
+            '<div class="prd-check-head">' +
+              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                '<strong>PRD Completeness Check</strong>' +
+                '<span class="gate-tag ' + (chk.ready ? "done" : chk.ok ? "doing" : "failed") + '">' + esc(statusTxt + " · " + chk.score + "/100") + '</span>' +
+                '<span class="ref-txt">' + esc(chk.sectionCount + "/" + (chk.expectedSectionCount || 7) + " business chapters · " + placeholderCount + " placeholder(s)") + '</span>' +
+              '</div>' +
+              (allIssues.length ? '<button type="button" class="btn-sm primary" id="copyPrdAuditBtn">Copy PRD Fix Prompt</button>' : '') +
+            '</div>' +
+            issuesHtml +
+          '</div>';
+        }
+
+        if (!DATA.prdMarkdown) {
+          bodyEl.innerHTML = bannerHtml + '<article class="doc-box"><p>No PRD.md document is available yet. Run <code>node studio.mjs init</code>.</p></article>';
+          return;
+        }
+
+        const totalHits = q ? countPrdMatches(DATA.prdMarkdown, q) : 0;
+        const searchBarHtml = q
+          ? '<div class="prd-search-bar"><span>Found <strong>' + totalHits + '</strong> match(es) in PRD for &ldquo;' + esc(q) + '&rdquo;.</span><button type="button" class="btn-sm" id="clearPrdSearchBtn">Clear search</button></div>'
+          : '';
+
+        const secMetaMap = new Map();
+        if (chk && Array.isArray(chk.sections)) {
+          chk.sections.forEach((s) => secMetaMap.set(s.slug, s));
+        }
+
+        const tocItemsHtml = sections.map((sec) => {
+          const noteKey = "prd:sec-" + sec.slug;
+          const hasNote = Boolean(notes[noteKey]);
+          const meta = secMetaMap.get(sec.slug);
+          const hasWarn = Boolean(meta && meta.placeholderCount > 0);
+          const hits = q ? countPrdMatches(sec.rawTitle + "\\n" + sec.bodyMarkdown, q) : 0;
+          return '<button type="button" class="prd-toc-item ' + (activePrdSlug === sec.slug ? "active" : "") + '" data-toc-slug="' + esc(sec.slug) + '">' +
+            '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(sec.rawTitle) + '</span>' +
+            '<span class="prd-toc-badges">' +
+              (hits > 0 ? '<span class="gate-tag note">' + hits + '</span>' : '') +
+              (hasWarn ? '<span class="prd-dot-warn" title="Contains unresolved placeholders"></span>' : '') +
+              (hasNote ? '<span class="prd-dot-note" title="Has your revision note"></span>' : '') +
+            '</span>' +
+          '</button>';
+        }).join("");
+
+        const genKey = "prd:general";
+        const genHasNote = Boolean(notes[genKey]);
+        const tocHtml = '<aside class="prd-toc" aria-label="PRD Table of Contents">' +
+          '<div class="prd-toc-title">Table of Contents</div>' +
+          '<div class="prd-toc-list">' + tocItemsHtml + '</div>' +
+          '<div style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px;display:flex;flex-direction:column;gap:6px;">' +
+            '<button type="button" class="prd-note-btn ' + (genHasNote || openPrdEditors.has(genKey) ? "active" : "") + '" data-prd-toggle="' + genKey + '" style="width:100%;">' +
+              (genHasNote ? "Edit General PRD Note" : "+ General PRD Note") +
+            '</button>' +
+          '</div>' +
+        '</aside>';
+
+        const introHtml = parsed.introMarkdown
+          ? '<div class="doc-box prd-intro-card">' + renderMarkdown(parsed.introMarkdown, { highlightQuery: q }) + renderPrdInlineNoteBlock(genKey, "PRD General Overview") + '</div>'
+          : (genHasNote || openPrdEditors.has(genKey)
+              ? '<div class="doc-box prd-intro-card">' + renderPrdInlineNoteBlock(genKey, "PRD General Overview") + '</div>'
+              : '');
+
+        const sectionsHtml = sections.map((sec) => {
+          const noteKey = "prd:sec-" + sec.slug;
+          const noteLabel = "PRD " + sec.rawTitle;
+          const hasNote = Boolean(notes[noteKey]);
+          const meta = secMetaMap.get(sec.slug);
+          const hits = q ? countPrdMatches(sec.rawTitle + "\\n" + sec.bodyMarkdown, q) : 0;
+          if (q && hits === 0) return "";
+          return '<section class="doc-box prd-section' + (hasNote ? " has-note" : "") + (hits > 0 ? " search-hit" : "") + '" id="prd-sec-' + esc(sec.slug) + '">' +
+            '<div class="prd-sec-head">' +
+              '<h2>' + formatMdInline(sec.rawTitle, q) + '</h2>' +
+              '<div class="prd-sec-actions">' +
+                (meta && meta.placeholderCount > 0 ? '<span class="gate-tag doing">' + meta.placeholderCount + ' placeholder(s)</span>' : '') +
+                (hits > 0 ? '<span class="gate-tag note">' + hits + ' hit(s)</span>' : '') +
+                '<button type="button" class="prd-note-btn ' + (hasNote || openPrdEditors.has(noteKey) ? "active" : "") + '" data-prd-toggle="' + esc(noteKey) + '">' +
+                  (hasNote ? "Edit Note" : "+ Revise Note") +
+                '</button>' +
+              '</div>' +
+            '</div>' +
+            renderPrdInlineNoteBlock(noteKey, noteLabel) +
+            renderMarkdown(sec.bodyMarkdown, { highlightQuery: q }) +
+          '</section>';
+        }).join("");
+
+        const emptySearchHtml = q && !sectionsHtml
+          ? '<article class="doc-box"><p>No PRD chapters match &ldquo;' + esc(q) + '&rdquo;.</p></article>'
+          : '';
+
+        const revs = Array.isArray(DATA.prdRevisions) ? DATA.prdRevisions : [];
+        const revHtml = revs.length
+          ? '<details class="prd-history-box"><summary style="cursor:pointer;font-weight:700;">PRD Revision Log (' + revs.length + ')</summary>' +
+              '<ul style="margin:8px 0 0;padding-left:18px;color:var(--muted);">' +
+                revs.slice(-15).reverse().map((r) => '<li><strong>' + esc(r.target) + '</strong> (' + esc(r.action) + ') — ' + esc(r.note || r.at) + '</li>').join("") +
+              '</ul></details>'
+          : '';
+
+        bodyEl.innerHTML = bannerHtml + searchBarHtml + '<div class="prd-layout">' + tocHtml + '<div class="prd-content">' + introHtml + sectionsHtml + emptySearchHtml + revHtml + '</div></div>';
+
+        const auditBtn = document.getElementById("copyPrdAuditBtn");
+        if (auditBtn && chk) {
+          auditBtn.addEventListener("click", () => {
+            const items = [].concat(chk.errors || []).concat(chk.warnings || []);
+            const prompt = "Please audit and revise .studio/PRD.md using node studio.mjs prd --revise to resolve:\\n" + items.map((x, idx) => (idx + 1) + ". " + x).join("\\n");
+            copyText(prompt, auditBtn);
+          });
+        }
+        const clearSearchBtn = document.getElementById("clearPrdSearchBtn");
+        if (clearSearchBtn) {
+          clearSearchBtn.addEventListener("click", () => {
+            document.getElementById("globalSearch").value = "";
+            syncHeaderAndCounts();
+            rerenderCurrentView();
+          });
+        }
+        bodyEl.querySelectorAll("[data-toc-slug]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const slug = btn.dataset.tocSlug;
+            activePrdSlug = slug;
+            bodyEl.querySelectorAll("[data-toc-slug]").forEach((b) => b.classList.toggle("active", b.dataset.tocSlug === slug));
+            const targetEl = document.getElementById("prd-sec-" + slug);
+            if (targetEl) targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+        });
+        bodyEl.querySelectorAll("[data-prd-toggle]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const key = btn.dataset.prdToggle;
+            if (openPrdEditors.has(key)) openPrdEditors.delete(key);
+            else openPrdEditors.add(key);
+            renderDocView("prd");
+            const inp = bodyEl.querySelector('[data-prd-input="' + key + '"]');
+            if (inp) inp.focus();
+          });
+        });
+        bodyEl.querySelectorAll("[data-prd-save]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const key = btn.dataset.prdSave;
+            const label = btn.dataset.prdLabel;
+            const inp = bodyEl.querySelector('[data-prd-input="' + key + '"]');
+            saveNote(key, label, inp ? inp.value : "");
+            openPrdEditors.delete(key);
+            renderDocView("prd");
+          });
+        });
+        bodyEl.querySelectorAll("[data-prd-copy]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const key = btn.dataset.prdCopy;
+            const label = btn.dataset.prdLabel;
+            const inp = bodyEl.querySelector('[data-prd-input="' + key + '"]');
+            const text = inp ? inp.value : "";
+            saveNote(key, label, text);
+            const msg = "[Correction " + label + "]: " + (text.trim() || "(Please review or revise this PRD chapter)");
+            copyText(msg, btn);
+          });
+        });
+        bodyEl.querySelectorAll("[data-prd-del]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const key = btn.dataset.prdDel;
+            const label = btn.dataset.prdLabel;
+            saveNote(key, label, "");
+            openPrdEditors.delete(key);
+            renderDocView("prd");
+          });
+        });
+        bodyEl.querySelectorAll("[data-prd-close]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            openPrdEditors.delete(btn.dataset.prdClose);
+            renderDocView("prd");
+          });
+        });
       } else if (mode === "wiki") {
+        bodyEl.className = "doc-box";
         if (!DATA.wikiPages.length) {
           bodyEl.innerHTML = "<p>No wiki pages in .studio/wiki/ yet.</p>";
           return;
@@ -1521,7 +1900,7 @@ ${renderStudioStyles()}
         tabsEl.querySelectorAll("button").forEach((b) => {
           b.addEventListener("click", () => { activeWikiIndex = Number(b.dataset.wiki); renderDocView("wiki"); });
         });
-        bodyEl.innerHTML = renderMarkdown(DATA.wikiPages[activeWikiIndex].content);
+        bodyEl.innerHTML = renderMarkdown(DATA.wikiPages[activeWikiIndex].content, { highlightQuery: q });
       }
     }
 
@@ -1637,7 +2016,16 @@ ${renderStudioStyles()}
       document.getElementById("cntErd").textContent = ((DATA.erdData.tables || []).length) + " tables";
       document.getElementById("cntTasks").textContent = String(DATA.tasks.length);
       document.getElementById("cntDesign").textContent = ((DATA.designPages || []).length) + " screens";
-      document.getElementById("cntPrd").textContent = DATA.prdMarkdown ? "Ready" : "Empty";
+      const searchQ = (document.getElementById("globalSearch").value || "").trim();
+      const cntPrdEl = document.getElementById("cntPrd");
+      if (searchQ && DATA.prdMarkdown) {
+        const hits = countPrdMatches(DATA.prdMarkdown, searchQ);
+        cntPrdEl.textContent = hits + " hits";
+        cntPrdEl.classList.toggle("has-hits", hits > 0);
+      } else {
+        cntPrdEl.textContent = !DATA.prdMarkdown ? "Empty" : (DATA.prdCheck && DATA.prdCheck.ready ? "Ready" : "Draft");
+        cntPrdEl.classList.remove("has-hits");
+      }
       document.getElementById("cntWiki").textContent = String(DATA.wikiPages.length);
       document.getElementById("sidebarFoot").textContent = "Synced locally from " + DATA.dirName + "/ · " + (isHttp ? "Live Watch" : "Offline");
     }
@@ -1719,7 +2107,10 @@ ${renderStudioStyles()}
       document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.nav)));
       document.querySelectorAll("#mainSwitch button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
 
-      document.getElementById("globalSearch").addEventListener("input", () => rerenderCurrentView());
+      document.getElementById("globalSearch").addEventListener("input", () => {
+        syncHeaderAndCounts();
+        rerenderCurrentView();
+      });
       ["filterPhase", "filterLayer", "filterFeature"].forEach((id) => {
         document.getElementById(id).addEventListener("change", renderKanban);
       });
@@ -1728,7 +2119,8 @@ ${renderStudioStyles()}
         document.getElementById("filterLayer").value = "all";
         document.getElementById("filterFeature").value = "all";
         document.getElementById("globalSearch").value = "";
-        renderKanban();
+        syncHeaderAndCounts();
+        rerenderCurrentView();
       });
 
       document.getElementById("brandLogoBtn").addEventListener("click", () => {

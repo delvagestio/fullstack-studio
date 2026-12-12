@@ -77,7 +77,8 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
   - **ERD:** relationship-colored table cards, drag and move, Auto Align, and per-table notes.
   - **Kanban:** Task Created, In Progress, Task Done and Task Failed, with transition animations, **Live Subagent Monitor** worker cards, and automatic retry recovery.
   - **Design:** renders Stitch prototype screens automatically from `.stitch/designs/`.
-  - PRD and codebase wiki live in a collapsible sidebar. The last opened tab is restored on refresh.
+  - PRD and codebase wiki live in a collapsible sidebar with an interactive 7-chapter PRD workspace (sticky Table of Contents, completeness audit banner, full-text search highlighting, and inline per-chapter revision notes). The last opened tab is restored on refresh.
+  - **Stage 1.6 Anti-Slop `DESIGN.md`:** Generates and validates a structured `DESIGN.md` aligned with the PRD and `miqdadbadjuber/anti-slop` standards before pushing to Google Stitch MCP in Stage 2A.
 - **Parallel subagent dispatch:** `next --parallel` and `start --parallel --agent` run independent tasks concurrently across 2–4 subagents with file-collision guards.
 - **Real-time watch mode (`watch`):** local SSE server (`http://127.0.0.1:4173`) pushes state updates straight to `board.html` so Kanban cards and active subagents update live without refreshing.
 - **Atomic task CLI:** start, complete, fail and retry tasks. A failed task is diagnosed, fixed and moved back to In Progress automatically.
@@ -312,7 +313,8 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 | --- | --- |
 | `init [--name "App"]` | Create the `.studio/` workspace |
 | `index [--if-changed] [--json]` | Two-stage local code scan |
-| `prd --outline` / `prd --section <n>` | Read the PRD cheaply |
+| `prd --outline` / `--section <n>` / `--check [--strict]` / `--revise <id>` / `--add-section <title>` / `--history` | Read, audit, or revise the 7-chapter business PRD |
+| `design --init [--studio]` / `design --check [--strict]` | Generate or audit an anti-slop `DESIGN.md` before pushing to Stitch MCP |
 | `roadmap [--json]` | Sync Roadmap and render the board |
 | `board` | Re-render `board.html` |
 | `watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]` | Start, inspect, or stop the live localhost SSE server |
@@ -355,7 +357,7 @@ tests/studio.test.mjs                    Zero-dependency Node.js test suite
 
 ### Recommended Companion Suite: `anti-slop` ([miqdadbadjuber/anti-slop](https://github.com/miqdadbadjuber/anti-slop))
 
-[miqdadbadjuber/anti-slop](https://github.com/miqdadbadjuber/anti-slop) equips AI coding agents with strict rules to filter out generic AI-generated UI designs ("AI slop"), bland marketing copy, accessibility oversights, mobile overflow bugs, and redundant code comments. It is intentionally kept separate rather than redistributed in this repository so you always receive upstream updates directly. When installed, Fullstack Studio automatically integrates its sub-skills during Stage 2 (and skips silently if absent):
+[miqdadbadjuber/anti-slop](https://github.com/miqdadbadjuber/anti-slop) equips AI coding agents with strict rules to filter out generic AI-generated UI designs ("AI slop"), bland marketing copy, accessibility oversights, mobile overflow bugs, and redundant code comments. It is intentionally kept separate rather than redistributed in this repository so you always receive upstream updates directly. When installed, Fullstack Studio applies its rules when drafting `DESIGN.md` in Stage 1.6 and throughout Stage 2+ (while falling back cleanly to built-in anti-slop `DESIGN.md` guardrails when absent):
 
 | Companion Skill | Role in Fullstack Studio |
 | --- | --- |

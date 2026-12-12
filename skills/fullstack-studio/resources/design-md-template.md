@@ -1,0 +1,46 @@
+# Design System: <Project Name>
+
+> Semantic Anti-Slop Design System for Google Stitch MCP (`upload_design_md` + `create_design_system_from_design_md`). Every visual rule below serves readability, brand identity, or WCAG accessibility without generic AI templates.
+
+## 1. Visual Theme, Atmosphere & Purpose
+- **Product Personality & Mood:** ...
+- **Calibrated Taste Dials:** Density `[1-10]` · Variance `[1-10]` · Motion `[1-10]`
+- **Purpose & Logo-Swap Test:** ...
+
+## 2. Color Palette & Functional Roles
+- **Canvas Background** (`#F8FAFC`) — Primary page surface (never use pure black `#000000` in dark surfaces; use `#0B0F17` or `#18181B`)
+- **Elevated Card Surface** (`#FFFFFF`) — Content containers and modals
+- **Primary Ink** (`#0F172A`) — High-contrast primary copy (>= 4.5:1 WCAG AA ratio)
+- **Muted Steel** (`#475569`) — Secondary labels, metadata, and table captions
+- **Hairline Border** (`#E2E8F0`) — Structural 1px dividers and input frames
+- **[Accent Name]** (`#XXXXXX`) — Single deliberate accent (< 80% saturation, zero neon purple/blue glow) for primary CTAs and focus rings
+
+## 3. Typography Rules
+- **Display & Headings:** ... (distinctive typeface; avoid generic defaults; track slightly tight, weight-led hierarchy)
+- **Body Copy:** ... (minimum `14px`/`1rem`, relaxed line height `1.5–1.65`, `65ch` max measure)
+- **Monospace / Numeric Data:** ... (`tabular-nums` for dashboards, financial figures, and status timestamps)
+
+## 4. Component Stylings & Interactive States
+- **Buttons:** Primary CTA with clear tactile active feedback, keyboard `:focus-visible` ring, and consistent radius hierarchy (avoid uniform pill shapes on every control)
+- **Cards & Tables:** Crisp 1px structural borders with restrained elevation used only where hierarchy demands it; no smeared heavy drop shadows
+- **Forms & Inputs:** Visible label above input, helpful validation error message below, clear focus ring
+- **Required Interactive States:** Skeletal loading placeholders matching layout bounds, helpful empty states with recovery action, and inline actionable error states (no dead buttons)
+
+## 5. Layout, Rhythm & Mobile Responsiveness
+- **Grid & Containment:** Content-driven composition with max-width container (`1200px`–`1400px`) and asymmetric or varied section rhythm (avoid identical 3-column feature cards everywhere)
+- **Mobile Reflow (`< 768px`):** Multi-column grids collapse cleanly to single column with zero horizontal overflow
+- **Touch Targets & Contrast:** Minimum `44x44px` interactive tap targets and verified WCAG AA contrast (`>= 4.5:1` normal text, `>= 3:1` large text) across all themes
+
+## 6. Motion & Micro-Interactions
+- **Physics & Properties:** Animate only `transform` and `opacity` with natural easing; never animate layout geometry (`width`, `height`, `top`, `left`)
+- **Reduced Motion & Non-Interactive Elements:** Honor `prefers-reduced-motion: reduce`; keep decorative logos and status badges non-interactive (`cursor: default`)
+
+## 7. Anti-Slop Guardrails (Never-Do Rules)
+- No pure black `#000000` surfaces, no neon purple/blue gradients, and no outer glow clutter
+- No invented statistics, placeholder company names, fake testimonials, or generic copy clichés
+- No em dash punctuation in visible UI strings; use commas, periods, or colons cleanly
+- No decorative grid/glassmorphism everywhere without clear functional hierarchy
+- No orphaned links, non-functional buttons, or horizontal mobile scroll
+
+## 8. Core Screen Inventory (PRD -> Stitch)
+- ...

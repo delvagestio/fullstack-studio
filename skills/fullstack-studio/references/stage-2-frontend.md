@@ -4,15 +4,12 @@ The Frontend stage has two sequential gates: first lock the visual design protot
 
 ## Stage 2A — Frontend Prototype (`DESIGN.md` -> Stitch MCP)
 
-Run this stage after the frontend tech stack is approved in Stage 1. The prototype output format follows the user's chosen tech stack and is **not required** to be plain HTML and CSS (it can be React/TSX, Tailwind, Vue, Flutter, or Stitch assets depending on the target stack).
+Run this stage after the frontend tech stack and Stage 1.6 anti-slop `DESIGN.md` are approved in Stage 1. The prototype output format follows the user's chosen tech stack and is **not required** to be plain HTML and CSS (it can be React/TSX, Tailwind, Vue, Flutter, or Stitch assets depending on the target stack).
 
-1. **Briefly ask the user about visual preferences (if not already locked in the PRD):**
-   - Interface mood (for example clean minimal, data-dense like a SaaS dashboard, warm editorial, or modern dark).
-   - Primary brand color, preferred typefaces, or reference websites/apps.
-2. **Write `DESIGN.md` first:**
-   - Create a `DESIGN.md` file in the project root (or `.studio/DESIGN.md`) containing Visual Theme & Atmosphere, Color Palette + Hex codes + functional roles, Typography Rules, Component Stylings, and Layout Principles.
-   - Show the user a summary of `DESIGN.md` for approval before sending it to Stitch.
-3. **Send `DESIGN.md` to Stitch MCP & generate the visual prototype:**
+1. **Verify or scaffold `DESIGN.md` with Anti-Slop rules:**
+   - If `DESIGN.md` was already created and verified in Stage 1.6, re-run `node $STUDIO design --check --strict` to confirm it passes anti-slop checks with zero unresolved placeholders.
+   - If `DESIGN.md` does not exist yet, briefly confirm interface mood, single accent color, typeface pairing, and reference direction with the user, run `node $STUDIO design --init`, fill all 8 sections following `miqdadbadjuber/anti-slop` (and optional `taste-design` if installed) or [resources/design-md-template.md](../resources/design-md-template.md), and verify with `node $STUDIO design --check --strict` before sending to Stitch.
+2. **Send `DESIGN.md` to Stitch MCP & generate the visual prototype:**
    - Call the Stitch MCP tools directly (optionally guided by `stitch-ui-workflow` and `stitch-generate-design` if installed):
      - Select or create a Stitch project (`list_projects` / `create_project`).
      - Call `upload_design_md` with the `DESIGN.md` content (base64 UTF-8).
@@ -21,7 +18,7 @@ Run this stage after the frontend tech stack is approved in Stage 1. The prototy
      - Download **all** generated screen HTML using the Stitch MCP `download_file` to `.stitch/designs/<screenId>.html`, then run `node $STUDIO board` so each page appears automatically in the **Design** tab of `.studio/board.html`.
      - **Mandatory automatic verification:** Make sure `.stitch/designs/` contains `.html` (or image) files matching the number of screens in `.stitch/metadata.json`. If any are missing from the Design tab, download the missing ones again and run `node $STUDIO board` until every page appears, without waiting for the user to ask again.
      - Run `edit_screens` or `generate_variants` when the user requests visual revisions, then re-download the latest HTML files and run `node $STUDIO board`.
-4. **2A Approval Gate:** Make sure the user approves the screen prototypes in Stitch before writing any application code in Stage 2B.
+3. **2A Approval Gate:** Make sure the user approves the screen prototypes in Stitch before writing any application code in Stage 2B.
 
 ## Stage 2B — Frontend Code (Chosen Framework + Mock Data)
 

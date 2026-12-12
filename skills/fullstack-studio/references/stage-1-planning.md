@@ -10,15 +10,21 @@ Complete all planning gates below in order before writing any feature code. Use 
   2. **Pass 2 (Summaries in the user's language):** Read the files listed in `pending.json`, then write `.studio/summaries.json` (a flat object keyed by file path, each entry holding a 1–3 sentence `summary` written in the user's language and an optional `sections[]` of key symbols; never store raw code or secrets).
   3. **Project Wiki (`.studio/wiki/`):** Create 3 core pages by default (`01-repository-overview.md`, `02-app-overview.md`, `03-user-flows.md`). If the user asks for more pages (for example an API module, security architecture, payment schema, or operations guide), create as many additional pages as requested.
 
-## 1.2 Comprehensive PRD Interview (`.studio/PRD.md`)
+## 1.2 Comprehensive 7-Chapter PRD Interview, Check & Revision (`.studio/PRD.md`)
 
-Use [resources/prd-template.md](../resources/prd-template.md) as a starting point, but **do not limit the PRD to 7 sections** if the project needs additional chapters. Always ask the user in-depth questions (`ask_question` or structured multiple-choice prompts, optionally using a `grilling` skill if installed) until every aspect is clear:
+Use [resources/prd-template.md](../resources/prd-template.md) as the standard 7-chapter business & engineering baseline (`1. Executive Summary & Business Goals` through `7. Release Milestones, Testing & Risks`), adding custom chapters (`8+`) only when extra regulatory, reporting, or integration flows require them. Always ask the user in-depth questions (`ask_question` or structured multiple-choice prompts, optionally using a `grilling` skill if installed) until every aspect is clear:
 
-1. The core problem, business goals, and MVP success metrics.
-2. User roles and the permissions of each role.
-3. Feature details per scenario (*"User taps X -> system does Y"*), edge cases, and the data each screen needs.
-4. **Non-Goals (what is intentionally NOT built yet)** to prevent scope creep and save tokens.
-5. Additional requirements where relevant: special business rules, reports, notifications, import/export, third-party integrations, or data retention policies.
+1. Executive summary, core business problem, and measurable KPI targets.
+2. User personas, roles, and access permissions matrix.
+3. In-scope MVP boundaries, business rules, and **Explicit Non-Goals (what is intentionally NOT built yet)** to prevent scope creep.
+4. Feature details per scenario (*"User taps X -> system does Y"*), edge cases, API contracts, and `- [ ]` acceptance criteria checklists.
+5. UX direction & visual prototype plan (`DESIGN.md` -> Stitch screens).
+6. 7-layer technical architecture, main data entities, authentication, and integrations.
+7. Release milestones, verification gates, and operational risks.
+
+**PRD Completeness Audit & User Revision Loop:**
+- Run `node $STUDIO prd --check` (or `--strict` before leaving Stage 1) to verify all 7 business chapters, Non-Goals, concrete acceptance criteria, and zero unresolved `...` / `TBD` placeholders.
+- Apply user-requested edits cleanly with `node $STUDIO prd --revise <chapter|slug> --content "..." [--title "..."] [--note "..."]` or add extra sections with `node $STUDIO prd --add-section "<Title>" --content "..."`, and review past changes via `node $STUDIO prd --history`. Users can also open the interactive **PRD** view in `.studio/board.html` to browse the Table of Contents, search across chapters, inspect the completeness banner, and write inline revision notes directly per chapter.
 
 When executing tasks later, read the PRD in a token-efficient way using:
 - `node $STUDIO prd --outline` to list chapters and character counts.
@@ -62,5 +68,13 @@ Complete the supporting project documents and interactive visual diagrams so the
 1. Initialize `.studio/` with `node $STUDIO init --name "<Project Name>"` if it does not exist yet.
 2. Break all PRD features into `.studio/tasks.json` following [resources/tasks-schema.json](../resources/tasks-schema.json). Fill in the `subFeatures[]` list (2–6 concise sub-features) on each entry in `features[]` so the **Roadmap** map clearly shows the 4-column structure (*Project -> Feature -> Sub-Feature -> Tasks*). Set `phase` (1..N) and `layer` in order: `prototype` -> `frontend` -> `backend` -> `integration` -> `testing` -> `deploy` (plus `infra` if needed).
 3. If the project already has `done` tasks, keep them. Do not delete or reset them without confirmation.
-4. Run `node $STUDIO validate`, then `node $STUDIO roadmap` and `node $STUDIO status` to sync `.studio/ROADMAP.md`, `.studio/ERD.md`, `.studio/BOARD.md`, and the interactive workspace `.studio/board.html` (which has 5 main tabs: Roadmap with drag & Auto Align, Tech Stack with icons & connection animation, a full ERD table view with drag & Auto Align, an animated Kanban, and Stitch Design with a minimizable side panel).
-5. Offer to let the user open `.studio/board.html` in a browser, review the Tech Stack/ERD cards and their comments, or send corrections before moving on to Stage 2A.
+4. Run `node $STUDIO validate`, then `node $STUDIO roadmap` and `node $STUDIO status` to sync `.studio/ROADMAP.md`, `.studio/ERD.md`, `.studio/BOARD.md`, and the interactive workspace `.studio/board.html` (which has 5 main tabs: Roadmap with drag & Auto Align, Tech Stack with icons & connection animation, a full ERD table view with drag & Auto Align, an animated Kanban, and Stitch Design with a minimizable side panel, plus an interactive PRD viewer with Table of Contents, completeness checks, search, and inline revision notes).
+
+## 1.6 Anti-Slop `DESIGN.md` Generation (Ready for Stitch MCP Push)
+
+Before finishing Planning and moving to Stage 2A, generate an anti-slop `DESIGN.md` contract aligned with Chapter 5 of the PRD so Google Stitch produces cohesive, non-generic interfaces:
+
+1. **Scaffold from PRD & check companion skills:** Run `node $STUDIO doctor` and `node $STUDIO design --init` (creates `DESIGN.md` in the project root from [resources/design-md-template.md](../resources/design-md-template.md) with PRD screen headings pre-filled).
+2. **Apply Anti-Slop Design Direction:** Briefly confirm visual mood, primary color accent, typography pairing, and target device frames (`DESKTOP`, `MOBILE`, `TABLET`) with the user. Apply `miqdadbadjuber/anti-slop` companion skills (`antislop`, `antislop-ui`, `antislop-human`, `antislop-layoutmobile`, `antislop-copywriting`) and optional `taste-design` when installed — otherwise follow the built-in anti-slop guardrails inside [resources/design-md-template.md](../resources/design-md-template.md) (no `#000000` pure black, no generic AI neon gradients, no invented metrics or filler copy, WCAG AA `>= 4.5:1` contrast, `>= 44px` tap targets, single-column collapse below `768px`, and explicit `loading`/`empty`/`error` states).
+3. **Verify Anti-Slop Readiness:** Run `node $STUDIO design --check --strict` until all 8 sections, hex color tokens, WCAG/mobile guardrails, and screen inventory pass with zero placeholders or slop violations, then run `node $STUDIO board` so `DESIGN.md` and its audit score appear in `.studio/board.html`.
+4. Offer to let the user open `.studio/board.html` in a browser, review the PRD, Tech Stack, ERD, and `DESIGN.md` Design System tab, or send corrections before Stage 2A pushes `DESIGN.md` to Stitch MCP.

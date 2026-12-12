@@ -196,7 +196,7 @@ export async function cmdWatch(paths, flags, callbacks) {
 
   const computeStateBundle = (syncOutputs = false) => {
     const data = readTasks(paths);
-    const extras = syncOutputs ? writeAllOutputs(paths, data) : loadWorkspaceExtras(paths);
+    const extras = syncOutputs ? writeAllOutputs(paths, data) : loadWorkspaceExtras(paths, data);
     const payload = buildLivePayload(paths, data, extras);
     const json = JSON.stringify(payload);
     return { data, extras, payload, json };
@@ -235,19 +235,22 @@ export async function cmdWatch(paths, flags, callbacks) {
     debounceTimer = setTimeout(broadcastState, 140);
   };
 
-  const attachWatch = (dirPath, filterFn) => {
+  const attachWatch = (dirPath, filterFn, recursive = true) => {
     if (!existsSync(dirPath)) return;
     const handler = (_eventType, filename) => {
       if (!filterFn || filterFn(filename)) scheduleBroadcast();
     };
-    try {
-      watchers.push(watch(dirPath, { recursive: true }, handler));
-    } catch {
-      watchers.push(watch(dirPath, handler));
+    if (recursive) {
+      try {
+        watchers.push(watch(dirPath, { recursive: true }, handler));
+        return;
+      } catch {}
     }
+    watchers.push(watch(dirPath, handler));
   };
 
   attachWatch(paths.dir, isSourceEvent);
+  attachWatch(paths.root, (f) => !f || basename(String(f)).toLowerCase() === "design.md", false);
   attachWatch(paths.stitchDesigns, null);
   attachWatch(join(paths.root, ".stitch"), (f) => !f || basename(String(f)).toLowerCase() === "metadata.json");
 

@@ -108,6 +108,7 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "VIEW_KEY", "key-pk\">PK</span> Primary Key",
       "n8n-node", "setAttribute(\"sandbox\", \"allow-scripts\")", "safeHttpUrl",
       "kCardMove", "sidebarToggle", "subagentMonitor", "liveStatusBtn", "EventSource", "/api/events",
+      "prd-toc", "prd-note-btn", "prd-inline-note-editor", "prd-check-banner", "doc-hl", "countPrdMatches",
     ]) {
       assert.ok(html.includes(marker), `board.html missing required marker: ${marker}`);
     }
@@ -248,7 +249,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.1.0");
+    assert.equal(agManifest.version, "1.2.0");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -390,6 +391,98 @@ test("Tech stack auto-detection supports Python, Go, and Flutter manifests", () 
     assert.ok(allItems.includes("Python + FastAPI"), `Expected Python + FastAPI in ${JSON.stringify(allItems)}`);
     assert.ok(allItems.includes("Go + Gin"), `Expected Go + Gin in ${JSON.stringify(allItems)}`);
     assert.ok(allItems.includes("Pytest"), `Expected Pytest in ${JSON.stringify(allItems)}`);
+  } finally {
+    rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("7-chapter PRD audit, tracked revisions, and Stage 1.6 Anti-Slop DESIGN.md workflow", () => {
+  const testDir = makeTempDir("studio-prd-design");
+  try {
+    runStudio(testDir, ["init", "--name", "Merchant Hub"]);
+    const outline = JSON.parse(runStudio(testDir, ["prd", "--outline", "--json"]));
+    assert.equal(outline.length, 7, "init must scaffold exactly 7 standard business PRD chapters");
+
+    const draftCheck = JSON.parse(runStudio(testDir, ["prd", "--check", "--json"]));
+    assert.equal(draftCheck.ok, true);
+    assert.equal(draftCheck.ready, false);
+    assert.ok(draftCheck.placeholders.length > 0);
+    assert.throws(() => runStudio(testDir, ["prd", "--check", "--strict"]));
+
+    const revisions = [
+      ["1", "- **Problem Statement:** Merchants lose stock accuracy across warehouse branches.\n- **Proposed Solution:** Unified real-time inventory ledger with role-based audits.\n- **Target Impact & Measurable KPIs:** Reduce stockout rate below 2% within 60 days."],
+      ["2", "- **Primary User Segments:** Warehouse Staff, Branch Managers.\n- **Admin & Operations Roles:** Super Admin, Finance Auditor.\n- **Roles & Permissions Matrix:** Only Branch Managers can approve stock write-offs."],
+      ["3", "- **In-Scope MVP Deliverables:** Inbound receiving, SKU ledger, low-stock alerts.\n- **Core Business Rules & Compliance:** Negative inventory counts are blocked server-side.\n- **Explicit Non-Goals (Out of Scope for This Cycle):** Multi-currency accounting and automated customs filing are deferred to Phase 2."],
+      ["4", "### Feature 1: Inbound Receiving (`inbound-receiving`) — Phase 1\n- **Goal:** Record supplier shipments accurately against purchase orders.\n- **User Flow (Step-by-Step Scenario):**\n  1. Staff scans barcode.\n  2. System verifies PO quantity and saves stock ledger.\n- **Edge Cases & Error Handling:**\n  - Rejects duplicate invoice numbers.\n- **Data / API Contract:** `POST /api/inbound` returns HTTP 201 with ledger ID.\n- **Acceptance Criteria:**\n  - [ ] Duplicate invoice submits return HTTP 409\n  - [ ] Valid receipt increments SKU stock atomically"],
+      ["5", "- **Brand Atmosphere & Visual Direction:** Editorial daylight slate interface with crisp operational typography.\n- **Anti-Slop Design Guardrails (`DESIGN.md`):** Zero purple neon gradients, zero #000000 black, strict 4.5:1 WCAG contrast.\n- **Core Screens to Prototype in Stitch:** Login, Warehouse Dashboard, Inbound Receiving Form."],
+      ["6", "- **Frontend:** Vite + React + TypeScript.\n- **Backend:** Node.js + Hono REST API.\n- **Database & ORM:** PostgreSQL + Drizzle ORM.\n- **Backend API Layer:** Versioned REST JSON with Zod schemas.\n- **Frontend & Backend Integration:** TanStack Query + typed fetch client.\n- **Testing & QA Strategy:** Node test runner + Playwright smoke suite.\n- **Deploy & Hosting:** Docker Compose on Linux VPS.\n- **Main Data Entities & Relations:** users, warehouses, skus, inbound_receipts.\n- **Authentication, Privacy & External Integrations:** HttpOnly session cookies and Argon2id hashes."],
+      ["7", "- **Phase Rollout Plan:** Phase 1 covers auth, SKU catalog, and inbound receiving.\n- **Verification & Launch Readiness Criteria:** All lint, typecheck, and smoke tests pass.\n- **Key Risks & Mitigations:** Offline warehouse scans queued in IndexedDB with idempotency keys."],
+    ];
+    for (const [secId, body] of revisions) {
+      runStudio(testDir, ["prd", "--revise", secId, "--content", body, "--note", `Completed chapter ${secId}`]);
+    }
+    runStudio(testDir, ["prd", "--add-section", "Audit Trail Addendum", "--content", "- Retain immutable stock ledger events for 5 years."]);
+
+    const readyCheck = JSON.parse(runStudio(testDir, ["prd", "--check", "--strict", "--json"]));
+    assert.equal(readyCheck.ok, true);
+    assert.equal(readyCheck.ready, true);
+    assert.equal(readyCheck.score, 100);
+    assert.equal(readyCheck.sectionCount, 8);
+
+    const hist = JSON.parse(runStudio(testDir, ["prd", "--history", "--json"]));
+    assert.equal(hist.entries.length, 8);
+
+    // DESIGN.md scaffolding & anti-slop validation
+    runStudio(testDir, ["design", "--init"]);
+    assert.ok(existsSync(join(testDir, "DESIGN.md")));
+    const designDraft = JSON.parse(runStudio(testDir, ["design", "--check", "--json"]));
+    assert.equal(designDraft.ready, false);
+    assert.ok(designDraft.placeholders.length > 0);
+    assert.throws(() => runStudio(testDir, ["design", "--check", "--strict"]));
+
+    // Inject anti-slop violation (#000000 and Elevate) outside Never-Do section and verify audit catches it
+    const badDesign = [
+      "# Design System: Merchant Hub",
+      "## 1. Visual Theme, Atmosphere & Purpose",
+      "- **Product Personality & Mood:** Crisp operational cockpit.",
+      "## 2. Color Palette & Functional Roles",
+      "- **Pure Ink** (`#000000`) — Primary ink (WCAG AA 4.5:1)",
+      "- **Canvas** (`#F8FAFC`) — Background",
+      "- **Surface** (`#FFFFFF`) — Card fill",
+      "- **Accent** (`#0F766E`) — Primary buttons",
+      "## 3. Typography Rules",
+      "- **Display & Headings:** Geist Sans",
+      "## 4. Component Stylings & Interactive States",
+      "- Tactile push buttons, skeletal loaders, inline errors.",
+      "## 5. Layout, Rhythm & Mobile Responsiveness",
+      "- Collapse below 768px with 44px touch targets.",
+      "## 6. Motion & Micro-Interactions",
+      "- Animate transform/opacity and respect prefers-reduced-motion.",
+      "## 7. Anti-Slop Guardrails (Never-Do Rules)",
+      "- No neon gradients or fake metrics.",
+      "## 8. Core Screen Inventory (PRD -> Stitch)",
+      "- Elevate operations dashboard (`DESKTOP`).",
+    ].join("\n");
+    writeFileSync(join(testDir, "DESIGN.md"), badDesign, "utf8");
+    let slopAudit = null;
+    try {
+      runStudio(testDir, ["design", "--check", "--json"]);
+      assert.fail("Expected design --check to exit 1 when anti-slop errors exist");
+    } catch (err) {
+      slopAudit = JSON.parse(String(err.stdout || "{}"));
+    }
+    assert.equal(slopAudit.ok, false);
+    assert.ok(slopAudit.slopViolations.length >= 2);
+
+    // Fix DESIGN.md cleanly and verify strict pass
+    const cleanDesign = badDesign
+      .replace("#000000", "#111827")
+      .replace("Elevate operations dashboard", "Warehouse Inbound Dashboard");
+    writeFileSync(join(testDir, "DESIGN.md"), cleanDesign, "utf8");
+    const cleanAudit = JSON.parse(runStudio(testDir, ["design", "--check", "--strict", "--json"]));
+    assert.equal(cleanAudit.ok, true);
+    assert.equal(cleanAudit.ready, true);
+    assert.equal(cleanAudit.score, 100);
   } finally {
     rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

@@ -29,8 +29,8 @@ Load the stage reference files incrementally (on demand) for the active stage to
 
 | Stage | Main focus | Reference |
 | --- | --- | --- |
-| **1. Planning & System Design** | Two-stage code scan, flexible wiki, comprehensive PRD, 7-layer tech stack consultation (`.studio/techstack.json`), fully commented ERD (`erd.json`), plus a visual Roadmap and Kanban with a collapsible sidebar. | [stage-1-planning.md](./references/stage-1-planning.md) |
-| **2A. Frontend Prototype** | Write `DESIGN.md` first for the chosen frontend stack, then call Stitch MCP (`upload_design_md`, `create_design_system_from_design_md`, `generate_screen_from_text`, optionally using `stitch-ui-workflow` / `stitch-generate-design` if installed) for a visual prototype. Output format follows the stack. | [stage-2-frontend.md](./references/stage-2-frontend.md) |
+| **1. Planning & System Design** | Two-stage code scan, flexible wiki, 7-chapter business-standard PRD (`prd --check` & `--revise`), 7-layer tech stack consultation, commented ERD (`erd.json`), interactive Roadmap/Kanban, plus **Stage 1.6 Anti-Slop `DESIGN.md` generation & audit** (`design --init` / `design --check`). | [stage-1-planning.md](./references/stage-1-planning.md) |
+| **2A. Frontend Prototype** | Push the verified anti-slop `DESIGN.md` directly to Stitch MCP (`upload_design_md`, `create_design_system_from_design_md`, `generate_screen_from_text`, optionally using `stitch-ui-workflow` / `stitch-generate-design` if installed) for visual prototypes. Output format follows the stack. | [stage-2-frontend.md](./references/stage-2-frontend.md) |
 | **2B. Frontend Code** | Set up the framework from the chosen stack (not limited to Next.js or TanStack), build the full UI with mock data and no backend yet, and polish. Optionally apply `anti-slop`, `impeccable`, or `design-taste-frontend` if installed; otherwise apply built-in UI/a11y best practices. | [stage-2-frontend.md](./references/stage-2-frontend.md) |
 | **3. Backend Development** | Ask about and recommend the database schema (ERD), migrations, API layer and secure authentication for the chosen backend stack. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
 | **4. Integration** | Ask about and recommend the integration method, connect the frontend to real endpoints, remove all dummy data and stop fake seeding. | [stage-3-6-build-ship.md](./references/stage-3-6-build-ship.md) |
@@ -41,9 +41,9 @@ Load the stage reference files incrementally (on demand) for the active stage to
 
 Fullstack Studio declares its external dependencies in [dependencies.json](./resources/dependencies.json) (`stitch-mcp` template in [stitch-mcp-template.json](./resources/stitch-mcp-template.json)):
 
-1. **Preflight before Stage 2:** Run `node $STUDIO doctor` when starting a new project or before Stage 2A/2B.
+1. **Preflight before Stage 1.6 / Stage 2:** Run `node $STUDIO doctor` when starting a new project, before generating `DESIGN.md` in Stage 1.6, and before Stage 2A/2B.
 2. **Google Stitch MCP (Required for Stage 2A):** If `doctor` reports Stitch MCP missing, explain how to create an API key at `https://stitch.withgoogle.com`, set `STITCH_API_KEY`, and install directly with `node $STUDIO setup --with-stitch --stitch-target antigravity|cursor|claude|codex` (or follow the platform snippet in `dependencies.json`).
-3. **`miqdadbadjuber/anti-slop` (Strongly Recommended for Stage 2B+):** If `doctor` reports missing `antislop` companion skills, offer to install them directly with `npx skills add miqdadbadjuber/anti-slop` or `node $STUDIO setup --with-antislop`. When installed, use the sub-skills below during Stage 2; otherwise skip cleanly.
+3. **`miqdadbadjuber/anti-slop` (Strongly Recommended for Stage 1.6+):** If `doctor` reports missing `antislop` companion skills, offer to install them directly with `npx skills add miqdadbadjuber/anti-slop` or `node $STUDIO setup --with-antislop`. When installed, apply them alongside `resources/design-md-template.md` (and optional `taste-design` if installed) when drafting `DESIGN.md` in Stage 1.6 and during Stage 2+; otherwise apply Fullstack Studio's built-in anti-slop guardrails cleanly.
 
 | Companion Resource | Role in Fullstack Studio |
 | --- | --- |
@@ -72,9 +72,10 @@ Resolve `$STUDIO` for your installed platform and always run it from the target 
 
 Core commands:
 
-- `node $STUDIO init [--name "App"]`: Initialize `.studio/` (`PRD.md`, `techstack.json`, `erd.json`, `ERD.md`, `lessons.json`, `LESSONS.md`, `tasks.json`, `ROADMAP.md`, `BOARD.md`, `board.html`, `wiki/`).
+- `node $STUDIO init [--name "App"]`: Initialize `.studio/` (7-chapter `PRD.md`, `techstack.json`, `erd.json`, `ERD.md`, `lessons.json`, `LESSONS.md`, `tasks.json`, `ROADMAP.md`, `BOARD.md`, `board.html`, `wiki/`).
 - `node $STUDIO index [--if-changed] [--json]`: Stage-1 code scan into `.studio/pending.json` (skips secret and build files).
-- `node $STUDIO prd --outline` / `node $STUDIO prd --section <number|slug>`: Read the PRD structure or one chapter to save tokens.
+- `node $STUDIO prd [--outline | --section <id> | --check [--strict] | --revise <id> --content "..." | --add-section "<Title>" --content "..." | --history]`: Read PRD cheaply, audit completeness, or apply tracked chapter revisions.
+- `node $STUDIO design [--init [--studio] | --check [--strict]] [--json]`: Generate an anti-slop `DESIGN.md` from PRD in Stage 1.6 and audit it before pushing to Stitch MCP.
 - `node $STUDIO roadmap [--json]`: Sync and render `board.html`. The board shows the official Fullstack Studio logo (`../../assets/logo.svg` in the plugin root) in the project header, restores the last opened tab on reload, and offers 5 tabs: animated Roadmap with drag and Auto Align, n8n-style Tech Stack with original brand icons, animated ERD with drag and Auto Align, animated Kanban, and an automatic Stitch Design tab.
 - `node $STUDIO lesson add --phase <n> --category <preference|mistake|guardrail|architecture> --summary "..." --action "..." [--scope project|global] [--synced]`: Silently record AI self-improvement lessons to `lessons.json` and `LESSONS.md` (with optional Supermemory sync).
 - `node $STUDIO validate` / `node $STUDIO status [--json]` / `node $STUDIO board` / `node $STUDIO watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]` / `stop [--json]`: Validate, re-render `board.html`, or start/inspect/stop the real-time SSE watch server.

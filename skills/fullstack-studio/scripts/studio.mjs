@@ -31,20 +31,20 @@ import {
   VALID_STATUSES,
   WIKI_DIR,
 } from "./lib/common.mjs";
+import { cmdDesign, auditDesignMd, findDesignMdPath } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
+import { auditPrd, cmdPrd, resolvePrdPath } from "./lib/prd.mjs";
 import { detectTechStack } from "./lib/techstack.mjs";
 import { cmdStop, cmdWatch, cmdWatchStatus } from "./lib/watch.mjs";
 import { renderStudioHtml } from "./render-studio-ui.mjs";
 
-function findDesignMdPath(paths) {
-  const candidates = [paths.designMdRoot, paths.designMdStudio, join(paths.root, "apps", "web", "DESIGN.md")];
-  const appsDir = join(paths.root, "apps");
-  if (existsSync(appsDir)) {
-    for (const d of readdirSync(appsDir, { withFileTypes: true })) {
-      if (d.isDirectory()) candidates.push(join(appsDir, d.name, "DESIGN.md"));
-    }
-  }
-  return candidates.find((p) => existsSync(p)) || null;
+function readTasksSafe(paths) {
+  return existsSync(paths.tasks) ? readOptionalJson(paths.tasks, null) : null;
+}
+
+function syncBoardIfTasksExist(paths) {
+  const existing = readTasksSafe(paths);
+  if (existing) writeAllOutputs(paths, existing);
 }
 
 function loadDesignPages(paths) {
@@ -116,8 +116,8 @@ function loadDesignPages(paths) {
   };
 }
 
-function loadWorkspaceExtras(paths) {
-  const prdPath = existsSync(paths.prd) ? paths.prd : (existsSync(paths.docsPrd) ? paths.docsPrd : null);
+function loadWorkspaceExtras(paths, tasksData = null) {
+  const prdPath = resolvePrdPath(paths);
   const prdMarkdown = prdPath ? readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "") : "";
 
   const wikiPages = [];
@@ -139,8 +139,25 @@ function loadWorkspaceExtras(paths) {
   const erdData = readOptionalJson(paths.erdJson, { engine: "", engineReason: "", tables: [], relations: [] });
   const lessonsData = readOptionalJson(paths.lessonsJson, { version: 1, entries: [] });
   const techStack = detectTechStack(paths, erdData, prdMarkdown);
+  const resolvedTasks = tasksData || readTasksSafe(paths);
+  const prdCheck = auditPrd(prdMarkdown, resolvedTasks);
+  const designCheck = auditDesignMd(designMd, prdMarkdown);
+  const prdRevisionsRaw = readOptionalJson(paths.prdRevisions, { entries: [] });
+  const prdRevisions = Array.isArray(prdRevisionsRaw?.entries) ? prdRevisionsRaw.entries : [];
 
-  return { prdMarkdown, wikiPages, designMd, designMeta, designPages, erdData, lessonsData, techStack };
+  return {
+    prdMarkdown,
+    prdCheck,
+    prdRevisions,
+    wikiPages,
+    designMd,
+    designCheck,
+    designMeta,
+    designPages,
+    erdData,
+    lessonsData,
+    techStack,
+  };
 }
 
 function writeErdMd(paths, erdData) {
@@ -223,8 +240,11 @@ function buildLivePayload(paths, data, extras) {
     features: Array.isArray(data.features) ? data.features : [],
     tasks: Array.isArray(data.tasks) ? data.tasks : [],
     prdMarkdown: extras.prdMarkdown || "",
+    prdCheck: extras.prdCheck || null,
+    prdRevisions: Array.isArray(extras.prdRevisions) ? extras.prdRevisions : [],
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
     designMd: extras.designMd || "",
+    designCheck: extras.designCheck || null,
     designMeta: extras.designMeta || {},
     designPages: Array.isArray(extras.designPages) ? extras.designPages : [],
     erdData: extras.erdData && Array.isArray(extras.erdData.tables) ? extras.erdData : { engine: "", engineReason: "", tables: [], relations: [] },
@@ -235,7 +255,7 @@ function buildLivePayload(paths, data, extras) {
 function writeAllOutputs(paths, data) {
   writeBoard(paths, data);
   writeRoadmap(paths, data);
-  const extras = loadWorkspaceExtras(paths);
+  const extras = loadWorkspaceExtras(paths, data);
   writeErdMd(paths, extras.erdData);
   writeLessonsMd(paths, extras.lessonsData);
   writeFileSync(paths.boardHtml, renderStudioHtml(paths, data, extras), "utf8");
@@ -500,42 +520,64 @@ function cmdInit(paths, flags) {
   if (!existsSync(paths.wiki)) mkdirSync(paths.wiki, { recursive: true });
 
   if (!existsSync(paths.prd) || flags.force) {
-    const prdTemplate = `# Comprehensive PRD — ${projectName}
+    const prdTplPath = join(RESOURCES_DIR, "prd-template.md");
+    const fallbackPrd = `# Comprehensive PRD — ${projectName}
 
-## 1. Product Summary & Goals
-- **Core Problem:** ...
-- **Solution Being Built:** ...
-- **Success Indicators:** ...
+> Standard 7-chapter business & engineering specification. Read it token-efficiently with \`node $STUDIO prd --outline\` or \`node $STUDIO prd --section <number|slug>\`. Verify completeness with \`node $STUDIO prd --check\` and apply revisions with \`node $STUDIO prd --revise <id> --content "..."\`.
 
-## 2. Target Users & Roles
-- **Primary User:** ...
-- **Admin / Owner:** ...
+## 1. Executive Summary & Business Goals
+- **Problem Statement:** ...
+- **Proposed Solution:** ...
+- **Target Impact & Measurable KPIs:** ...
 
-## 3. 7-Layer Tech Stack Decisions
+## 2. Target Users, Personas & Roles
+- **Primary User Segments:** ...
+- **Admin & Operations Roles:** ...
+- **Roles & Permissions Matrix:** ...
+
+## 3. Scope, Business Rules & Non-Goals
+- **In-Scope MVP Deliverables:** ...
+- **Core Business Rules & Compliance:** ...
+- **Explicit Non-Goals (Out of Scope for This Cycle):** ...
+
+## 4. Functional Requirements & User Flows
+
+### Feature 1: <Feature Name> (\`<feature-slug>\`) — Phase 1
+- **Goal:** ...
+- **User Flow (Step-by-Step Scenario):**
+  1. ...
+  2. ...
+- **Edge Cases & Error Handling:**
+  - ...
+- **Data / API Contract:** ...
+- **Acceptance Criteria:**
+  - [ ] ...
+  - [ ] ...
+
+## 5. UX Direction & Visual Design (DESIGN.md -> Stitch)
+- **Brand Atmosphere & Visual Direction:** ...
+- **Anti-Slop Design Guardrails (\`DESIGN.md\`):** ...
+- **Core Screens to Prototype in Stitch:** ...
+
+## 6. Technical Architecture, Data Model & Security
 - **Frontend:** ...
 - **Backend:** ...
 - **Database & ORM:** ...
 - **Backend API Layer:** ...
 - **Frontend & Backend Integration:** ...
-- **Testing:** ...
+- **Testing & QA Strategy:** ...
 - **Deploy & Hosting:** ...
+- **Main Data Entities & Relations:** ...
+- **Authentication, Privacy & External Integrations:** ...
 
-## 4. Visual Design & Prototype (DESIGN.md -> Stitch)
-- ...
-
-## 5. Feature List & Full Scenarios
-### Feature 1: <Feature Name> (\`feature-1\`)
-- **Goal:** ...
-- **User Flow:** ...
-- **Acceptance Criteria:**
-  - [ ] ...
-
-## 6. Data Model & Initial Security
-- ...
-
-## 7. Non-Goals (Out of Scope for Now)
-- ...
+## 7. Release Milestones, Testing & Risks
+- **Phase Rollout Plan:** ...
+- **Verification & Launch Readiness Criteria:** ...
+- **Key Risks & Mitigations:** ...
 `;
+    const prdTemplate = existsSync(prdTplPath)
+      ? readFileSync(prdTplPath, "utf8").replace(/^\uFEFF/, "").replace(/<Project Name>/g, projectName)
+      : fallbackPrd;
     writeFileSync(paths.prd, prdTemplate, "utf8");
   }
 
@@ -673,87 +715,7 @@ function cmdIndex(paths, flags) {
   ]);
 }
 
-function slugify(text) {
-  return String(text || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-function parsePrdSections(raw) {
-  const lines = raw.split(/\r?\n/);
-  const sections = [];
-  let current = null;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const m = /^##\s+(.+)$/.exec(line);
-    if (m) {
-      if (current) {
-        current.endLine = i;
-        current.content = lines.slice(current.startLine - 1, current.endLine).join("\n");
-        sections.push(current);
-      }
-      const rawTitle = m[1].trim();
-      const numMatch = /^(\d+)\.\s*(.+)$/.exec(rawTitle);
-      const title = numMatch ? numMatch[2].trim() : rawTitle;
-      current = {
-        index: sections.length + 1,
-        rawTitle,
-        title,
-        slug: slugify(title),
-        startLine: i + 1,
-        endLine: lines.length,
-        content: "",
-      };
-    }
-  }
-  if (current) {
-    current.endLine = lines.length;
-    current.content = lines.slice(current.startLine - 1).join("\n");
-    sections.push(current);
-  }
-  return sections;
-}
-
-function cmdPrd(paths, flags) {
-  const prdPath = existsSync(paths.prd) ? paths.prd : (existsSync(paths.docsPrd) ? paths.docsPrd : null);
-  if (!prdPath) {
-    failExit(`PRD not found at ${paths.dirName}/${PRD_FILE} or docs/${PRD_FILE}.`);
-  }
-  const raw = readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "");
-  const sections = parsePrdSections(raw);
-
-  if (flags.outline) {
-    if (flags.json) {
-      console.log(JSON.stringify(sections.map(({ content, ...meta }) => ({ ...meta, chars: content.length })), null, 2));
-      return;
-    }
-    console.log(`PRD Outline (${prdPath}):`);
-    for (const s of sections) {
-      console.log(`  ${s.index}. ${s.rawTitle} [slug: ${s.slug}] (${s.content.length} chars, L${s.startLine}-${s.endLine})`);
-    }
-    return;
-  }
-
-  if (typeof flags.section === "string") {
-    const picks = flags.section.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
-    const matched = sections.filter((s) =>
-      picks.some((p) => String(s.index) === p || s.slug === p || s.slug.includes(p)),
-    );
-    if (matched.length === 0) {
-      failExit(`Section '${flags.section}' not found. Check with: prd --outline`);
-    }
-    for (const m of matched) {
-      console.log(m.content);
-      console.log("");
-    }
-    return;
-  }
-
-  console.log(raw);
-}
-
-function cmdValidate(paths) {
+function cmdValidate(paths, flags = {}) {
   const data = readTasks(paths);
   const errors = validateData(data);
   if (errors.length > 0) {
@@ -761,17 +723,25 @@ function cmdValidate(paths) {
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
-  writeAllOutputs(paths, data);
+  const extras = writeAllOutputs(paths, data);
+  const prdCheck = extras.prdCheck;
   const todoCount = data.tasks.filter((t) => t.status === "todo").length;
   const doingCount = data.tasks.filter((t) => t.status === "doing").length;
   const doneCount = data.tasks.filter((t) => t.status === "done").length;
   const failedCount = data.tasks.filter((t) => t.status === "failed").length;
+  const prdSummary = prdCheck.ready
+    ? `${prdCheck.score}/100 Ready (${prdCheck.sectionCount}/${prdCheck.expectedSectionCount} chapters)`
+    : `${prdCheck.score}/100 (${prdCheck.errors.length} error(s), ${prdCheck.warnings.length} warning(s))`;
   printVisualCard("TASKS VALIDATED", `${data.features.length} features, ${data.tasks.length} tasks`, [
     `Created: ${todoCount} | In Progress: ${doingCount} | Done: ${doneCount} | Failed: ${failedCount}`,
+    `PRD Check: ${prdSummary}`,
     `Roadmap  : ${paths.dirName}/${ROADMAP_FILE}`,
     `Kanban   : ${paths.dirName}/${BOARD_FILE}`,
     `Visual   : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
+  if (flags.strict && (!prdCheck.ok || !prdCheck.ready)) {
+    process.exit(1);
+  }
 }
 
 function computeNext(data, flags) {
@@ -1297,12 +1267,15 @@ function printHelp() {
 Usage: node studio.mjs <command> [args] [options]
 
 Commands:
-  init [--name "App"] [--force]     Create .studio/ (PRD, TechStack, ERD, Tasks, Roadmap, Board, Wiki)
+  init [--name "App"] [--force]     Create .studio/ (7-chapter PRD, TechStack, ERD, Tasks, Roadmap, Board, Wiki)
   index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
-  prd [--outline | --section <id>]  Read the full PRD or one section to save tokens
+  prd [--outline | --section <id> | --check [--strict] | --revise <id> | --add-section <title> | --history]
+                                    Read, audit, or revise the 7-chapter PRD to match user requirements
+  design [--init [--studio] | --check [--strict]] [--json]
+                                    Generate or audit an Anti-Slop DESIGN.md before pushing to Stitch MCP
   roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
   lesson add|list [options]         Log AI Self-Improve lessons to lessons.json + LESSONS.md
-  validate                          Validate tasks.json & render all MD + board.html
+  validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html
   status [--json]                   Show visual progress status & the next task
   next [--parallel] [--max 4]       Get the next task or a parallel subagent batch
   get <ref> [--json]                Show full details & log of one task
@@ -1335,13 +1308,21 @@ async function main() {
       cmdIndex(paths, flags);
       break;
     case "prd":
-      cmdPrd(paths, flags);
+      cmdPrd(paths, flags, {
+        readTasksSafe,
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "design":
+      cmdDesign(paths, flags, {
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
       break;
     case "roadmap":
       cmdRoadmap(paths, flags);
       break;
     case "validate":
-      cmdValidate(paths);
+      cmdValidate(paths, flags);
       break;
     case "status":
       cmdStatus(paths, flags);
