@@ -170,10 +170,24 @@ export function isPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
-    return true;
   } catch {
     return false;
   }
+  if (process.platform === "linux") {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      const rparen = stat.lastIndexOf(")");
+      if (rparen !== -1) {
+        const stateChar = stat.slice(rparen + 2).trimStart().charAt(0);
+        if (stateChar === "Z" || stateChar === "X" || stateChar === "x") {
+          return false;
+        }
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 export async function verifyWatchHealth(lockData, expectedRoot, timeoutMs = 400) {

@@ -123,25 +123,34 @@ export async function cmdStop(paths, flags) {
     return out;
   }
 
-  await sendHttpShutdown(existing.url, existing.shutdownToken, 800);
+  const shutdownAcked = await sendHttpShutdown(existing.url, existing.shutdownToken, 800);
   const deadline = Date.now() + 1500;
   while (Date.now() < deadline && isPidAlive(existing.pid)) {
+    if (shutdownAcked && !existsSync(watchLockFile)) {
+      const probe = await verifyWatchHealth(existing, paths.root, 150);
+      if (!probe.alive) break;
+    }
     await new Promise((r) => setTimeout(r, 80));
   }
 
   if (isPidAlive(existing.pid)) {
-    try { process.kill(existing.pid); } catch {}
-    const killDeadline = Date.now() + 600;
-    while (Date.now() < killDeadline && isPidAlive(existing.pid)) {
-      await new Promise((r) => setTimeout(r, 60));
+    const stillHealthy = await verifyWatchHealth(existing, paths.root, 150);
+    if (stillHealthy.alive) {
+      try { process.kill(existing.pid); } catch {}
+      const killDeadline = Date.now() + 600;
+      while (Date.now() < killDeadline && isPidAlive(existing.pid)) {
+        await new Promise((r) => setTimeout(r, 60));
+      }
     }
   }
   try {
     if (existsSync(watchLockFile)) unlinkSync(watchLockFile);
   } catch {}
 
+  const afterHealth = await verifyWatchHealth(existing, paths.root, 150);
+  const stopped = !afterHealth.alive && (!isPidAlive(existing.pid) || shutdownAcked);
   const out = {
-    stopped: !isPidAlive(existing.pid),
+    stopped,
     status: "stopped",
     pid: existing.pid,
     url: existing.url,
