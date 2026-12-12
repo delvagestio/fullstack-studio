@@ -551,11 +551,13 @@ export function revisePrdSection(paths, prdPath, options) {
       .replace(/\n{3,}/g, "\n\n")
       .trimEnd() + "\n";
 
-    syncPrdVersions(paths, raw, {
-      source: "baseline",
-      note: "Initial PRD before revision",
-      tasksData: options.tasksData || null,
-    });
+    if (readPrdVersions(paths).versions.length === 0) {
+      syncPrdVersions(paths, raw, {
+        source: "baseline",
+        note: "Initial PRD before revision",
+        tasksData: options.tasksData || null,
+      });
+    }
     writeFileSync(prdPath, updated, "utf8");
     const noteText = options.note || `Updated chapter ${targetSection.index}: ${nextHeading}`;
     const history = appendPrdRevision(paths, {
@@ -588,11 +590,13 @@ export function revisePrdSection(paths, prdPath, options) {
     const cleanBody = options.content.replace(/^##\s+.*\r?\n+/, "").trim();
     const updated = `${raw.trimEnd()}\n\n## ${heading}\n${cleanBody}\n`;
 
-    syncPrdVersions(paths, raw, {
-      source: "baseline",
-      note: "Initial PRD before revision",
-      tasksData: options.tasksData || null,
-    });
+    if (readPrdVersions(paths).versions.length === 0) {
+      syncPrdVersions(paths, raw, {
+        source: "baseline",
+        note: "Initial PRD before revision",
+        tasksData: options.tasksData || null,
+      });
+    }
     writeFileSync(prdPath, updated, "utf8");
     const noteText = options.note || `Added chapter: ${heading}`;
     const history = appendPrdRevision(paths, {

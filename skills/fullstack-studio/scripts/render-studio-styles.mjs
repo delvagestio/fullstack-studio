@@ -486,7 +486,7 @@ export function renderStudioStyles() {
     .ts-wire-base.active, .ts-wire-flow.active { opacity: 1; stroke-width: 3; }
     .ts-wire-base.dim, .ts-wire-flow.dim { opacity: 0.16; }
 
-    .n8n-cols { position: relative; z-index: 2; display: flex; align-items: center; gap: 82px; }
+    .n8n-cols { position: relative; z-index: 2; display: flex; align-items: center; gap: 112px; }
     .n8n-col { display: flex; flex-direction: column; gap: 36px; min-width: 255px; max-width: 275px; }
     .n8n-node {
       --nc: var(--accent-fg);
@@ -558,9 +558,9 @@ export function renderStudioStyles() {
     }
     .erd-cols {
       position: relative; z-index: 2;
-      display: flex; align-items: flex-start; gap: 76px;
+      display: flex; align-items: flex-start; gap: 108px;
     }
-    .erd-col { display: flex; flex-direction: column; gap: 22px; min-width: 265px; max-width: 305px; }
+    .erd-col { display: flex; flex-direction: column; gap: 64px; min-width: 265px; max-width: 305px; }
     .erd-table {
       --tc: var(--accent-fg);
       background: var(--card); border: 1.5px solid color-mix(in srgb, var(--tc) 42%, var(--border-strong));

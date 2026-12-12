@@ -1549,6 +1549,28 @@ ${renderStudioStyles()}
           }
 
           const spread = (idx - (group.length - 1) / 2) * 26;
+          const aMidX = (a.left + a.right) / 2;
+          const bMidX = (b.left + b.right) / 2;
+          const sameCol = Math.abs(aMidX - bMidX) < 90 && (b.top >= a.bottom - 10 || a.top >= b.bottom - 10);
+          if (sameCol) {
+            const goDown = b.top >= a.bottom - 10;
+            const x1 = aMidX + spread * 0.5;
+            const x2 = bMidX + spread * 0.5;
+            const y1 = goDown ? a.bottom : a.top;
+            const y2 = goDown ? b.top - 3 : b.bottom + 3;
+            const dy = Math.max(18, Math.abs(y2 - y1) * 0.45);
+            const cy1 = goDown ? y1 + dy : y1 - dy;
+            const cy2 = goDown ? y2 - dy : y2 + dy;
+            const d = "M " + x1 + " " + y1 + " C " + x1 + " " + cy1 + ", " + x2 + " " + cy2 + ", " + x2 + " " + y2;
+            html += '<path class="erd-wire-base' + (active ? " active" : "") + (dim ? " dim" : "") + '" d="' + d + '" />';
+            html += '<path class="erd-wire-flow' + (active ? " active" : "") + (dim ? " dim" : "") + '" style="stroke:' + esc(relColor) + '" marker-end="' + marker + '" d="' + d + '" />';
+            html += '<circle class="erd-port-dot" style="stroke:' + esc(relColor) + '" cx="' + x1 + '" cy="' + y1 + '" r="4"></circle>';
+            const lx = (x1 + x2) / 2;
+            const ly = (y1 + y2) / 2 + idx * 22;
+            html += '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 10) + '" width="' + w + '" height="20"></rect>';
+            html += '<text class="wire-label-txt' + (active ? " active" : "") + '" x="' + lx + '" y="' + ly + '">' + esc(tag) + '</text>';
+            return;
+          }
           const goRight = b.left >= a.right - 10;
           const x1 = goRight ? a.right : a.left;
           const x2 = goRight ? b.left - 3 : b.right + 3;
