@@ -7,6 +7,7 @@ import {
   PRD_FILE,
   printVisualCard,
   readOptionalJson,
+  writeFileAtomic,
 } from "./common.mjs";
 
 export const STANDARD_PRD_SECTIONS = [
@@ -218,10 +219,9 @@ export function syncPrdVersions(paths, prdMarkdown, options = {}) {
   }
 
   if (dirty && existsSync(paths.dir)) {
-    writeFileSync(
+    writeFileAtomic(
       paths.prdVersions,
       JSON.stringify({ schemaVersion: 1, updatedAt: nowIso(), versions }, null, 2) + "\n",
-      "utf8",
     );
   }
   return { appVersion, versions };
@@ -238,8 +238,23 @@ export function parsePrdSections(raw) {
   const lines = String(raw || "").split(/\r?\n/);
   const sections = [];
   let current = null;
+  let inFence = false;
+  let fenceChar = "";
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (fenceMatch) {
+      const markerChar = fenceMatch[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = markerChar;
+      } else if (markerChar === fenceChar) {
+        inFence = false;
+        fenceChar = "";
+      }
+      continue;
+    }
+    if (inFence) continue;
     const m = /^##\s+(.+)$/.exec(line);
     if (m) {
       if (current) {
@@ -415,10 +430,11 @@ export function auditPrd(prdMarkdown, tasksData = null) {
   const missingFeatures = features
     .filter((f) => {
       const idMatch = f?.id && lowerPrd.includes(String(f.id).toLowerCase());
+      const nameMatch = f?.name && lowerPrd.includes(String(f.name).toLowerCase());
       const titleMatch = f?.title && lowerPrd.includes(String(f.title).toLowerCase());
-      return !idMatch && !titleMatch;
+      return !idMatch && !nameMatch && !titleMatch;
     })
-    .map((f) => f.title || f.id);
+    .map((f) => f.name || f.title || f.id);
 
   const checks = {
     hasBusinessGoals: secBodyLen("executive-summary") >= 20,

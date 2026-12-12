@@ -2,6 +2,20 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.4.0] - 2026-12-13
+
+### Added
+- **Universal 1-Command & 1-Prompt Multi-Agent Installer (`scripts/install.mjs`):** Added `npx --yes github:delvagestio/fullstack-studio` to auto-detect Antigravity, Claude Code, OpenAI Codex, and Cursor, install plugin/skill/hooks in one pass, install `miqdadbadjuber/anti-slop` globally (`-g -y`), and auto-configure Google Stitch MCP (plus OpenAI Codex `.agents/plugins/marketplace.json` catalog and `--use-env-ref`).
+- **Two-Way Live Board Notes (`.studio/notes.json`):** Added authenticated localhost `GET`/`POST /api/notes` endpoints in `lib/watch.mjs`, client auto-sync in `render-studio-ui.mjs`, and `studio.mjs notes [--clear <key> | --clear-all]` CLI so feedback written in `board.html` persists into `.studio/notes.json` for AI agents automatically.
+- **Safe CLI CRUD (`scripts/lib/crud.mjs`):** Added `feature add`, `task add`, `erd add-table`, and `erd add-relation` subcommands backed by atomic writes (`writeFileAtomic`) so agents never hand-edit large JSON arrays.
+- **Unified 6-Stage Transition Gate Checker (`scripts/lib/gate.mjs`):** Added `studio.mjs gate [--stage 2a|2b|3|4|5|6] [--strict] [--json]` evaluating PRD readiness, Anti-Slop `DESIGN.md`, ERD integrity, Stitch downloads, layer task completion, and `README.md` presence.
+- **Indexing Progress Visibility:** Surfaced `.studio/pending.json` vs `.studio/summaries.json` coverage in `studio.mjs status`, `gate`, and the `Wiki` view banner in `board.html`.
+
+### Changed & Fixed
+- **Clean New-Project Initialization:** `studio.mjs init` now initializes empty `techstack.json` and `erd.json` cleanly instead of seeding sample data (pass `--with-samples` if sample templates are wanted).
+- **Stitch Metadata & Dynamic `.stitch/` Watch Resilience:** `studio.mjs` now handles object-map `metadata.json`, `screenId`/`name` aliases, and nested `.stitch/designs/` subdirectories without duplicates, while `watch.mjs` dynamically attaches watchers when `.stitch/` is created after watch startup, recovers from transient `tasks.json` write glitches, validates `Host` headers, enforces `realpathSync` symlink containment + `Content-Security-Policy: sandbox allow-scripts` on Stitch HTML previews, and uses `timingSafeEqual` for `/api/shutdown`.
+- **Parser, DDL, Parallel Lock & UI Hardening:** Fixed `parsePrdSections` ignoring `##` inside fenced code blocks, `auditPrd` matching `feature.name`, `auditDesignMd` prioritizing swatch `name` over `role` text, `exportErdSql` supporting composite PKs + parent-first topological ordering + SQLite `serial`/`smallint`, strict concurrent unspecified-`files[]` lock enforcement in `checkFileCollision`, extended secret-skip filters in `index` (`.npmrc`, SSH private keys, `.tfstate`, `*credentials*.json`), entity-safe `highlightHtmlText`, compact app-synced PRD version `<select>` dropdown (`Version <appVersion>`), and single-line `.gate-tag` pills (`HTML Ready`).
+
 ## [1.3.3] - 2026-12-12
 
 ### Changed

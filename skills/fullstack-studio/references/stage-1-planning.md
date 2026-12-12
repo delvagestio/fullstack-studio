@@ -22,9 +22,9 @@ Use [resources/prd-template.md](../resources/prd-template.md) as the standard 7-
 6. 7-layer technical architecture, main data entities, authentication, and integrations.
 7. Release milestones, verification gates, and operational risks.
 
-**PRD Completeness Audit & User Revision Loop:**
-- Run `node $STUDIO prd --check` (or `--strict` before leaving Stage 1) to verify all 7 business chapters, Non-Goals, concrete acceptance criteria, and zero unresolved `...` / `TBD` placeholders.
-- Apply user-requested edits cleanly with `node $STUDIO prd --revise <chapter|slug> --content "..." [--title "..."] [--note "..."]` or add extra sections with `node $STUDIO prd --add-section "<Title>" --content "..."`, and review past changes via `node $STUDIO prd --history`. Users can also open the interactive **PRD** view in `.studio/board.html` to browse the Table of Contents, search across chapters, inspect the completeness banner, and write inline revision notes directly per chapter.
+- **PRD Completeness Audit & User Revision Loop:**
+- Run `node $STUDIO prd --check` (or `--strict` and `node $STUDIO gate --stage 2a --strict` before leaving Stage 1) to verify all 7 business chapters, Non-Goals, concrete acceptance criteria, and zero unresolved `...` / `TBD` placeholders.
+- Apply user-requested edits cleanly with `node $STUDIO prd --revise <chapter|slug> --content "..." [--title "..."] [--note "..."]` or add extra sections with `node $STUDIO prd --add-section "<Title>" --content "..."`, and review past changes via `node $STUDIO prd --history`. Users can also open the interactive **PRD** view in `.studio/board.html` to browse the Table of Contents, switch snapshots from the compact app-synced PRD version dropdown, search across chapters, and save inline revision notes directly per chapter (synced automatically into `.studio/notes.json` when Live Watch is active; inspect with `node $STUDIO notes`).
 
 When executing tasks later, read the PRD in a token-efficient way using:
 - `node $STUDIO prd --outline` to list chapters and character counts.
@@ -65,8 +65,8 @@ Complete the supporting project documents and interactive visual diagrams so the
 
 ## 1.5 Atomic Kanban Task Breakdown & Synced Roadmap
 
-1. Initialize `.studio/` with `node $STUDIO init --name "<Project Name>"` if it does not exist yet.
-2. Break all PRD features into `.studio/tasks.json` following [resources/tasks-schema.json](../resources/tasks-schema.json). Fill in the `subFeatures[]` list (2–6 concise sub-features) on each entry in `features[]` so the **Roadmap** map clearly shows the 4-column structure (*Project -> Feature -> Sub-Feature -> Tasks*). Set `phase` (1..N) and `layer` in order: `prototype` -> `frontend` -> `backend` -> `integration` -> `testing` -> `deploy` (plus `infra` if needed).
+1. Initialize `.studio/` with `node $STUDIO init --name "<Project Name>"` if it does not exist yet (creates clean empty `techstack.json` and `erd.json` by default).
+2. Add features and tasks safely with `node $STUDIO feature add` and `node $STUDIO task add` (or edit `.studio/tasks.json` following [resources/tasks-schema.json](../resources/tasks-schema.json)), plus `node $STUDIO erd add-table` and `erd add-relation` as needed. Fill in the `subFeatures[]` list (2–6 concise sub-features) on each entry in `features[]` so the **Roadmap** map clearly shows the 4-column structure (*Project -> Feature -> Sub-Feature -> Tasks*). Set `phase` (1..N) and `layer` in order: `prototype` -> `frontend` -> `backend` -> `integration` -> `testing` -> `deploy` (plus `infra` if needed).
 3. If the project already has `done` tasks, keep them. Do not delete or reset them without confirmation. **Roadmap Phase & Revision Discipline:** Never create a new phase (`phase + 1`) solely for revisions, bug fixes, or polish tweaks; attach `"kind": "revision"` tasks to the existing feature's phase and open a new phase only for new features. Whenever a feature or revision changes behavior, UI, or schema, also update `.studio/PRD.md` (`prd --revise`), `DESIGN.md` (`design --revise`), and `.studio/erd.json` (when new tables or columns are needed).
 4. Run `node $STUDIO erd --check --strict`, `node $STUDIO validate`, then `node $STUDIO roadmap` and `node $STUDIO status` to sync `.studio/ROADMAP.md`, `.studio/ERD.md`, `.studio/BOARD.md`, and the interactive workspace `.studio/board.html` (Roadmap, Tech Stack, ERD with SQL DDL & integrity check, Kanban with 12-specialist Studio Crew Arena, and Stitch Design with sync status, device filters, color swatches, modal Prev/Next, and inline revision notes across Stitch screens, `DESIGN.md`, and `PRD.md`).
 

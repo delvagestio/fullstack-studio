@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,7 @@ export const ERD_JSON_FILE = "erd.json";
 export const ERD_MD_FILE = "ERD.md";
 export const LESSONS_JSON_FILE = "lessons.json";
 export const LESSONS_MD_FILE = "LESSONS.md";
+export const NOTES_FILE = "notes.json";
 export const BOARD_HTML_FILE = "board.html";
 export const PENDING_FILE = "pending.json";
 export const SUMMARIES_FILE = "summaries.json";
@@ -30,6 +31,7 @@ export const VALID_STATUSES = new Set(["todo", "doing", "done", "failed"]);
 
 export const SKIP_DIRS = new Set([
   "node_modules", ".git", ".studio", ".kanban",
+  ".aws", ".ssh", ".gnupg", ".kube",
   ".next", ".nuxt", ".svelte-kit", ".astro", ".turbo", ".vercel",
   "dist", "build", "out", "coverage", "target", "vendor", "__pycache__", ".venv", "venv",
 ]);
@@ -73,6 +75,7 @@ export function getPaths(cwd = process.cwd(), preferInit = false) {
     erdMd: join(dir, ERD_MD_FILE),
     lessonsJson: join(dir, LESSONS_JSON_FILE),
     lessonsMd: join(dir, LESSONS_MD_FILE),
+    notes: join(dir, NOTES_FILE),
     boardHtml: join(dir, BOARD_HTML_FILE),
     pending: join(dir, PENDING_FILE),
     summaries: join(dir, SUMMARIES_FILE),
@@ -102,15 +105,45 @@ export function readTasks(paths) {
   }
 }
 
+export function writeFileAtomic(filePath, content) {
+  mkdirSync(dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    writeFileSync(tmpPath, content, "utf8");
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        renameSync(tmpPath, filePath);
+        return;
+      } catch (err) {
+        if ((err?.code === "EPERM" || err?.code === "EBUSY") && attempt < 2) continue;
+        break;
+      }
+    }
+    writeFileSync(filePath, content, "utf8");
+  } finally {
+    try {
+      if (existsSync(tmpPath)) unlinkSync(tmpPath);
+    } catch {}
+  }
+}
+
 export function readOptionalJson(filePath, fallback) {
   if (!existsSync(filePath)) return fallback;
   try {
     const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : fallback;
+    if (!parsed || typeof parsed !== "object") return fallback;
+    if (fallback && typeof fallback === "object" && !Array.isArray(fallback) && Array.isArray(parsed)) {
+      return fallback;
+    }
+    return parsed;
   } catch {
     return fallback;
   }
+}
+
+export function readTasksSafe(paths) {
+  return paths?.tasks && existsSync(paths.tasks) ? readOptionalJson(paths.tasks, null) : null;
 }
 
 export function readJsonObjectSafe(filePath) {
@@ -130,7 +163,8 @@ const BOOLEAN_FLAGS = new Set([
   "with-stitch", "with-antislop", "with-hook", "no-antislop", "no-stitch",
   "dry-run", "yes", "if-changed", "init", "studio", "outline", "check",
   "history", "versions", "detect", "sync", "roles",
-  "allow-unspecified-files", "synced", "use-env-ref", "help", "all",
+  "allow-unspecified-files", "synced", "use-env-ref", "help", "all", "with-samples", "exclusive",
+  "clear-all",
 ]);
 
 export function sameResolvedPath(a, b) {

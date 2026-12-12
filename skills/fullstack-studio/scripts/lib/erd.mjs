@@ -204,7 +204,12 @@ function mapSqlType(rawType, dialect) {
     if (lower === "uuid" || lower === "text" || lower.startsWith("varchar") || lower.startsWith("char") || lower.includes("timestamp") || lower === "jsonb" || lower === "json") {
       return "TEXT";
     }
-    if (lower === "integer" || lower === "int" || lower === "bigint" || lower === "boolean" || lower === "bool") {
+    if (
+      lower === "integer" || lower === "int" || lower === "bigint"
+      || lower === "smallint" || lower === "tinyint"
+      || lower === "serial" || lower === "bigserial" || lower === "smallserial"
+      || lower === "boolean" || lower === "bool"
+    ) {
       return "INTEGER";
     }
     if (lower.startsWith("numeric") || lower.startsWith("decimal") || lower === "real" || lower === "float" || lower === "double") {
@@ -226,9 +231,47 @@ function quoteIdent(name, dialect) {
 export function exportErdSql(erdData, dialectOverride) {
   const erd = erdData && typeof erdData === "object" ? erdData : { engine: "", tables: [], relations: [] };
   const dialect = resolveSqlDialect(dialectOverride, erd.engine);
-  const tables = Array.isArray(erd.tables) ? erd.tables : [];
+  const rawTables = Array.isArray(erd.tables) ? erd.tables : [];
   const relations = Array.isArray(erd.relations) ? erd.relations : [];
   const q = (id) => quoteIdent(id, dialect);
+
+  const idToName = new Map();
+  const tableKeyByRef = new Map();
+  rawTables.forEach((t, idx) => {
+    const tName = t.name || t.id || `table_${idx + 1}`;
+    if (t.id) {
+      idToName.set(String(t.id), tName);
+      tableKeyByRef.set(String(t.id), idx);
+    }
+    if (t.name) {
+      idToName.set(String(t.name), tName);
+      tableKeyByRef.set(String(t.name), idx);
+    }
+  });
+
+  // Topological sort so parent tables appear before dependent child tables
+  const sortedTables = [];
+  const visited = new Set();
+  const visiting = new Set();
+  const visitTable = (idx) => {
+    if (visited.has(idx) || visiting.has(idx)) return;
+    visiting.add(idx);
+    const t = rawTables[idx];
+    for (const c of t?.columns ?? []) {
+      if (c?.fk && String(c.fk).includes(".")) {
+        const refTbl = String(c.fk).split(".")[0].trim();
+        const depIdx = tableKeyByRef.get(refTbl);
+        if (depIdx !== undefined && depIdx !== idx) {
+          visitTable(depIdx);
+        }
+      }
+    }
+    visiting.delete(idx);
+    visited.add(idx);
+    sortedTables.push(t);
+  };
+  for (let i = 0; i < rawTables.length; i++) visitTable(i);
+  const tables = sortedTables;
 
   const relRuleByFk = new Map();
   for (const r of relations) {
@@ -248,21 +291,28 @@ export function exportErdSql(erdData, dialectOverride) {
     if (t.comment) lines.push(`-- ${tName}: ${t.comment}`);
     lines.push(`CREATE TABLE ${q(tName)} (`);
 
+    const cols = Array.isArray(t.columns) ? t.columns : [];
+    const pkCols = cols.filter((c) => c.pk);
+    const compositePk = pkCols.length > 1;
     const defs = [];
     const fkClauses = [];
-    for (const c of t.columns ?? []) {
+    for (const c of cols) {
       const colSql = [`  ${q(c.name)} ${mapSqlType(c.type, dialect)}`];
-      if (c.pk) colSql.push("PRIMARY KEY");
-      if (!c.nullable && !c.pk) colSql.push("NOT NULL");
+      if (c.pk && !compositePk) colSql.push("PRIMARY KEY");
+      if (!c.nullable && (!c.pk || compositePk)) colSql.push("NOT NULL");
       if (c.unique && !c.pk) colSql.push("UNIQUE");
       defs.push(colSql.join(" "));
 
       if (c.fk && String(c.fk).includes(".")) {
         const [refTbl, refCol] = String(c.fk).split(".");
+        const resolvedRefTbl = idToName.get(refTbl.trim()) || refTbl.trim();
         const onDelete = c.onDelete || relRuleByFk.get(`${t.id}.${c.name}`) || relRuleByFk.get(`${tName}.${c.name}`);
         const delClause = onDelete ? ` ON DELETE ${String(onDelete).toUpperCase()}` : "";
-        fkClauses.push(`  FOREIGN KEY (${q(c.name)}) REFERENCES ${q(refTbl)} (${q(refCol)})${delClause}`);
+        fkClauses.push(`  FOREIGN KEY (${q(c.name)}) REFERENCES ${q(resolvedRefTbl)} (${q(refCol.trim())})${delClause}`);
       }
+    }
+    if (compositePk) {
+      defs.push(`  PRIMARY KEY (${pkCols.map((c) => q(c.name)).join(", ")})`);
     }
 
     const allDefs = [...defs, ...fkClauses];

@@ -43,6 +43,8 @@ export function renderStudioHtml(paths, data, extras = {}) {
     prdRevisions: Array.isArray(extras.prdRevisions) ? extras.prdRevisions : [],
     prdVersions: Array.isArray(extras.prdVersions) ? extras.prdVersions : [],
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
+    indexProgress: extras.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 },
+    workspaceNotes: extras.workspaceNotes && typeof extras.workspaceNotes === "object" ? extras.workspaceNotes : {},
     designMd: extras.designMd || "",
     designCheck: extras.designCheck || null,
     designSync: extras.designSync || null,
@@ -361,7 +363,29 @@ ${renderStudioStyles()}
       try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
     }
 
+    function isLiveHttpWatch() {
+      return window.location.protocol === "http:" || window.location.protocol === "https:";
+    }
+
     function loadNotes() { return loadJsonStore(NOTES_KEY, {}); }
+
+    function mergeWorkspaceNotes(serverNotes) {
+      if (!serverNotes || typeof serverNotes !== "object") return;
+      const cur = loadNotes();
+      let changed = false;
+      Object.entries(serverNotes).forEach(([k, val]) => {
+        if (!val || typeof val !== "object" || !String(val.text || "").trim()) return;
+        const existing = cur[k];
+        if (!existing || !existing.updatedAt || (val.updatedAt && String(val.updatedAt) > String(existing.updatedAt))) {
+          cur[k] = { label: val.label || k, text: String(val.text).trim(), updatedAt: val.updatedAt || new Date().toISOString() };
+          changed = true;
+        }
+      });
+      if (changed) {
+        saveJsonStore(NOTES_KEY, cur);
+        updateNoteCountUI();
+      }
+    }
 
     function saveNote(key, label, text) {
       const notes = loadNotes();
@@ -371,8 +395,19 @@ ${renderStudioStyles()}
       else notes[key] = { label: label, text: clean, updatedAt: new Date().toISOString() };
       saveJsonStore(NOTES_KEY, notes);
       updateNoteCountUI();
-      announce(clean ? "Note saved." : "Note deleted.");
+      if (isLiveHttpWatch()) {
+        fetch("/api/notes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: key, label: label, text: clean }),
+        }).catch(() => {});
+        announce(clean ? "Note synced to .studio/notes.json." : "Note removed from .studio/notes.json.");
+      } else {
+        announce(clean ? "Note saved." : "Note deleted.");
+      }
     }
+
+    mergeWorkspaceNotes(DATA.workspaceNotes);
 
     function getNoteText(key) {
       if (draftNotesMap.has(key)) return draftNotesMap.get(key);
@@ -2988,7 +3023,10 @@ ${renderStudioStyles()}
       const re = new RegExp("(" + escRegExpClient(query) + ")", "gi");
       return String(htmlStr || "").split(/(<[^>]+>)/g).map((part) => {
         if (!part || part.charAt(0) === "<") return part;
-        return part.replace(re, '<mark class="doc-hl">$1</mark>');
+        return part.split(/(&(?:#\\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);)/g).map((seg) => {
+          if (!seg || seg.charAt(0) === "&") return seg;
+          return seg.replace(re, '<mark class="doc-hl">$1</mark>');
+        }).join("");
       }).join("");
     }
 
@@ -3452,9 +3490,18 @@ ${renderStudioStyles()}
         });
         bindInlineNoteActions(bodyEl, openPrdEditors, () => renderDocView("prd"), "(Please review or revise this PRD chapter)");
       } else if (mode === "wiki") {
-        bodyEl.className = "doc-box";
+        bodyEl.className = "prd-shell";
+        const idxProg = DATA.indexProgress && typeof DATA.indexProgress === "object"
+          ? DATA.indexProgress
+          : { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 };
+        const idxBannerHtml = (idxProg.pendingFiles > 0 || idxProg.summarizedFiles > 0)
+          ? '<div class="prd-version-bar" role="region" aria-label="Codebase indexing progress">' +
+              '<div class="prd-version-left"><span class="prd-version-title">Codebase Index</span></div>' +
+              '<div class="prd-ver-meta"><span>' + esc(idxProg.summarizedFiles) + ' / ' + esc(idxProg.pendingFiles) + ' files summarized (' + esc(idxProg.coveragePct) + '%)</span></div>' +
+            '</div>'
+          : '';
         if (!DATA.wikiPages.length) {
-          bodyEl.innerHTML = renderEmptyGuideCard(
+          bodyEl.innerHTML = idxBannerHtml + renderEmptyGuideCard(
             "No Codebase Wiki Pages Yet",
             "Codebase Wiki explains the architecture, modules, and flows in .studio/wiki/ so both founders and engineers share context.",
             "Please scan this codebase and write overview architecture pages inside .studio/wiki/, then run node studio.mjs board."
@@ -3468,7 +3515,7 @@ ${renderStudioStyles()}
         tabsEl.querySelectorAll("button").forEach((b) => {
           b.addEventListener("click", () => { activeWikiIndex = Number(b.dataset.wiki); renderDocView("wiki"); });
         });
-        bodyEl.innerHTML = renderMarkdown(DATA.wikiPages[activeWikiIndex].content, { highlightQuery: q });
+        bodyEl.innerHTML = idxBannerHtml + '<div class="doc-box">' + renderMarkdown(DATA.wikiPages[activeWikiIndex].content, { highlightQuery: q }) + '</div>';
       }
     }
 
@@ -4136,6 +4183,7 @@ ${renderStudioStyles()}
             })
             .then((next) => {
               DATA = next;
+              mergeWorkspaceNotes(DATA.workspaceNotes);
               syncHeaderAndCounts();
               rerenderCurrentView();
               markConnected();
@@ -4151,6 +4199,7 @@ ${renderStudioStyles()}
         es.addEventListener("state", (ev) => {
           try {
             DATA = JSON.parse(ev.data);
+            mergeWorkspaceNotes(DATA.workspaceNotes);
             syncHeaderAndCounts();
             rerenderCurrentView();
             markConnected();

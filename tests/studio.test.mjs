@@ -69,6 +69,11 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
     for (const f of ["PRD.md", "tasks.json", "techstack.json", "erd.json", "ERD.md", "lessons.json", "LESSONS.md", "ROADMAP.md", "BOARD.md", "board.html"]) {
       assert.ok(existsSync(join(studioOut, f)), `Missing initialized file: ${f}`);
     }
+    // Clean new-project init must NOT seed sample techstack layers or ERD tables unless --with-samples is passed
+    const cleanTs = JSON.parse(readFileSync(join(studioOut, "techstack.json"), "utf8"));
+    const cleanErd = JSON.parse(readFileSync(join(studioOut, "erd.json"), "utf8"));
+    assert.equal(cleanTs.layers.length, 0, "Clean init must scaffold empty techstack layers");
+    assert.equal(cleanErd.tables.length, 0, "Clean init must scaffold empty erd tables");
     for (const forbidden of ["flow.json", "FLOW.md"]) {
       assert.ok(!existsSync(join(studioOut, forbidden)), `Forbidden file should not exist: ${forbidden}`);
     }
@@ -120,7 +125,7 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "<main class=\"main\" id=\"mainContent\"", "<h1 class=\"brand-title\"", "skip-link", ":focus-visible",
       "aria-live=\"polite\"", "pointerdown", "touch-action: none", "sidebarBackdrop",
       "motionToggleBtn", "sidebar-motion-btn", "sidebar-top-actions", "detailLensBtn", "helpBtn", "sseErrorBanner", "draftNotesMap",
-      "cssEscapeAttr", "table-scroll", "search-active-banner",
+      "cssEscapeAttr", "table-scroll", "search-active-banner", "mergeWorkspaceNotes", "/api/notes", "indexProgress",
       "sidebarTocTree", "toc-tree", "sidebar-bottom-panel", "renderSidebarToc",
       "Project Contents", "Codebase Wiki", "Task Kanban", "Deploy Tasks",
       "radial-gradient(circle, var(--canvas-dot)", "#141b31",
@@ -219,9 +224,53 @@ test("Watch server health, SSE updates, traversal/malformed URL defenses, and st
     const traversalRes = await httpRequest(`http://127.0.0.1:${watchPort}/.stitch/designs/%2e%2e/designs-evil/secret.txt`);
     assert.equal(traversalRes.status, 404);
 
-    // Valid design file must return 200
+    // Valid design file must return 200 with sandbox CSP + security headers
     const validRes = await httpRequest(`http://127.0.0.1:${watchPort}/.stitch/designs/ok.html`);
     assert.equal(validRes.status, 200);
+    assert.ok(String(validRes.headers["content-security-policy"] || "").includes("sandbox allow-scripts"));
+    assert.equal(validRes.headers["x-content-type-options"], "nosniff");
+
+    // Security: invalid Host header must return 403
+    const badHostRes = await new Promise((done, reject) => {
+      const req = http.request({
+        hostname: "127.0.0.1",
+        port: watchPort,
+        path: "/api/health",
+        method: "GET",
+        headers: { Host: "evil.example:4173" },
+      }, (res) => {
+        res.resume();
+        done(res.statusCode);
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    assert.equal(badHostRes, 403);
+
+    // Two-way Live Watch notes API (`POST /api/notes` -> `.studio/notes.json` -> `studio.mjs notes --json`)
+    const postNoteRes = await new Promise((done, reject) => {
+      const bodyStr = JSON.stringify({ key: "prd:sec-overview", label: "PRD Overview", text: "Clarify KPI metric targets" });
+      const req = http.request({
+        hostname: "127.0.0.1",
+        port: watchPort,
+        path: "/api/notes",
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(bodyStr) },
+      }, (res) => {
+        let b = "";
+        res.on("data", (c) => { b += c; });
+        res.on("end", () => done({ status: res.statusCode, body: JSON.parse(b) }));
+      });
+      req.on("error", reject);
+      req.write(bodyStr);
+      req.end();
+    });
+    assert.equal(postNoteRes.status, 200);
+    assert.equal(postNoteRes.body.ok, true);
+    assert.equal(postNoteRes.body.count, 1);
+    const cliNotes = JSON.parse(runStudio(testDir, ["notes", "--json"]));
+    assert.equal(cliNotes.total, 1);
+    assert.equal(cliNotes.entries["prd:sec-overview"].text, "Clarify KPI metric targets");
 
     // SSE real-time push
     await new Promise((done, reject) => {
@@ -276,7 +325,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.3.3");
+    assert.equal(agManifest.version, "1.4.0");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -770,8 +819,9 @@ test("ERD audit (--check/--strict), SQL DDL export, and Studio Crew parallel loc
   try {
     runStudio(testDir, ["init", "--name", "Crew & ERD App"]);
     const studioOut = join(testDir, ".studio");
+    copyFileSync(join(SKILL_DIR, "resources", "erd-schema.json"), join(studioOut, "erd.json"));
 
-    // 1. Valid default erd.json check & SQL export across Postgres, MySQL, SQLite
+    // 1. Valid sample erd.json check & SQL export across Postgres, MySQL, SQLite
     const erdOk = JSON.parse(runStudio(testDir, ["erd", "--check", "--strict", "--json"]));
     assert.equal(erdOk.ready, true);
     assert.equal(erdOk.errors.length, 0);
@@ -922,5 +972,128 @@ test("Universal 1-command installer (scripts/install.mjs) installs all detected 
     assert.ok(existsSync(join(fakeHome, ".codex", "config.toml")));
   } finally {
     rmSync(fakeHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Workflow Wave 1 & 2: secret index guard, Stitch object map, fenced PRD, contrast/DDL fixes, CLI CRUD, and stage gates", () => {
+  const testDir = makeTempDir("studio-wave12");
+  try {
+    runStudio(testDir, ["init", "--name", "Wave Workflow App"]);
+    const studioOut = join(testDir, ".studio");
+
+    // 1. Hardened secret skipping in index
+    mkdirSync(join(testDir, "src"), { recursive: true });
+    mkdirSync(join(testDir, ".aws"), { recursive: true });
+    writeFileSync(join(testDir, "src", "server.ts"), "export const ok = true;\n", "utf8");
+    writeFileSync(join(testDir, ".ENV"), "SECRET=1\n", "utf8");
+    writeFileSync(join(testDir, ".npmrc"), "//registry/:_authToken=secret\n", "utf8");
+    writeFileSync(join(testDir, "id_rsa"), "PRIVATE KEY\n", "utf8");
+    writeFileSync(join(testDir, "gcp-service-account.json"), '{"private_key":"secret"}', "utf8");
+    writeFileSync(join(testDir, "terraform.tfstate"), '{"resources":[]}', "utf8");
+    writeFileSync(join(testDir, ".aws", "credentials"), "[default]\n", "utf8");
+
+    const indexed = JSON.parse(runStudio(testDir, ["index", "--json"]));
+    assert.deepEqual(indexed.files.map((f) => f.path), ["src/server.ts"]);
+    writeFileSync(join(studioOut, "summaries.json"), JSON.stringify({ "src/server.ts": { sha256: indexed.files[0].sha256, summary: "Main server entry module." } }), "utf8");
+    const statusProg = JSON.parse(runStudio(testDir, ["status", "--json"]));
+    assert.equal(statusProg.indexProgress.pendingFiles, 1);
+    assert.equal(statusProg.indexProgress.summarizedFiles, 1);
+    assert.equal(statusProg.indexProgress.coveragePct, 100);
+
+    // 2. CLI CRUD: feature add, task add, erd add-table, erd add-relation
+    const featRes = JSON.parse(runStudio(testDir, ["feature", "add", "--id", "billing", "--name", "Billing Engine", "--phase", "1", "--sub", "Invoices|Webhooks", "--json"]));
+    assert.equal(featRes.feature.id, "billing");
+    runStudio(testDir, ["task", "add", "--ref", "billing/invoice-ui", "--title", "Build invoice table UI", "--layer", "frontend", "--files", "src/invoices.tsx", "--json"]);
+    runStudio(testDir, ["task", "add", "--ref", "billing/invoice-api", "--title", "Build invoice API", "--layer", "backend", "--files", "src/api.ts", "--json"]);
+
+    // Composite PK + child before parent + table.id FK resolution + SQLite serial mapping
+    runStudio(testDir, ["erd", "add-table", "--id", "order_items", "--name", "order_items", "--cols", "order_id:uuid:pk:fk=orders_tbl.id,item_id:serial:pk", "--comment", "Order line items"]);
+    runStudio(testDir, ["erd", "add-table", "--id", "orders_tbl", "--name", "orders_tbl", "--cols", "id:uuid:pk,code:text:unique", "--comment", "Orders parent"]);
+    runStudio(testDir, ["erd", "add-relation", "--from", "orders_tbl", "--to", "order_items", "--to-col", "order_id", "--cardinality", "1:N", "--on-delete", "CASCADE"]);
+    const ddlOut = runStudio(testDir, ["erd", "--export-sql", "--dialect", "sqlite"]);
+    assert.ok(ddlOut.indexOf('CREATE TABLE "orders_tbl"') < ddlOut.indexOf('CREATE TABLE "order_items"'), "Parent table must appear before child table in DDL");
+    assert.ok(ddlOut.includes('PRIMARY KEY ("order_id", "item_id")'), "Composite PK must emit table-level PRIMARY KEY");
+    assert.ok(ddlOut.includes('"item_id" INTEGER'), "SQLite serial must map to INTEGER");
+
+    // 3. Fenced code block in PRD must NOT split chapters + Design Ink contrast classification
+    writeFileSync(join(studioOut, "PRD.md"), [
+      "# PRD — Wave Workflow App",
+      "## 1. Executive Summary & Business Goals",
+      "- Billing Engine automates monthly B2B invoices and cuts billing delay below 24h.",
+      "```markdown",
+      "## Fake Heading Inside Code Fence",
+      "```",
+      "## 2. Target Users, Personas & Roles",
+      "- Finance ops and workspace admins manage invoice approval workflows.",
+      "## 3. Scope, Business Rules & Non-Goals",
+      "- **Explicit Non-Goals (Out of Scope for This Cycle):** Multi-currency FX ledger deferred.",
+      "## 4. Functional Requirements & User Flows",
+      "- Billing Engine workflow: admin issues invoice, system exports PDF.",
+      "- [ ] Issue and verify invoice totals atomically",
+      "## 5. UX Direction & Visual Design (DESIGN.md -> Stitch)",
+      "- Clean ledger dashboard prototype in Stitch.",
+      "## 6. Technical Architecture, Data Model & Security",
+      "- Next.js UI + PostgreSQL database + Argon2id sessions.",
+      "## 7. Release Milestones, Testing & Risks",
+      "- Gate check before production deployment.",
+    ].join("\n"), "utf8");
+    const prdParsed = JSON.parse(runStudio(testDir, ["prd", "--outline", "--json"]));
+    assert.equal(prdParsed.length, 7, "Fenced code block ## heading must NOT split PRD chapters");
+    const prdCheckRes = JSON.parse(runStudio(testDir, ["prd", "--check", "--strict", "--json"]));
+    assert.equal(prdCheckRes.checks.featureAlignment, true);
+
+    writeFileSync(join(testDir, "DESIGN.md"), [
+      "# Design System: Wave Workflow App",
+      "## 1. Visual Theme, Atmosphere & Business Purpose",
+      "- **Business & Conversion Goal:** Speed up invoice review accuracy.",
+      "- **Target Persona Fit:** Finance operations team.",
+      "- **Product Personality & Mood:** Calm ledger slate.",
+      "## 2. Color Palette & Functional Roles",
+      "- **Canvas** (`#F8FAFC`): Primary page surface",
+      "- **Elevated Surface** (`#FFFFFF`): Card surface",
+      "- **Primary Ink** (`#0F172A`): High-contrast primary copy against Canvas and Card surfaces",
+      "- **Muted Steel** (`#475569`): Secondary labels",
+      "- **Accent Teal** (`#0F766E`): Primary CTA accent",
+      "## 3. Typography Rules",
+      "- Geist Sans 14px body with tabular-nums on financial totals.",
+      "## 4. Component Stylings & Interactive States",
+      "- Crisp 1px borders, skeletal loading placeholders, inline validation errors.",
+      "## 5. Layout, Rhythm & Mobile Responsiveness",
+      "- Responsive collapse under 768px with 44px touch targets.",
+      "## 6. Motion & Micro-Interactions",
+      "- Animate transform and opacity only, honoring prefers-reduced-motion.",
+      "## 7. Anti-Slop Guardrails (Never-Do Rules)",
+      "- Zero pure black surfaces and zero neon gradients.",
+      "## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)",
+      "- Billing Ledger (`DESKTOP`): main invoice approval table.",
+    ].join("\n"), "utf8");
+    const designCheckRes = JSON.parse(runStudio(testDir, ["design", "--check", "--strict", "--json"]));
+    assert.equal(designCheckRes.ready, true);
+    assert.ok(designCheckRes.contrastChecks.some((c) => c.fgName === "Primary Ink" && c.passesAA), "Primary Ink must be classified as foreground even when role mentions Canvas/Card");
+
+    // 4. Stitch object-map metadata + subdirectory screen detection
+    mkdirSync(join(testDir, ".stitch", "designs", "billing"), { recursive: true });
+    writeFileSync(join(testDir, ".stitch", "designs", "billing", "scr-bill.html"), "<html><body>Billing &amp; Ledger</body></html>", "utf8");
+    writeFileSync(join(testDir, ".stitch", "metadata.json"), JSON.stringify({
+      projectId: "proj-obj",
+      screens: {
+        "scr-bill": { title: "Billing Screen", deviceType: "DESKTOP", width: 1440, height: 900 },
+      },
+    }), "utf8");
+    runStudio(testDir, ["board"]);
+
+    // 5. Stage gate checker: 2a & 2b should PASS, 3 should WAIT on unfinished frontend task
+    const gateReport = JSON.parse(runStudio(testDir, ["gate", "--json"]));
+    assert.equal(gateReport.gates.find((g) => g.id === "2a").ready, true);
+    assert.equal(gateReport.gates.find((g) => g.id === "2b").ready, true);
+    assert.equal(gateReport.gates.find((g) => g.id === "3").ready, false);
+
+    // 6. Enforce unspecified files[] lock between concurrent workers when not allowed
+    runStudio(testDir, ["task", "add", "--ref", "billing/unspec-a", "--title", "Unspec A", "--layer", "frontend"]);
+    runStudio(testDir, ["task", "add", "--ref", "billing/unspec-b", "--title", "Unspec B", "--layer", "frontend"]);
+    runStudio(testDir, ["start", "billing/unspec-a", "--parallel", "--agent", "fe-1"]);
+    assert.throws(() => runStudio(testDir, ["start", "billing/unspec-b", "--parallel", "--agent", "fe-2"]), /unspecified/i);
+  } finally {
+    rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

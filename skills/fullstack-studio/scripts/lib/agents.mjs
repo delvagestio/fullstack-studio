@@ -233,8 +233,9 @@ export function normalizeFilePath(filePath) {
 /**
  * Checks whether starting `candidateTask` in parallel conflicts with currently `doing` tasks.
  */
-export function checkFileCollision(activeTasks, candidateTask) {
+export function checkFileCollision(activeTasks, candidateTask, options = {}) {
   const active = Array.isArray(activeTasks) ? activeTasks : [];
+  const allowUnspecified = Boolean(options?.allowUnspecifiedFiles);
   const candidateExclusive = Boolean(candidateTask?.exclusive);
   const candidateFiles = Array.isArray(candidateTask?.files)
     ? candidateTask.files.map(normalizeFilePath).filter(Boolean)
@@ -260,6 +261,15 @@ export function checkFileCollision(activeTasks, candidateTask) {
     const activeFiles = new Set(
       (Array.isArray(a?.files) ? a.files : []).map(normalizeFilePath).filter(Boolean),
     );
+    if (!allowUnspecified && active.length > 0 && (candidateFiles.length === 0 || activeFiles.size === 0)) {
+      return {
+        blocked: true,
+        unspecifiedFiles: true,
+        reason: "unspecified files[] cannot run concurrently without --allow-unspecified-files or --force",
+        conflictingRef: a.ref,
+        overlappingFiles: [],
+      };
+    }
     const overlaps = candidateFiles.filter((f) => activeFiles.has(f));
     if (overlaps.length > 0) {
       return {

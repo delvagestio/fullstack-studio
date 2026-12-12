@@ -390,12 +390,16 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 
 | Command | Purpose |
 | --- | --- |
-| `init [--name "App"]` | Create the `.studio/` workspace |
-| `index [--if-changed] [--json]` | Two-stage local code scan |
+| `init [--name "App"] [--with-samples]` | Create a clean `.studio/` workspace (`--with-samples` copies sample Stack/ERD) |
+| `index [--if-changed] [--json]` | Two-stage local code scan (`pending.json` -> `summaries.json` progress) |
 | `prd --outline` / `--section <n>` / `--check [--strict]` / `--revise <id> [--app-version <ver>]` / `--add-section <title>` / `--history` / `--versions` | Read, audit, version, or revise the 7-chapter business PRD |
 | `design --init [--studio]` / `--outline` / `--revise <id>` / `--check [--strict]` / `--history` | Generate, revise, or audit a business-aligned anti-slop `DESIGN.md` before pushing to Stitch MCP |
 | `techstack [--detect \| --sync] [--json]` | Inspect, auto-detect dynamic topology, or sync `.studio/techstack.json` |
-| `erd [--check [--strict] \| --export-sql [--dialect postgres\|mysql\|sqlite] [--out <file>]]` | Validate ERD integrity (PK/FK/relations/indexes) or export SQL DDL |
+| `erd [--check [--strict] \| --export-sql [--dialect postgres\|mysql\|sqlite] [--out <file>]]` | Validate ERD integrity (PK/FK/relations/indexes) or export topological SQL DDL |
+| `erd add-table` / `erd add-relation` | Add or update ERD tables and relations atomically without hand-editing JSON |
+| `feature add` / `task add` | Add Roadmap features and Kanban tasks atomically with automatic position order |
+| `gate [--stage 2a\|2b\|3\|4\|5\|6] [--strict] [--json]` | Evaluate 6-stage workflow transition readiness and blocking checks |
+| `notes [--clear <key> \| --clear-all] [--json]` | Inspect or clear board feedback notes synced two-way from `.studio/notes.json` |
 | `roadmap [--json]` | Sync `ROADMAP.md` (`Feature x Phase Matrix`) and render the board |
 | `board` | Re-render `board.html` |
 | `watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]` | Start, inspect, or stop the live localhost SSE server |

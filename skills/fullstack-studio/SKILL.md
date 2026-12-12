@@ -74,8 +74,10 @@ Resolve `$STUDIO` for your installed platform and always run it from the target 
 
 Core commands:
 
-- `node $STUDIO init [--name "App"]`: Initialize `.studio/` (7-chapter `PRD.md`, `techstack.json`, `erd.json`, `ERD.md`, `lessons.json`, `LESSONS.md`, `tasks.json`, `ROADMAP.md`, `BOARD.md`, `board.html`, `wiki/`).
-- `node $STUDIO index [--if-changed] [--json]`: Stage-1 code scan into `.studio/pending.json` (skips secret and build files).
+- `node $STUDIO init [--name "App"] [--with-samples]`: Initialize clean `.studio/` workspace (`techstack.json` & `erd.json` start empty unless `--with-samples` is passed).
+- `node $STUDIO index [--if-changed] [--json]`: Stage-1 code scan into `.studio/pending.json` (skips secret and build files; coverage tracked with `.studio/summaries.json` in `status`, `gate`, and the `Wiki` view).
+- `node $STUDIO feature add` / `task add` / `erd add-table` / `erd add-relation`: Atomically add features, tasks, ERD tables, or ERD relations without hand-editing JSON arrays.
+- `node $STUDIO gate [--stage 2a|2b|3|4|5|6] [--strict] [--json]` / `node $STUDIO notes [--clear <key> | --clear-all] [--json]`: Evaluate workflow transition gates and read/clear user feedback notes synced two-way from `.studio/notes.json`.
 - `node $STUDIO prd [--outline | --section <id> | --check [--strict] | --revise <id> --content "..." | --add-section "<Title>" --content "..." | --history]`: Read PRD cheaply, audit completeness, or apply tracked chapter revisions.
 - `node $STUDIO design [--init [--studio] | --outline | --revise <id> --content "..." | --check [--strict] | --history] [--json]`: Generate a business-aligned, anti-slop `DESIGN.md` from PRD in Stage 1.6, apply tracked revisions, or audit WCAG contrast & anti-slop rules before pushing to Stitch MCP.
 - `node $STUDIO techstack [--detect | --sync] [--json]`: Inspect, auto-detect from manifests/PRD with real versions & dynamic topology (`fullstack-server`, `baas-serverless`, `monolith-ssr`, `static-site`, `local-first`), or sync `.studio/techstack.json`.

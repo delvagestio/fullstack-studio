@@ -12,6 +12,7 @@ import {
   LAYER_ORDER,
   LESSONS_JSON_FILE,
   LESSONS_MD_FILE,
+  NOTES_FILE,
   nowIso,
   parseFlags,
   PENDING_FILE,
@@ -19,6 +20,7 @@ import {
   printVisualCard,
   readOptionalJson,
   readTasks,
+  readTasksSafe,
   renderProgressBar,
   RESOURCES_DIR,
   ROADMAP_FILE,
@@ -30,10 +32,13 @@ import {
   TECHSTACK_JSON_FILE,
   VALID_STATUSES,
   WIKI_DIR,
+  writeFileAtomic,
 } from "./lib/common.mjs";
+import { cmdFeature, cmdTask, cmdErdMutate } from "./lib/crud.mjs";
 import { cmdDesign, auditDesignMd, findDesignMdPath } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
+import { cmdGate } from "./lib/gate.mjs";
 import { auditPrd, cmdPrd, resolvePrdPath, syncPrdVersions } from "./lib/prd.mjs";
 import { cmdTechStack, detectTechStack } from "./lib/techstack.mjs";
 import { cmdStop, cmdWatch, cmdWatchStatus } from "./lib/watch.mjs";
@@ -49,63 +54,99 @@ import {
 } from "./lib/agents.mjs";
 import { renderStudioHtml } from "./render-studio-ui.mjs";
 
-function readTasksSafe(paths) {
-  return existsSync(paths.tasks) ? readOptionalJson(paths.tasks, null) : null;
-}
-
 function syncBoardIfTasksExist(paths) {
   const existing = readTasksSafe(paths);
   if (existing) writeAllOutputs(paths, existing);
 }
 
+function normalizeStitchScreens(stitchMeta) {
+  const raw = stitchMeta?.screens;
+  if (Array.isArray(raw)) {
+    return raw.filter((s) => s && typeof s === "object");
+  }
+  if (raw && typeof raw === "object") {
+    return Object.entries(raw).map(([key, val]) => (
+      val && typeof val === "object" ? { id: val.id || val.screenId || key, ...val } : { id: key }
+    ));
+  }
+  return [];
+}
+
+function collectDesignFiles(dir, prefix = "", depth = 0, out = []) {
+  if (!existsSync(dir) || depth > 2) return out;
+  for (const f of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const relName = prefix ? `${prefix}/${f.name}` : f.name;
+    const fullPath = join(dir, f.name);
+    if (f.isDirectory()) {
+      collectDesignFiles(fullPath, relName, depth + 1, out);
+    } else if (f.isFile()) {
+      out.push({ relName, fullPath, fileName: f.name });
+    }
+  }
+  return out;
+}
+
+function encodePosixPath(relPath) {
+  return String(relPath || "")
+    .split("/")
+    .map((seg) => encodeURIComponent(seg))
+    .join("/");
+}
+
 function loadDesignPages(paths) {
   const stitchMeta = readOptionalJson(paths.stitchMeta, null);
   const filesOnDisk = new Map();
-  if (existsSync(paths.stitchDesigns)) {
-    for (const f of readdirSync(paths.stitchDesigns, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (!f.isFile()) continue;
-      const ext = extname(f.name).toLowerCase();
-      const base = basename(f.name, ext);
-      if (!filesOnDisk.has(base)) filesOnDisk.set(base, {});
-      const entry = filesOnDisk.get(base);
-      const fullPath = join(paths.stitchDesigns, f.name);
-      if (ext === ".html" || ext === ".htm") {
-        entry.htmlFile = `.stitch/designs/${f.name}`;
-        try {
-          entry.html = readFileSync(fullPath, "utf8").replace(/^\uFEFF/, "");
-        } catch {}
-      } else if ([".png", ".jpg", ".jpeg", ".webp", ".svg"].includes(ext)) {
-        entry.imagePath = `../.stitch/designs/${f.name}`;
-      }
+  const baseLookup = new Map();
+  const orderedEntries = [];
+  for (const item of collectDesignFiles(paths.stitchDesigns)) {
+    const ext = extname(item.fileName).toLowerCase();
+    const relNoExt = item.relName.slice(0, item.relName.length - ext.length);
+    const baseNoExt = basename(item.fileName, ext);
+    let entry = filesOnDisk.get(relNoExt);
+    if (!entry) {
+      entry = { canonicalId: relNoExt, baseKey: baseNoExt };
+      filesOnDisk.set(relNoExt, entry);
+      if (!baseLookup.has(baseNoExt)) baseLookup.set(baseNoExt, entry);
+      orderedEntries.push(entry);
+    }
+    if (ext === ".html" || ext === ".htm") {
+      entry.htmlFile = `.stitch/designs/${encodePosixPath(item.relName)}`;
+      try {
+        entry.html = readFileSync(item.fullPath, "utf8").replace(/^\uFEFF/, "");
+      } catch {}
+    } else if ([".png", ".jpg", ".jpeg", ".webp", ".svg"].includes(ext)) {
+      entry.imagePath = `../.stitch/designs/${encodePosixPath(item.relName)}`;
     }
   }
 
   const pages = [];
-  const usedKeys = new Set();
-  const projectUrl = stitchMeta?.projectUrl || "";
+  const usedEntries = new Set();
+  const projectUrl = stitchMeta?.projectUrl || stitchMeta?.url || "";
 
-  for (const s of stitchMeta?.screens ?? []) {
-    const id = String(s.id || "");
-    const disk = filesOnDisk.get(id) || filesOnDisk.get(basename(id)) || {};
-    if (id) usedKeys.add(id);
+  for (const s of normalizeStitchScreens(stitchMeta)) {
+    const rawId = String(s.id || s.screenId || s.name || "");
+    const baseId = rawId ? basename(rawId) : "";
+    const disk = filesOnDisk.get(rawId) || filesOnDisk.get(baseId) || baseLookup.get(rawId) || baseLookup.get(baseId) || null;
+    if (disk) usedEntries.add(disk);
+    const resolvedId = rawId || disk?.canonicalId || `screen-${pages.length + 1}`;
     pages.push({
-      id: id || `screen-${pages.length + 1}`,
-      title: s.title || id || "Design Screen",
+      id: resolvedId,
+      title: s.title || s.name || resolvedId || "Design Screen",
       deviceType: s.deviceType || "MOBILE",
       width: Number(s.width) || 390,
       height: Number(s.height) || 844,
-      htmlFile: disk.htmlFile || "",
-      html: disk.html || "",
-      imagePath: disk.imagePath || "",
+      htmlFile: disk?.htmlFile || "",
+      html: disk?.html || "",
+      imagePath: disk?.imagePath || "",
       projectUrl,
     });
   }
 
-  for (const [base, disk] of filesOnDisk.entries()) {
-    if (usedKeys.has(base)) continue;
+  for (const disk of orderedEntries) {
+    if (usedEntries.has(disk)) continue;
     pages.push({
-      id: base,
-      title: base.replace(/[-_]+/g, " "),
+      id: disk.canonicalId,
+      title: disk.baseKey.replace(/[-_]+/g, " "),
       deviceType: "DESKTOP",
       width: 1280,
       height: 900,
@@ -129,16 +170,23 @@ function loadDesignPages(paths) {
 
 function computeDesignSync(paths, designPath, designPages) {
   const stitchMeta = readOptionalJson(paths.stitchMeta, null);
-  const metaScreens = Array.isArray(stitchMeta?.screens) ? stitchMeta.screens : [];
-  const pageById = new Map((designPages || []).map((p) => [String(p.id || ""), p]));
+  const metaScreens = normalizeStitchScreens(stitchMeta);
+  const pageById = new Map();
+  for (const p of designPages || []) {
+    const pid = String(p.id || "");
+    if (pid) {
+      pageById.set(pid, p);
+      pageById.set(basename(pid), p);
+    }
+  }
   const missingScreens = [];
   for (const s of metaScreens) {
-    const id = String(s?.id || "");
-    const found = pageById.get(id);
+    const id = String(s?.id || s?.screenId || s?.name || "");
+    const found = pageById.get(id) || (id ? pageById.get(basename(id)) : null);
     if (!found || (!found.html && !found.imagePath)) {
       missingScreens.push({
         id: id || "unknown",
-        title: s?.title || id || "Screen",
+        title: s?.title || s?.name || id || "Screen",
         deviceType: s?.deviceType || "MOBILE",
       });
     }
@@ -165,6 +213,24 @@ function computeDesignSync(paths, designPath, designPages) {
   };
 }
 
+function computeIndexProgress(paths) {
+  const pendingRaw = existsSync(paths.pending) ? readOptionalJson(paths.pending, null) : null;
+  const summariesRaw = existsSync(paths.summaries) ? readOptionalJson(paths.summaries, {}) : {};
+  const summarizedFiles = summariesRaw && typeof summariesRaw === "object" && !Array.isArray(summariesRaw)
+    ? Object.keys(summariesRaw).length
+    : 0;
+  let pendingFiles = 0;
+  if (Array.isArray(pendingRaw)) {
+    pendingFiles = pendingRaw.length;
+  } else if (pendingRaw && typeof pendingRaw === "object") {
+    pendingFiles = Number(pendingRaw.totalScanned) || (Array.isArray(pendingRaw.files) ? pendingRaw.files.length : 0);
+  }
+  const coveragePct = pendingFiles > 0
+    ? Math.min(100, Math.round((summarizedFiles / pendingFiles) * 100))
+    : (summarizedFiles > 0 ? 100 : 0);
+  return { pendingFiles, summarizedFiles, coveragePct };
+}
+
 function loadWorkspaceExtras(paths, tasksData = null) {
   const prdPath = resolvePrdPath(paths);
   const prdMarkdown = prdPath ? readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "") : "";
@@ -187,6 +253,11 @@ function loadWorkspaceExtras(paths, tasksData = null) {
 
   const erdData = readOptionalJson(paths.erdJson, { engine: "", engineReason: "", tables: [], relations: [] });
   const lessonsData = readOptionalJson(paths.lessonsJson, { version: 1, entries: [] });
+  const notesRaw = readOptionalJson(paths.notes, { schemaVersion: 1, entries: {} });
+  const workspaceNotes = notesRaw?.entries && typeof notesRaw.entries === "object" && !Array.isArray(notesRaw.entries)
+    ? notesRaw.entries
+    : {};
+  const indexProgress = computeIndexProgress(paths);
   const techStack = detectTechStack(paths, erdData, prdMarkdown);
   const resolvedTasks = tasksData || readTasksSafe(paths);
   const prdCheck = auditPrd(prdMarkdown, resolvedTasks);
@@ -207,6 +278,8 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     prdRevisions,
     prdVersions: prdVersionSync.versions,
     wikiPages,
+    indexProgress,
+    workspaceNotes,
     designMd,
     designCheck,
     designSync,
@@ -315,6 +388,8 @@ function buildLivePayload(paths, data, extras) {
     prdRevisions: Array.isArray(extras.prdRevisions) ? extras.prdRevisions : [],
     prdVersions: Array.isArray(extras.prdVersions) ? extras.prdVersions : [],
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
+    indexProgress: extras.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 },
+    workspaceNotes: extras.workspaceNotes || {},
     designMd: extras.designMd || "",
     designCheck: extras.designCheck || null,
     designSync: extras.designSync || null,
@@ -341,7 +416,7 @@ function writeAllOutputs(paths, data) {
 
 function saveTasks(paths, data) {
   data.updatedAt = nowIso();
-  writeFileSync(paths.tasks, JSON.stringify(data, null, 2) + "\n", "utf8");
+  writeFileAtomic(paths.tasks, JSON.stringify(data, null, 2) + "\n");
   writeAllOutputs(paths, data);
 }
 
@@ -684,25 +759,35 @@ function cmdInit(paths, flags) {
   }
 
   if (!existsSync(paths.techstackJson) || flags.force) {
-    const templateTs = readOptionalJson(join(RESOURCES_DIR, "techstack-schema.json"), { updatedAt: nowIso(), layers: [], connections: [] });
-    templateTs.updatedAt = nowIso();
-    writeFileSync(paths.techstackJson, JSON.stringify(templateTs, null, 2) + "\n", "utf8");
+    const cleanTs = flags["with-samples"]
+      ? readOptionalJson(join(RESOURCES_DIR, "techstack-schema.json"), { updatedAt: nowIso(), summary: "", layers: [], connections: [] })
+      : { updatedAt: nowIso(), summary: "", layers: [], connections: [] };
+    cleanTs.updatedAt = nowIso();
+    writeFileAtomic(paths.techstackJson, JSON.stringify(cleanTs, null, 2) + "\n");
   }
 
   if (!existsSync(paths.erdJson) || flags.force) {
-    const templateErd = readOptionalJson(join(RESOURCES_DIR, "erd-schema.json"), {
-      updatedAt: nowIso(),
-      engine: "Not chosen yet",
-      engineReason: "Discuss the RDBMS choice in Stage 1/3 before creating tables.",
-      tables: [],
-      relations: [],
-    });
-    templateErd.updatedAt = nowIso();
-    writeFileSync(paths.erdJson, JSON.stringify(templateErd, null, 2) + "\n", "utf8");
+    const cleanErd = flags["with-samples"]
+      ? readOptionalJson(join(RESOURCES_DIR, "erd-schema.json"), {
+          updatedAt: nowIso(),
+          engine: "Not chosen yet",
+          engineReason: "Discuss the RDBMS choice in Stage 1/3 before creating tables.",
+          tables: [],
+          relations: [],
+        })
+      : {
+          updatedAt: nowIso(),
+          engine: "Not chosen yet",
+          engineReason: "Discuss the RDBMS choice in Stage 1/3 before creating tables.",
+          tables: [],
+          relations: [],
+        };
+    cleanErd.updatedAt = nowIso();
+    writeFileAtomic(paths.erdJson, JSON.stringify(cleanErd, null, 2) + "\n");
   }
 
   if (!existsSync(paths.lessonsJson) || flags.force) {
-    writeFileSync(paths.lessonsJson, JSON.stringify({ version: 1, updatedAt: nowIso(), entries: [] }, null, 2) + "\n", "utf8");
+    writeFileAtomic(paths.lessonsJson, JSON.stringify({ version: 1, updatedAt: nowIso(), entries: [] }, null, 2) + "\n");
   }
 
   if (!existsSync(paths.tasks) || flags.force) {
@@ -733,14 +818,32 @@ function cmdInit(paths, flags) {
   ]);
 }
 
+const SECRET_EXACT_NAMES = new Set([".npmrc", ".pypirc", ".netrc", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"]);
+
 function shouldSkipFile(relPosix, name) {
   if (SKIP_EXACT_NAMES.has(name)) return true;
-  if (name === ".env" || name.startsWith(".env.")) {
-    if (name !== ".env.example") return true;
+  const lowerName = String(name || "").toLowerCase();
+  const lowerRel = `/${String(relPosix || "").replace(/\\/g, "/").toLowerCase()}`;
+  if (SECRET_EXACT_NAMES.has(lowerName)) return true;
+  if (lowerName === ".env" || lowerName.startsWith(".env.")) {
+    if (![".env.example", ".env.sample", ".env.template"].includes(lowerName)) return true;
   }
-  const ext = extname(name).toLowerCase();
+  if (lowerName.endsWith(".tfstate") || lowerName.endsWith(".tfstate.backup") || lowerName.endsWith(".tfvars")) {
+    return true;
+  }
+  if (/(?:credentials|service[-_]?account|secrets?)\.(?:json|ya?ml|toml)$/i.test(lowerName)) {
+    return true;
+  }
+  const ext = extname(lowerName);
   if (SKIP_EXTS.has(ext)) return true;
-  if (relPosix.includes("/.git/") || relPosix.includes("/node_modules/")) return true;
+  if (
+    lowerRel.includes("/.git/")
+    || lowerRel.includes("/node_modules/")
+    || lowerRel.includes("/.aws/")
+    || lowerRel.includes("/.ssh/")
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -1215,7 +1318,9 @@ function cmdStart(paths, ref, flags) {
 
   let collisionWarning = "";
   if (flags.parallel && !flags.force && activeTasks.length > 0) {
-    const collision = checkFileCollision(activeTasks, task);
+    const collision = checkFileCollision(activeTasks, task, {
+      allowUnspecifiedFiles: Boolean(flags["allow-unspecified-files"]),
+    });
     if (collision.blocked) {
       const filesDetail = collision.overlappingFiles?.length ? ` (${collision.overlappingFiles.join(", ")})` : "";
       failExit(`Parallel file-lock conflict for '${ref}': ${collision.reason} with active task '${collision.conflictingRef}'${filesDetail}. Pass --force to override.`);
@@ -1295,7 +1400,9 @@ function cmdRetry(paths, ref, flags) {
     failExit(`Task '${ref}' is already 'done'. Use --force if you really want to repeat it.`);
   }
   if (flags.parallel && !flags.force && activeTasks.length > 0) {
-    const collision = checkFileCollision(activeTasks, task);
+    const collision = checkFileCollision(activeTasks, task, {
+      allowUnspecifiedFiles: Boolean(flags["allow-unspecified-files"]),
+    });
     if (collision.blocked) {
       const filesDetail = collision.overlappingFiles?.length ? ` (${collision.overlappingFiles.join(", ")})` : "";
       failExit(`Parallel file-lock conflict for '${ref}': ${collision.reason} with active task '${collision.conflictingRef}'${filesDetail}. Pass --force to override.`);
@@ -1348,9 +1455,14 @@ function cmdStatus(paths, flags) {
     failed: tasks.filter((t) => t.status === "failed").length,
   };
   const next = computeNext(data, {});
+  const indexProgress = computeIndexProgress(paths);
+  const notesRaw = readOptionalJson(paths.notes, { entries: {} });
+  const notesCount = notesRaw?.entries && typeof notesRaw.entries === "object" && !Array.isArray(notesRaw.entries)
+    ? Object.keys(notesRaw.entries).length
+    : 0;
 
   if (flags.json) {
-    console.log(JSON.stringify({ project: data.project, counts, next, roadmap: paths.roadmap, boardHtml: paths.boardHtml }, null, 2));
+    console.log(JSON.stringify({ project: data.project, counts, next, indexProgress, notesCount, roadmap: paths.roadmap, boardHtml: paths.boardHtml }, null, 2));
     return;
   }
 
@@ -1358,6 +1470,12 @@ function cmdStatus(paths, flags) {
     `Progress: ${renderProgressBar(counts.done, counts.total)}`,
     `Created: ${counts.todo} | In Progress: ${counts.doing} | Done: ${counts.done} | Failed: ${counts.failed}`,
   ];
+  if (indexProgress.pendingFiles > 0 || indexProgress.summarizedFiles > 0) {
+    lines.push(`Indexing: ${indexProgress.summarizedFiles}/${indexProgress.pendingFiles} file summaries (${indexProgress.coveragePct}%)`);
+  }
+  if (notesCount > 0) {
+    lines.push(`Notes   : ${notesCount} synced feedback note(s) in ${paths.dirName}/${NOTES_FILE}`);
+  }
   if (next.done) {
     lines.push("State   : ALL DONE");
   } else if (next.active && next.task) {
@@ -1505,13 +1623,51 @@ function cmdLesson(paths, subcmd, flags) {
   }
 }
 
+function cmdNotes(paths, flags) {
+  const store = readOptionalJson(paths.notes, { schemaVersion: 1, updatedAt: null, entries: {} });
+  if (!store.entries || typeof store.entries !== "object" || Array.isArray(store.entries)) {
+    store.entries = {};
+  }
+
+  if (flags["clear-all"]) {
+    store.entries = {};
+    store.updatedAt = nowIso();
+    writeFileAtomic(paths.notes, JSON.stringify(store, null, 2) + "\n");
+    syncBoardIfTasksExist(paths);
+  } else if (typeof flags.clear === "string" && flags.clear.trim()) {
+    delete store.entries[flags.clear.trim()];
+    store.updatedAt = nowIso();
+    writeFileAtomic(paths.notes, JSON.stringify(store, null, 2) + "\n");
+    syncBoardIfTasksExist(paths);
+  }
+
+  const entriesList = Object.entries(store.entries).map(([key, val]) => ({
+    key,
+    label: val?.label || key,
+    text: val?.text || "",
+    updatedAt: val?.updatedAt || null,
+  }));
+
+  if (flags.json) {
+    console.log(JSON.stringify({ updatedAt: store.updatedAt, total: entriesList.length, entries: store.entries }, null, 2));
+    return;
+  }
+
+  printVisualCard("BOARD REVISION NOTES", `${entriesList.length} note(s) in ${paths.dirName}/${NOTES_FILE}`, [
+    ...(entriesList.length === 0
+      ? ["No board feedback notes saved yet."]
+      : entriesList.slice(0, 12).map((n) => `[${n.key}] ${n.label}: ${n.text}`)),
+  ]);
+}
+
 function printHelp() {
   console.log(`Fullstack Studio CLI (100% offline, zero-dependency)
 
 Usage: node studio.mjs <command> [args] [options]
 
 Commands:
-  init [--name "App"] [--force]     Create .studio/ (7-chapter PRD, TechStack, ERD, Tasks, Roadmap, Board, Wiki)
+  init [--name "App"] [--with-samples] [--force]
+                                    Create .studio/ (7-chapter PRD, Tasks, Roadmap, Board, Wiki)
   index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
   prd [--outline | --section <id> | --check [--strict] | --revise <id> [--app-version <ver>] | --add-section <title> | --history | --versions]
                                     Read, audit, version, or revise the 7-chapter PRD to match user requirements
@@ -1519,9 +1675,16 @@ Commands:
                                     Generate, revise, or audit an Anti-Slop DESIGN.md before pushing to Stitch MCP
   techstack [--detect | --sync] [--json]
                                     Show, detect from code/PRD, or sync dynamic Tech Stack topology into techstack.json
-  erd [--check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]] [--json]
-                                    Validate RDBMS integrity (PK/FK/indexes) or export baseline SQL DDL
+  erd [--check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
+  erd add-table|add-relation ...    Validate/export SQL DDL or mutate .studio/erd.json safely via CLI
+  feature add --id <id> --name "<Name>" [--phase <n>] [--sub "a,b"]
+  task add --ref <feat/slug> --title "<Title>" [--layer <layer>] [--files "a,b"]
+                                    Add features or tasks atomically without hand-editing tasks.json
   roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
+  gate [--stage 2a|2b|3|4|5|6] [--strict] [--json]
+                                    Check readiness across all 6 workflow transition gates
+  notes [--clear <key> | --clear-all] [--json]
+                                    Inspect or clear feedback notes synced from board.html (.studio/notes.json)
   lesson add|list [options]         Log AI Self-Improve lessons to lessons.json + LESSONS.md
   validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html
   status [--json]                   Show visual progress status & the next task
@@ -1577,7 +1740,30 @@ async function main() {
       });
       break;
     case "erd":
-      cmdErd(paths, flags);
+      if (positional[0] === "add-table" || positional[0] === "add-relation") {
+        cmdErdMutate(paths, positional[0], flags, {
+          onChanged: () => syncBoardIfTasksExist(paths),
+        });
+      } else {
+        cmdErd(paths, flags);
+      }
+      break;
+    case "feature":
+      cmdFeature(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      break;
+    case "task":
+      cmdTask(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      break;
+    case "gate":
+      cmdGate(paths, flags, {
+        readTasks,
+        validateData,
+        loadWorkspaceExtras,
+        failExit,
+      });
+      break;
+    case "notes":
+      cmdNotes(paths, flags);
       break;
     case "roadmap":
       cmdRoadmap(paths, flags);

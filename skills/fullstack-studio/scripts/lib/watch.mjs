@@ -1,9 +1,66 @@
 import { spawn } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { chmodSync, existsSync, readFileSync, realpathSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
 import http, { createServer } from "node:http";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { failExit, isPidAlive, nowIso, printVisualCard, readOptionalJson, readTasks, verifyWatchHealth } from "./common.mjs";
+import { failExit, isPidAlive, nowIso, printVisualCard, readOptionalJson, readTasks, readTasksSafe, verifyWatchHealth, writeFileAtomic } from "./common.mjs";
+
+const SEC_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Cross-Origin-Resource-Policy": "same-origin",
+};
+
+function tokensMatch(provided, expected) {
+  const a = Buffer.from(String(provided || ""), "utf8");
+  const b = Buffer.from(String(expected || ""), "utf8");
+  if (a.length === 0 || a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+function isLocalHostHeader(hostHeader) {
+  const raw = String(hostHeader || "").trim();
+  if (!raw) return true;
+  return /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i.test(raw);
+}
+
+function readWorkspaceNotes(paths) {
+  const raw = readOptionalJson(paths.notes, { schemaVersion: 1, updatedAt: null, entries: {} });
+  const entries = raw?.entries && typeof raw.entries === "object" && !Array.isArray(raw.entries) ? raw.entries : {};
+  return {
+    schemaVersion: 1,
+    updatedAt: raw?.updatedAt || null,
+    entries,
+  };
+}
+
+function readJsonBody(req, maxBytes = 131072) {
+  return new Promise((resolveBody, rejectBody) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        const err = new Error("Payload too large");
+        err.statusCode = 413;
+        req.destroy();
+        rejectBody(err);
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      try {
+        const text = Buffer.concat(chunks).toString("utf8").trim();
+        resolveBody(text ? JSON.parse(text) : {});
+      } catch {
+        const err = new Error("Invalid JSON body");
+        err.statusCode = 400;
+        rejectBody(err);
+      }
+    });
+    req.on("error", (err) => rejectBody(err));
+  });
+}
 
 export function mimeTypeForExt(ext) {
   const map = {
@@ -195,6 +252,7 @@ export async function cmdWatch(paths, flags, callbacks) {
   const watchers = [];
   let debounceTimer = null;
   let lastDigest = "";
+  let lastGoodBundle = null;
   let lastActivityAt = Date.now();
   let activePort = port;
   let activeUrl = `http://${host}:${port}`;
@@ -204,16 +262,72 @@ export async function cmdWatch(paths, flags, callbacks) {
   };
 
   const computeStateBundle = (syncOutputs = false) => {
-    const data = readTasks(paths);
+    const data = readTasksSafe(paths);
+    if (!data) {
+      if (lastGoodBundle) return lastGoodBundle;
+      throw new Error(`${paths.dirName}/tasks.json is temporarily unavailable`);
+    }
     const extras = syncOutputs ? writeAllOutputs(paths, data) : loadWorkspaceExtras(paths, data);
     const payload = buildLivePayload(paths, data, extras);
     const json = JSON.stringify(payload);
-    return { data, extras, payload, json };
+    lastGoodBundle = { data, extras, payload, json };
+    return lastGoodBundle;
+  };
+
+  const watchedDirs = new Set();
+  const attachWatch = (dirPath, filterFn, recursive = true) => {
+    const absDir = resolve(dirPath);
+    if (!existsSync(absDir) || watchedDirs.has(absDir)) return;
+    const handler = (_eventType, filename) => {
+      if (filename && basename(String(filename)).toLowerCase() === ".stitch") {
+        ensureStitchWatchers();
+      }
+      if (!filterFn || filterFn(filename)) scheduleBroadcast();
+    };
+    const bindWatcher = (w) => {
+      w.on("error", () => {});
+      watchers.push(w);
+      watchedDirs.add(absDir);
+    };
+    if (recursive) {
+      try {
+        bindWatcher(watch(absDir, { recursive: true }, handler));
+        return;
+      } catch {}
+    }
+    try {
+      bindWatcher(watch(absDir, handler));
+    } catch {}
+  };
+
+  const ensureStitchWatchers = () => {
+    attachWatch(paths.stitchDesigns, null, true);
+    attachWatch(
+      join(paths.root, ".stitch"),
+      (f) => !f || ["metadata.json", "designs"].includes(basename(String(f)).toLowerCase()),
+      true,
+    );
+  };
+
+  const WATCH_SOURCES = new Set(["tasks.json", "erd.json", "techstack.json", "lessons.json", "notes.json", "prd.md", "design.md"]);
+  const isSourceEvent = (filename) => {
+    if (!filename) return true;
+    const norm = String(filename).replace(/\\/g, "/").toLowerCase();
+    const base = basename(norm);
+    if (WATCH_SOURCES.has(base)) return true;
+    if (norm.startsWith("wiki/") || norm.includes("/wiki/")) return base.endsWith(".md");
+    return false;
+  };
+
+  const scheduleBroadcast = () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(broadcastState, 140);
   };
 
   const broadcastState = () => {
     try {
       touchActivity();
+      ensureStitchWatchers();
       const { json } = computeStateBundle(true);
       const digest = createHash("sha1").update(json).digest("hex");
       if (digest === lastDigest) return;
@@ -229,43 +343,13 @@ export async function cmdWatch(paths, flags, callbacks) {
     } catch {}
   };
 
-  const WATCH_SOURCES = new Set(["tasks.json", "erd.json", "techstack.json", "lessons.json", "prd.md", "design.md"]);
-  const isSourceEvent = (filename) => {
-    if (!filename) return true;
-    const norm = String(filename).replace(/\\/g, "/").toLowerCase();
-    const base = basename(norm);
-    if (WATCH_SOURCES.has(base)) return true;
-    if (norm.startsWith("wiki/") || norm.includes("/wiki/")) return base.endsWith(".md");
-    return false;
-  };
-
-  const scheduleBroadcast = () => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(broadcastState, 140);
-  };
-
-  const attachWatch = (dirPath, filterFn, recursive = true) => {
-    if (!existsSync(dirPath)) return;
-    const handler = (_eventType, filename) => {
-      if (!filterFn || filterFn(filename)) scheduleBroadcast();
-    };
-    if (recursive) {
-      try {
-        watchers.push(watch(dirPath, { recursive: true }, handler));
-        return;
-      } catch {}
-    }
-    watchers.push(watch(dirPath, handler));
-  };
-
-  attachWatch(paths.dir, isSourceEvent);
+  attachWatch(paths.dir, isSourceEvent, true);
   attachWatch(
     paths.root,
-    (f) => !f || new Set(["design.md", "package.json", "cargo.toml", "pyproject.toml", "pubspec.yaml", "plugin.json", "manifest.json"]).has(basename(String(f)).toLowerCase()),
+    (f) => !f || new Set(["design.md", "package.json", "cargo.toml", "pyproject.toml", "pubspec.yaml", "plugin.json", "manifest.json", ".stitch"]).has(basename(String(f)).toLowerCase()),
     false,
   );
-  attachWatch(paths.stitchDesigns, null);
-  attachWatch(join(paths.root, ".stitch"), (f) => !f || basename(String(f)).toLowerCase() === "metadata.json");
+  ensureStitchWatchers();
 
   const initial = computeStateBundle(true);
   lastDigest = createHash("sha1").update(initial.json).digest("hex");
@@ -296,13 +380,18 @@ export async function cmdWatch(paths, flags, callbacks) {
     }
   };
 
-  server = createServer((req, res) => {
+  server = createServer(async (req, res) => {
+    if (!isLocalHostHeader(req.headers.host)) {
+      res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8", ...SEC_HEADERS });
+      res.end("Forbidden host");
+      return;
+    }
     const reqPath = (req.url || "/").split("?")[0];
     if (reqPath !== "/api/health") {
       touchActivity();
     }
     if (reqPath === "/api/health" && req.method === "GET") {
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS });
       res.end(JSON.stringify({
         ok: true,
         pid: process.pid,
@@ -316,24 +405,70 @@ export async function cmdWatch(paths, flags, callbacks) {
     }
     if (reqPath === "/api/shutdown" && req.method === "POST") {
       const provided = String(req.headers["x-studio-token"] || "");
-      if (!provided || provided !== shutdownToken) {
-        res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
+      if (!tokensMatch(provided, shutdownToken)) {
+        res.writeHead(403, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
         res.end(JSON.stringify({ error: "Forbidden" }));
         return;
       }
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
       res.end(JSON.stringify({ ok: true, stopping: true }));
       setImmediate(shutdown);
       return;
     }
+    if (reqPath === "/api/notes" && req.method === "GET") {
+      const notes = readWorkspaceNotes(paths);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS });
+      res.end(JSON.stringify(notes));
+      return;
+    }
+    if (reqPath === "/api/notes" && req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        const store = readWorkspaceNotes(paths);
+        if (typeof body?.key === "string" && body.key.trim()) {
+          const noteKey = body.key.trim();
+          const cleanText = String(body.text || "").trim();
+          if (!cleanText) {
+            delete store.entries[noteKey];
+          } else {
+            store.entries[noteKey] = {
+              label: String(body.label || noteKey),
+              text: cleanText,
+              updatedAt: nowIso(),
+            };
+          }
+        } else if (body?.entries && typeof body.entries === "object" && !Array.isArray(body.entries)) {
+          for (const [k, v] of Object.entries(body.entries)) {
+            const cleanText = String(v?.text || "").trim();
+            if (!cleanText) delete store.entries[k];
+            else store.entries[k] = { label: String(v?.label || k), text: cleanText, updatedAt: String(v?.updatedAt || nowIso()) };
+          }
+        } else {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
+          res.end(JSON.stringify({ error: "Expected key or entries in request body" }));
+          return;
+        }
+        store.updatedAt = nowIso();
+        writeFileAtomic(paths.notes, JSON.stringify(store, null, 2) + "\n");
+        scheduleBroadcast();
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS });
+        res.end(JSON.stringify({ ok: true, count: Object.keys(store.entries).length, updatedAt: store.updatedAt, entries: store.entries }));
+      } catch (err) {
+        const status = Number(err?.statusCode) || 500;
+        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
+        res.end(JSON.stringify({ error: err?.message || "Failed to save notes" }));
+      }
+      return;
+    }
     if (reqPath === "/" || reqPath === "/board.html") {
       try {
-        const data = readTasks(paths);
-        const extras = loadWorkspaceExtras(paths);
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        const data = readTasksSafe(paths) || lastGoodBundle?.data;
+        if (!data) throw new Error(`${paths.dirName}/tasks.json unavailable`);
+        const extras = loadWorkspaceExtras(paths, data);
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS });
         res.end(renderStudioHtml(paths, data, extras));
       } catch (err) {
-        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8", ...SEC_HEADERS });
         res.end(`Failed to render board: ${err.message}`);
       }
       return;
@@ -341,10 +476,10 @@ export async function cmdWatch(paths, flags, callbacks) {
     if (reqPath === "/api/state") {
       try {
         const { json } = computeStateBundle(false);
-        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS });
         res.end(json);
       } catch (err) {
-        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
         res.end(JSON.stringify({ error: err.message }));
       }
       return;
@@ -354,6 +489,7 @@ export async function cmdWatch(paths, flags, callbacks) {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache, no-transform",
         "Connection": "keep-alive",
+        ...SEC_HEADERS,
       });
       res.write(`event: connected\ndata: {"ok":true}\n\n`);
       clients.add(res);
@@ -368,7 +504,7 @@ export async function cmdWatch(paths, flags, callbacks) {
       try {
         relAsset = decodeURIComponent(reqPath.slice("/.stitch/designs/".length));
       } catch {
-        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", ...SEC_HEADERS });
         res.end("Bad request");
         return;
       }
@@ -377,12 +513,27 @@ export async function cmdWatch(paths, flags, callbacks) {
       const relAssetPath = relative(baseDesigns, targetAsset);
       const insideRoot = Boolean(relAssetPath) && !relAssetPath.startsWith("..") && !isAbsolute(relAssetPath);
       if (insideRoot && existsSync(targetAsset) && statSync(targetAsset).isFile()) {
-        res.writeHead(200, { "Content-Type": mimeTypeForExt(extname(targetAsset).toLowerCase()), "Cache-Control": "no-store" });
-        res.end(readFileSync(targetAsset));
-        return;
+        try {
+          const baseReal = realpathSync(baseDesigns);
+          const targetReal = realpathSync(targetAsset);
+          const realRel = relative(baseReal, targetReal);
+          const realInside = Boolean(realRel) && !realRel.startsWith("..") && !isAbsolute(realRel);
+          if (realInside) {
+            const ext = extname(targetReal).toLowerCase();
+            const headers = {
+              "Content-Type": mimeTypeForExt(ext),
+              "Cache-Control": "no-store",
+              ...SEC_HEADERS,
+              ...(ext === ".html" || ext === ".htm" ? { "Content-Security-Policy": "sandbox allow-scripts" } : {}),
+            };
+            res.writeHead(200, headers);
+            res.end(readFileSync(targetReal));
+            return;
+          }
+        } catch {}
       }
     }
-    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...SEC_HEADERS });
     res.end("Not found");
   });
 

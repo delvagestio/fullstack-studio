@@ -1,0 +1,164 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { printVisualCard } from "./common.mjs";
+
+function countLayer(tasks, layerName) {
+  const list = (tasks || []).filter((t) => t.layer === layerName);
+  const done = list.filter((t) => t.status === "done").length;
+  return { total: list.length, done, pending: list.length - done };
+}
+
+/**
+ * Evaluates transition readiness across all 6 workflow gates using real workspace artifacts and task status.
+ */
+export function evaluateStageGates(paths, data, extras, validateErrors = []) {
+  const features = Array.isArray(data?.features) ? data.features : [];
+  const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
+  const failedTasks = tasks.filter((t) => t.status === "failed");
+
+  const prdCheck = extras?.prdCheck || { ready: false, score: 0 };
+  const designCheck = extras?.designCheck || { ready: false, score: 0 };
+  const designPages = Array.isArray(extras?.designPages) ? extras.designPages : [];
+  const designSync = extras?.designSync || { missingScreens: [] };
+  const erdCheck = extras?.erdCheck || { ready: false, errors: ["ERD check unavailable"] };
+
+  const proto = countLayer(tasks, "prototype");
+  const frontend = countLayer(tasks, "frontend");
+  const backend = countLayer(tasks, "backend");
+  const integration = countLayer(tasks, "integration");
+  const testing = countLayer(tasks, "testing");
+  const nonDeployPending = tasks.filter((t) => t.layer !== "deploy" && t.status !== "done").length;
+  const readmeExists = existsSync(join(paths.root, "README.md"));
+
+  const buildGate = (id, title, checks, advisory = []) => {
+    const passedCount = checks.filter((c) => c.ok).length;
+    const blockers = checks.filter((c) => !c.ok).map((c) => c.message);
+    return {
+      id,
+      title,
+      ready: blockers.length === 0,
+      passedCount,
+      totalCount: checks.length,
+      blockers,
+      advisory,
+    };
+  };
+
+  const gate2a = buildGate("2a", "Stage 1 Planning -> Stage 2A Stitch Prototype", [
+    { ok: Boolean(prdCheck.ready), message: `PRD completeness check is ${prdCheck.score}/100 (run prd --check --strict)` },
+    { ok: Boolean(designCheck.ready), message: `DESIGN.md anti-slop check is ${designCheck.score}/100 (run design --check --strict)` },
+    { ok: (erdCheck.errors || []).length === 0, message: `ERD has ${(erdCheck.errors || []).length} error(s) (run erd --check --strict)` },
+    { ok: validateErrors.length === 0, message: `tasks.json validation has ${validateErrors.length} error(s)` },
+    { ok: features.length > 0 && tasks.length > 0, message: "At least 1 feature and 1 task are required in tasks.json" },
+  ]);
+
+  const protoOk = proto.total > 0 ? proto.pending === 0 : designPages.length > 0;
+  const gate2b = buildGate("2b", "Stage 2A Stitch Prototype -> Stage 2B Frontend Code", [
+    { ok: gate2a.ready, message: "Stage 2A Planning prerequisites must pass first" },
+    { ok: protoOk, message: proto.total > 0 ? `${proto.pending} prototype task(s) remain unfinished` : "Download Stitch screen HTML or images into .stitch/designs/" },
+    { ok: (designSync.missingScreens || []).length === 0, message: `${(designSync.missingScreens || []).length} Stitch screen(s) listed in metadata.json are missing on disk` },
+  ]);
+
+  const gate3 = buildGate(
+    "3",
+    "Stage 2B Frontend Code -> Stage 3 Backend",
+    [
+      { ok: frontend.pending === 0, message: `${frontend.pending} frontend task(s) are not done yet` },
+      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed task(s) must be retried and resolved` },
+    ],
+    frontend.total === 0 ? ["No tasks with layer='frontend' were found yet."] : [],
+  );
+
+  const gate4 = buildGate(
+    "4",
+    "Stage 3 Backend -> Stage 4 Integration",
+    [
+      { ok: backend.pending === 0, message: `${backend.pending} backend task(s) are not done yet` },
+      { ok: (erdCheck.errors || []).length === 0, message: `ERD has ${(erdCheck.errors || []).length} integrity error(s)` },
+      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed task(s) remain unresolved` },
+    ],
+    backend.total === 0 ? ["No tasks with layer='backend' were found yet."] : [],
+  );
+
+  const gate5 = buildGate(
+    "5",
+    "Stage 4 Integration -> Stage 5 Testing",
+    [
+      { ok: integration.pending === 0, message: `${integration.pending} integration task(s) are not done yet` },
+      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed task(s) remain unresolved` },
+    ],
+    integration.total === 0 ? ["No tasks with layer='integration' were found yet."] : [],
+  );
+
+  const gate6 = buildGate(
+    "6",
+    "Stage 5 Testing -> Stage 6 Deploy & Push",
+    [
+      { ok: testing.pending === 0, message: `${testing.pending} testing task(s) are not done yet` },
+      { ok: nonDeployPending === 0, message: `${nonDeployPending} non-deploy task(s) remain unfinished` },
+      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed task(s) remain unresolved` },
+      { ok: readmeExists, message: "Project root README.md is missing before release" },
+    ],
+    testing.total === 0 ? ["Add and run at least one testing task before deployment."] : [],
+  );
+
+  const gates = [gate2a, gate2b, gate3, gate4, gate5, gate6];
+  const nextBlocked = gates.find((g) => !g.ready) || null;
+  const readyUpTo = nextBlocked ? nextBlocked.id : "release-ready";
+
+  return {
+    readyUpTo,
+    allPassed: gates.every((g) => g.ready),
+    indexProgress: extras?.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 },
+    notesCount: Object.keys(extras?.workspaceNotes || {}).length,
+    gates,
+  };
+}
+
+/**
+ * CLI handler for `studio.mjs gate [--stage 2a|2b|3|4|5|6] [--strict] [--json]`.
+ */
+export function cmdGate(paths, flags, helpers) {
+  const data = helpers.readTasks(paths);
+  const validateErrors = helpers.validateData(data);
+  const extras = helpers.loadWorkspaceExtras(paths, data);
+  const summary = evaluateStageGates(paths, data, extras, validateErrors);
+
+  const rawStage = typeof flags.stage === "string" ? flags.stage.trim().toLowerCase() : "";
+  const normalizedStage = rawStage === "1" ? "2a" : rawStage === "2" ? "2b" : rawStage;
+  const focused = normalizedStage ? summary.gates.find((g) => g.id === normalizedStage) : null;
+
+  if (rawStage && !focused) {
+    helpers.failExit(`Unknown --stage '${rawStage}'. Valid gates: 2a, 2b, 3, 4, 5, 6.`);
+  }
+
+  if (flags.json) {
+    console.log(JSON.stringify(focused ? { targetGate: focused, ...summary } : summary, null, 2));
+  } else if (focused) {
+    printVisualCard(
+      focused.ready ? "GATE READY" : "GATE BLOCKED",
+      focused.title,
+      [
+        `Checks   : ${focused.passedCount}/${focused.totalCount} passed`,
+        `Notes    : ${summary.notesCount} synced board note(s)`,
+        ...(focused.blockers.length > 0 ? focused.blockers.map((b) => `Blocker  : ${b}`) : ["Status   : Ready to proceed to next stage"]),
+        ...focused.advisory.map((a) => `Advisory : ${a}`),
+      ],
+    );
+  } else {
+    printVisualCard(
+      summary.allPassed ? "ALL GATES READY" : "WORKFLOW GATES",
+      `${paths.dirName}/ readiness (next blocker: ${summary.readyUpTo})`,
+      [
+        `Indexing : ${summary.indexProgress.summarizedFiles}/${summary.indexProgress.pendingFiles} file summaries (${summary.indexProgress.coveragePct}%)`,
+        `Notes    : ${summary.notesCount} synced board note(s)`,
+        ...summary.gates.map((g) => `[${g.ready ? "PASS" : "WAIT"}] ${g.id.padEnd(2)} ${g.title} (${g.passedCount}/${g.totalCount})`),
+      ],
+    );
+  }
+
+  if (flags.strict) {
+    const isReady = focused ? focused.ready : summary.allPassed;
+    if (!isReady) process.exit(1);
+  }
+}

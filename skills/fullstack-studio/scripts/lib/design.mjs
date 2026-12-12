@@ -119,11 +119,18 @@ export function extractDesignPalette(raw) {
 function evaluateContrastChecks(palette) {
   const bgItems = [];
   const fgItems = [];
+  const bgRe = /\b(?:canvas|background|bg|surface|card|page|shell)\b/;
+  const fgRe = /\b(?:ink|text|foreground|copy|body|heading|primary\s+copy|muted)\b/;
   for (const item of palette) {
-    const label = `${item.name} ${item.role}`.toLowerCase();
-    if (/\b(?:canvas|background|bg|surface|card|page|shell)\b/.test(label)) {
+    const nameLower = String(item.name || "").toLowerCase();
+    const roleLower = String(item.role || "").toLowerCase();
+    if (fgRe.test(nameLower)) {
+      fgItems.push(item);
+    } else if (bgRe.test(nameLower)) {
       bgItems.push(item);
-    } else if (/\b(?:ink|text|foreground|copy|body|heading|primary\s+copy|muted)\b/.test(label)) {
+    } else if (bgRe.test(roleLower)) {
+      bgItems.push(item);
+    } else if (fgRe.test(roleLower)) {
       fgItems.push(item);
     }
   }
