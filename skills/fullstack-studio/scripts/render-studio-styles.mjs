@@ -310,8 +310,9 @@ export function renderStudioStyles() {
     .phase-chip:hover { border-color: var(--accent-fg); }
     .phase-chip.active { border-color: var(--accent-fg); background: var(--accent-soft); color: var(--accent-fg); }
     .gate-tag {
-      display: inline-flex; align-items: center; gap: 4px;
-      font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: var(--r-pill);
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      font-size: 11.5px; font-weight: 700; line-height: 1.2; padding: 3px 9px;
+      border-radius: var(--r-pill); white-space: nowrap; flex-shrink: 0;
       background: var(--surface-hover); color: var(--muted);
     }
     .gate-tag.done { background: color-mix(in srgb, var(--done) 14%, var(--surface)); color: var(--done); }
@@ -703,9 +704,10 @@ export function renderStudioStyles() {
     }
     .design-card-head {
       padding: 11px 14px; border-bottom: 1px solid var(--border);
-      display: flex; justify-content: space-between; align-items: start; gap: 8px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
     }
-    .design-card-title { font-weight: 700; font-size: 13.5px; line-height: 1.3; }
+    .design-card-meta { min-width: 0; flex: 1; }
+    .design-card-title { font-weight: 700; font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere; }
     .design-frame-wrap {
       position: relative; height: 340px; overflow: hidden; background: var(--bg);
       display: flex; justify-content: center; align-items: flex-start;

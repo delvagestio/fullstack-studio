@@ -2862,7 +2862,7 @@ ${renderStudioStyles()}
               const hasNote = Boolean(notes[noteKey]);
               return '<article class="design-card">' +
                 '<div class="design-card-head">' +
-                  '<div><div class="design-card-title">' + formatMdInline(p.title, q) + '</div><div class="ref-txt">' + esc((p.deviceType || "MOBILE") + " · " + p.width + "x" + p.height) + '</div></div>' +
+                  '<div class="design-card-meta"><div class="design-card-title">' + formatMdInline(p.title, q) + '</div><div class="ref-txt">' + esc((p.deviceType || "MOBILE") + " · " + p.width + "x" + p.height) + '</div></div>' +
                   '<span class="gate-tag ' + (p.html || p.imagePath ? "done" : "doing") + '">' + (p.html ? "HTML Ready" : p.imagePath ? "Image" : "Metadata") + '</span>' +
                 '</div>' +
                 '<div class="design-frame-wrap" data-design-slot="' + idx + '"></div>' +
