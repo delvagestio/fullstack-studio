@@ -1,0 +1,396 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SKILL_DIR = join(REPO_ROOT, "skills", "fullstack-studio");
+const STUDIO_SCRIPT = join(SKILL_DIR, "scripts", "studio.mjs");
+const HOOK_SCRIPT = join(SKILL_DIR, "scripts", "auto-watch-hook.mjs");
+
+function makeTempDir(prefix) {
+  const dir = join(tmpdir(), `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function runStudio(cwd, args, envExtra = {}) {
+  return execFileSync(process.execPath, [STUDIO_SCRIPT, ...args], {
+    cwd,
+    env: { ...process.env, ...envExtra },
+    encoding: "utf8",
+  });
+}
+
+function httpRequest(url, options = {}) {
+  return new Promise((done, reject) => {
+    const target = new URL(url);
+    const req = http.request({
+      hostname: target.hostname,
+      port: Number(target.port),
+      path: `${target.pathname}${target.search}`,
+      method: options.method || "GET",
+      headers: options.headers || {},
+    }, (res) => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (d) => { body += d; });
+      res.on("end", () => done({ status: res.statusCode, headers: res.headers, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+function getAvailablePort() {
+  return new Promise((done, reject) => {
+    const srv = http.createServer();
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      const port = typeof addr === "object" && addr ? addr.port : 4199;
+      srv.close(() => done(port));
+    });
+    srv.on("error", reject);
+  });
+}
+
+test("Fullstack Studio core CLI lifecycle, board.html hardening, and security checks", async () => {
+  const testDir = makeTempDir("studio-core");
+  try {
+    runStudio(testDir, ["init", "--name", "Demo Store"]);
+    const studioOut = join(testDir, ".studio");
+
+    for (const f of ["PRD.md", "tasks.json", "techstack.json", "erd.json", "ERD.md", "lessons.json", "LESSONS.md", "ROADMAP.md", "BOARD.md", "board.html"]) {
+      assert.ok(existsSync(join(studioOut, f)), `Missing initialized file: ${f}`);
+    }
+    for (const forbidden of ["flow.json", "FLOW.md"]) {
+      assert.ok(!existsSync(join(studioOut, forbidden)), `Forbidden file should not exist: ${forbidden}`);
+    }
+
+    copyFileSync(join(SKILL_DIR, "resources", "techstack-schema.json"), join(studioOut, "techstack.json"));
+    copyFileSync(join(SKILL_DIR, "resources", "erd-schema.json"), join(studioOut, "erd.json"));
+    copyFileSync(join(SKILL_DIR, "resources", "tasks-schema.json"), join(studioOut, "tasks.json"));
+    mkdirSync(join(testDir, ".stitch", "designs"), { recursive: true });
+    writeFileSync(join(testDir, ".stitch", "designs", "screen-1.html"), "<!doctype html><html><body><h1>Demo Screen</h1></body></html>", "utf8");
+    writeFileSync(join(testDir, ".stitch", "metadata.json"), JSON.stringify({
+      projectId: "p-1",
+      projectUrl: "javascript:alert(1)",
+      screens: [{ id: "screen-1", title: "Login", deviceType: "MOBILE", width: 390, height: 844 }],
+    }), "utf8");
+
+    runStudio(testDir, ["validate"]);
+    runStudio(testDir, ["roadmap"]);
+    runStudio(testDir, ["start", "authentication/stitch-login-design"]);
+    runStudio(testDir, ["fail", "authentication/stitch-login-design", "Simulated initial error"]);
+    runStudio(testDir, ["retry", "authentication/stitch-login-design", "--note", "Fixed schema and retried"]);
+    runStudio(testDir, ["complete", "authentication/stitch-login-design", "--note", "OK after retry"]);
+    runStudio(testDir, [
+      "lesson", "add",
+      "--phase", "1",
+      "--category", "mistake",
+      "--summary", "Always test automatic retry on failure",
+      "--action", "Run retry back to In Progress and fix root cause",
+      "--scope", "global",
+      "--synced",
+    ]);
+    runStudio(testDir, ["status"]);
+    runStudio(testDir, ["board"]);
+
+    const html = readFileSync(join(studioOut, "board.html"), "utf8");
+    for (const marker of [
+      "view-roadmap", "view-techstack", "view-erd", "view-kanban", "view-design",
+      "roadmapAutoAlign", "techStackAutoAlign", "erdAutoAlign", "techFlowMove", "wire-flow",
+      "erd-wire-flow", "brand-logo-svg", "brandLogoBtn", "fs-layer-top", "computeErdClusters",
+      "VIEW_KEY", "key-pk\">PK</span> Primary Key",
+      "n8n-node", "setAttribute(\"sandbox\", \"allow-scripts\")", "safeHttpUrl",
+      "kCardMove", "sidebarToggle", "subagentMonitor", "liveStatusBtn", "EventSource", "/api/events",
+    ]) {
+      assert.ok(html.includes(marker), `board.html missing required marker: ${marker}`);
+    }
+    assert.ok(!html.includes("allow-same-origin"), "board.html iframe sandbox must NOT include allow-same-origin");
+    for (const removed of ["view-sdlc", "view-flow", "view-review", "sdlcModeSwitch", "flowCols", "reviewContainer", "erd-col-desc", "erd-card-foot"]) {
+      assert.ok(!html.includes(removed), `board.html still contains removed marker: ${removed}`);
+    }
+
+    const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
+    const mainScript = scripts.find((m) => !m[0].includes('type="application/json"'));
+    assert.ok(mainScript, "Missing inline main <script> in board.html");
+    const extractedJs = join(testDir, "extracted-board-check.mjs");
+    writeFileSync(extractedJs, mainScript[1], "utf8");
+    execFileSync(process.execPath, ["--check", extractedJs], { encoding: "utf8" });
+
+    // Parallel batch + file-collision guard
+    const tasksFile = join(studioOut, "tasks.json");
+    const tData = JSON.parse(readFileSync(tasksFile, "utf8"));
+    tData.tasks.push(
+      { ref: "authentication/parallel-worker-a", title: "Parallel A", feature: "authentication", phase: 1, layer: "frontend", position: 2, status: "todo", files: ["src/a.tsx"], acceptanceCriteria: ["A"], log: [] },
+      { ref: "authentication/parallel-worker-b", title: "Parallel B", feature: "authentication", phase: 1, layer: "frontend", position: 3, status: "todo", files: ["src/b.tsx"], acceptanceCriteria: ["B"], log: [] },
+      { ref: "authentication/parallel-worker-conflict", title: "Conflict C", feature: "authentication", phase: 1, layer: "frontend", position: 4, status: "todo", files: ["src/b.tsx"], acceptanceCriteria: ["C"], log: [] },
+    );
+    writeFileSync(tasksFile, JSON.stringify(tData, null, 2) + "\n", "utf8");
+
+    const batchJson = JSON.parse(runStudio(testDir, ["next", "--parallel", "--json"]));
+    const batchRefs = (batchJson.batch || []).map((t) => t.ref);
+    assert.ok(batchRefs.includes("authentication/parallel-worker-a"));
+    assert.ok(batchRefs.includes("authentication/parallel-worker-b"));
+    assert.ok(!batchRefs.includes("authentication/parallel-worker-conflict"));
+
+    runStudio(testDir, ["start", "authentication/parallel-worker-a", "--parallel", "--agent", "worker-1"]);
+    const parallelHtml = readFileSync(join(studioOut, "board.html"), "utf8");
+    assert.ok(parallelHtml.includes("worker-1"));
+  } finally {
+    rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Watch server health, SSE updates, traversal/malformed URL defenses, and stop command", async () => {
+  const testDir = makeTempDir("studio-watch");
+  let child = null;
+  try {
+    runStudio(testDir, ["init", "--name", "Watch Demo"]);
+    mkdirSync(join(testDir, ".stitch", "designs"), { recursive: true });
+    mkdirSync(join(testDir, ".stitch", "designs-evil"), { recursive: true });
+    writeFileSync(join(testDir, ".stitch", "designs", "ok.html"), "<h1>OK</h1>", "utf8");
+    writeFileSync(join(testDir, ".stitch", "designs-evil", "secret.txt"), "TOP_SECRET", "utf8");
+
+    const watchPort = await getAvailablePort();
+    child = spawn(process.execPath, [STUDIO_SCRIPT, "watch", "--port", String(watchPort)], {
+      cwd: testDir,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    await new Promise((done, reject) => {
+      const timer = setTimeout(() => reject(new Error("Watch startup timeout")), 6000);
+      child.stdout.on("data", (chunk) => {
+        if (String(chunk).includes("LIVE WATCH SERVER")) {
+          clearTimeout(timer);
+          done();
+        }
+      });
+    });
+
+    const healthRes = await httpRequest(`http://127.0.0.1:${watchPort}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = JSON.parse(healthRes.body);
+    assert.equal(healthJson.ok, true);
+    assert.equal(healthJson.shutdownToken, undefined);
+
+    const statusRunning = JSON.parse(runStudio(testDir, ["watch", "--status", "--json"]));
+    assert.equal(statusRunning.running, true);
+    assert.equal(statusRunning.port, watchPort);
+
+    // Security: malformed URI sequence must return 400 and keep server alive
+    const badUriRes = await httpRequest(`http://127.0.0.1:${watchPort}/.stitch/designs/%E0%A4%A`);
+    assert.equal(badUriRes.status, 400);
+
+    // Security: sibling prefix directory traversal must return 404
+    const traversalRes = await httpRequest(`http://127.0.0.1:${watchPort}/.stitch/designs/%2e%2e/designs-evil/secret.txt`);
+    assert.equal(traversalRes.status, 404);
+
+    // Valid design file must return 200
+    const validRes = await httpRequest(`http://127.0.0.1:${watchPort}/.stitch/designs/ok.html`);
+    assert.equal(validRes.status, 200);
+
+    // SSE real-time push
+    await new Promise((done, reject) => {
+      const timeout = setTimeout(() => reject(new Error("SSE timeout")), 6000);
+      const req = http.get(`http://127.0.0.1:${watchPort}/api/events`, (res) => {
+        let buf = "";
+        let triggered = false;
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          buf += chunk;
+          if (!triggered && buf.includes("event: connected")) {
+            triggered = true;
+            runStudio(testDir, ["init", "--name", "Watch Demo Updated", "--force"]);
+          }
+          if (buf.includes("event: state")) {
+            clearTimeout(timeout);
+            req.destroy();
+            done();
+          }
+        });
+      });
+      req.on("error", (err) => {
+        if (err.code !== "ECONNRESET") reject(err);
+      });
+    });
+
+    // Stop cleanly via CLI stop command
+    const stopOut = JSON.parse(runStudio(testDir, ["stop", "--json"]));
+    assert.equal(stopOut.status, "stopped");
+    assert.equal(stopOut.stopped, true);
+    assert.ok(!existsSync(join(testDir, ".studio", ".watch.json")), ".watch.json should be removed on stop");
+
+    const statusAfterStop = JSON.parse(runStudio(testDir, ["watch", "--status", "--json"]));
+    assert.equal(statusAfterStop.running, false);
+  } finally {
+    if (child && !child.killed) {
+      try { child.kill(); } catch {}
+    }
+    rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundaries", async () => {
+  const testDir = makeTempDir("studio-hooks");
+  const lockPath = join(testDir, ".studio", ".watch.json");
+  const hookEnv = { ...process.env, FULLSTACK_STUDIO_NO_OPEN: "1" };
+
+  try {
+    const skillMd = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
+    const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---/.exec(skillMd);
+    assert.ok(fmMatch && fmMatch[1].includes("name: fullstack-studio") && fmMatch[1].includes("[Fullstack Studio]") && fmMatch[1].includes("Do not use for"));
+
+    const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
+    assert.equal(agManifest.name, "fullstack-studio");
+    assert.equal(agManifest.version, "1.1.0");
+    assert.equal(agManifest.logo, "assets/logo.svg");
+
+    const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
+    assert.ok(!rulesText.startsWith("---"), "Antigravity rules/AGENTS.md must not start with YAML frontmatter");
+
+    const claudeManifest = JSON.parse(readFileSync(join(REPO_ROOT, ".claude-plugin", "plugin.json"), "utf8"));
+    assert.equal(claudeManifest.name, "fullstack-studio");
+    assert.ok(!Object.prototype.hasOwnProperty.call(claudeManifest, "hooks"));
+
+    const claudeHooks = JSON.parse(readFileSync(join(REPO_ROOT, "hooks", "hooks.json"), "utf8"));
+    assert.ok(claudeHooks.hooks.SessionStart[0].hooks[0].command.includes("${CLAUDE_PLUGIN_ROOT}"));
+
+    const codexHooks = JSON.parse(readFileSync(join(REPO_ROOT, "hooks", "codex-hooks.json"), "utf8"));
+    assert.ok(codexHooks.hooks.SessionStart[0].hooks[0].command.includes("${CODEX_PLUGIN_ROOT}"));
+
+    const cursorHooks = JSON.parse(readFileSync(join(REPO_ROOT, "hooks", "cursor-hooks.json"), "utf8"));
+    assert.equal(cursorHooks.version, 1);
+    assert.ok(cursorHooks.hooks.sessionStart[0].command.includes("${CURSOR_PLUGIN_ROOT}"));
+
+    runStudio(testDir, ["init", "--name", "Hook Demo"]);
+
+    // Simulate stale .watch.json (pointing to dead/invalid port) and ensure auto-watch-hook recovers cleanly
+    writeFileSync(lockPath, JSON.stringify({
+      pid: process.pid,
+      port: 59999,
+      url: "http://127.0.0.1:59999",
+      root: testDir,
+    }), "utf8");
+
+    const hookOut1 = JSON.parse(execFileSync(process.execPath, [HOOK_SCRIPT], {
+      input: JSON.stringify({ workspacePaths: [testDir], cwd: testDir }),
+      env: hookEnv,
+      encoding: "utf8",
+    }));
+    const md1 = hookOut1?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown || "";
+    assert.ok(md1.includes("http://127.0.0.1:"), `Expected fresh watch URL after stale lock recovery, got: ${JSON.stringify(hookOut1)}`);
+
+    const activeLock = JSON.parse(readFileSync(lockPath, "utf8"));
+    assert.notEqual(activeLock.port, 59999);
+
+    // Second invocation on Claude/Codex/Cursor reuses healthy server without spawning duplicate
+    const claudeOut = JSON.parse(execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "claude"], {
+      input: JSON.stringify({ cwd: testDir, hook_event_name: "SessionStart", session_id: "s1" }),
+      env: hookEnv,
+      encoding: "utf8",
+    }));
+    assert.ok(claudeOut.systemMessage.includes("already running"));
+
+    const cursorOut = JSON.parse(execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "cursor"], {
+      input: JSON.stringify({ workspace_roots: [testDir], hook_event_name: "sessionStart" }),
+      env: hookEnv,
+      encoding: "utf8",
+    }));
+    assert.ok(cursorOut.additional_context.includes("already running"));
+
+    runStudio(testDir, ["stop"]);
+  } finally {
+    if (existsSync(lockPath)) {
+      try {
+        const leftover = JSON.parse(readFileSync(lockPath, "utf8"));
+        if (leftover?.pid && leftover.pid !== process.pid) process.kill(leftover.pid);
+      } catch {}
+    }
+    rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Dependency doctor false-positive guard and setup across Antigravity, Cursor, Claude, and Codex", () => {
+  const testDir = makeTempDir("studio-doctor");
+  try {
+    const tmpHook = join(testDir, "hooks-test.json");
+    writeFileSync(tmpHook, JSON.stringify({ "other-hook": { SessionStart: [{ type: "command", command: "echo ok", timeout: 2 }] } }), "utf8");
+    const hookInstall = JSON.parse(runStudio(testDir, ["setup", "--hooks-file", tmpHook, "--json"]));
+    assert.equal(hookInstall.action, "installed");
+    const hookRemove = JSON.parse(runStudio(testDir, ["setup", "--remove", "--hooks-file", tmpHook, "--json"]));
+    assert.equal(hookRemove.action, "removed");
+    assert.ok(JSON.parse(readFileSync(tmpHook, "utf8"))["other-hook"]);
+
+    // False positive guard: STITCH_API_KEY env var alone must NOT mark Stitch MCP configured in editor files
+    const emptyMcp = join(testDir, "empty-mcp.json");
+    writeFileSync(emptyMcp, JSON.stringify({ mcpServers: {} }), "utf8");
+    const docEnvOnly = JSON.parse(runStudio(testDir, ["doctor", "--mcp-file", emptyMcp, "--json"], { STITCH_API_KEY: "dummy-env-only" }));
+    assert.equal(docEnvOnly.stitchMcp.configured, false);
+    assert.equal(docEnvOnly.stitchMcp.envKeyPresent, true);
+
+    // Claude target setup & doctor detection
+    const claudeFile = join(testDir, "claude.json");
+    writeFileSync(claudeFile, JSON.stringify({ theme: "dark", mcpServers: { other: { url: "https://example.invalid" } } }), "utf8");
+    const claudeSetupRaw = runStudio(testDir, ["setup", "--with-stitch", "--stitch-target", "claude", "--mcp-file", claudeFile, "--json"], { STITCH_API_KEY: "dummy-claude-secret" });
+    assert.ok(!claudeSetupRaw.includes("dummy-claude-secret"), "Claude setup leaked API key to stdout");
+    const claudeSaved = JSON.parse(readFileSync(claudeFile, "utf8"));
+    assert.equal(claudeSaved.theme, "dark");
+    assert.ok(claudeSaved.mcpServers.other);
+    assert.equal(claudeSaved.mcpServers.stitch.type, "http");
+    assert.equal(claudeSaved.mcpServers.stitch.headers["X-Goog-Api-Key"], "dummy-claude-secret");
+
+    const claudeDoc = JSON.parse(runStudio(testDir, ["doctor", "--mcp-file", claudeFile, "--json"]));
+    assert.equal(claudeDoc.stitchMcp.configured, true);
+
+    // Codex TOML target setup & doctor detection
+    const codexFile = join(testDir, "config.toml");
+    writeFileSync(codexFile, 'model = "gpt-5.4"\n\n[mcp_servers.other]\nurl = "https://example.invalid"\n', "utf8");
+    const codexSetupRaw = runStudio(testDir, ["setup", "--with-stitch", "--stitch-target", "codex", "--mcp-file", codexFile, "--json"], { STITCH_API_KEY: "dummy-codex-secret" });
+    assert.ok(!codexSetupRaw.includes("dummy-codex-secret"), "Codex setup leaked API key to stdout");
+    const codexSaved = readFileSync(codexFile, "utf8");
+    assert.ok(codexSaved.includes('model = "gpt-5.4"'));
+    assert.ok(codexSaved.includes("[mcp_servers.other]"));
+    assert.ok(codexSaved.includes("[mcp_servers.stitch]"));
+    assert.ok(codexSaved.includes("https://stitch.googleapis.com/mcp"));
+
+    const codexDoc = JSON.parse(runStudio(testDir, ["doctor", "--mcp-file", codexFile, "--json"]));
+    assert.equal(codexDoc.stitchMcp.configured, true);
+
+    // anti-slop dry-run
+    const antislopDry = JSON.parse(runStudio(testDir, ["setup", "--with-antislop", "--json"], { FULLSTACK_STUDIO_DRY_RUN: "1" }));
+    assert.equal(antislopDry.antiSlopResult.status, "dry_run");
+  } finally {
+    rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Tech stack auto-detection supports Python, Go, and Flutter manifests", () => {
+  const testDir = makeTempDir("studio-stacks");
+  try {
+    runStudio(testDir, ["init", "--name", "Polyglot App"]);
+    rmSync(join(testDir, ".studio", "techstack.json"), { force: true });
+
+    writeFileSync(join(testDir, "pyproject.toml"), '[project]\ndependencies = ["fastapi", "sqlalchemy", "pytest"]\n', "utf8");
+    writeFileSync(join(testDir, "go.mod"), "module example.com/app\nrequire github.com/gin-gonic/gin v1.10.0\n", "utf8");
+    writeFileSync(join(testDir, "pubspec.yaml"), "dependencies:\n  flutter:\n    sdk: flutter\n", "utf8");
+
+    runStudio(testDir, ["board"]);
+    const html = readFileSync(join(testDir, ".studio", "board.html"), "utf8");
+    const jsonMatch = /<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/.exec(html);
+    assert.ok(jsonMatch);
+    const data = JSON.parse(jsonMatch[1].replace(/<\\\//g, "</"));
+    const allItems = data.techStack.layers.flatMap((l) => l.items.map((i) => i.name));
+    assert.ok(allItems.includes("Flutter"), `Expected Flutter in ${JSON.stringify(allItems)}`);
+    assert.ok(allItems.includes("Python + FastAPI"), `Expected Python + FastAPI in ${JSON.stringify(allItems)}`);
+    assert.ok(allItems.includes("Go + Gin"), `Expected Go + Gin in ${JSON.stringify(allItems)}`);
+    assert.ok(allItems.includes("Pytest"), `Expected Pytest in ${JSON.stringify(allItems)}`);
+  } finally {
+    rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

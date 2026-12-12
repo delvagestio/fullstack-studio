@@ -3,7 +3,7 @@
   "hooks": {
     "sessionStart": [
       {
-        "command": "node ./skills/fullstack-studio/scripts/auto-watch-hook.mjs --platform cursor",
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/skills/fullstack-studio/scripts/auto-watch-hook.mjs\" --platform cursor",
         "timeout": 8,
         "failClosed": false
       }

@@ -43,9 +43,9 @@ Do not conclude the project is release-ready before consulting the user about te
    Explain the options in simple language and recommend the best package:
    - **Required (recommended for all projects):**
      1. Type & code style checks (`typecheck`, `lint`, `build`).
-     2. Automated tests of business flows & the API (`tdd` / unit + integration tests).
-     3. Web quality checks (`web-quality-audit`: performance, accessibility, SEO, basic security).
-     4. Real-flow browser testing (`agent-browser`, **ask the user for permission first** before starting a local server and opening the browser).
+     2. Automated tests of business flows & the API (unit + integration tests, optionally using a `tdd` skill if installed).
+     3. Web quality checks (performance, accessibility, SEO, basic security — optionally using `web-quality-audit` or Lighthouse if installed).
+     4. Real-flow browser testing (**ask the user for permission first** before starting a local server and opening the browser; use `agent-browser` if installed, or Playwright / native browser tools).
    - **Optional (depending on scale & data sensitivity):**
      5. **Load testing with `k6`:** Recommended if the app serves many concurrent users or has heavy endpoints. Write basic load test scripts (smoke, average load, spike) and run them against staging/local.
      6. **Basic security testing / pentest checklist:** Recommended if the app handles public login, payments, or sensitive data (check for secret leaks, IDOR/cross-user authorization, SQL injection, XSS, CSP/CORS headers, rate limiting).
@@ -57,7 +57,7 @@ Do not conclude the project is release-ready before consulting the user about te
 This rule runs **automatically** in two situations: (a) when a task hits a problem or fails (`failed`), and (b) whenever the user gives a correction or a phase finishes.
 
 1. **Never leave a task stuck in Failed:** When a problem occurs and a task was marked `fail`, immediately analyze the root cause, run `node $STUDIO retry "<ref>" --note "<fix explanation>"` so the card moves back to **In Progress**, fix the implementation, then re-verify until it passes and becomes `done`.
-2. **Record the Lesson & Sync to Supermemory Automatically:** Run `node $STUDIO lesson add --phase <number> --category <preference|mistake|guardrail|architecture> --trigger "<what failed or was corrected>" --summary "<lesson essence>" --action "<how the AI should behave going forward>" --scope <project|global> --synced`, then immediately save the lesson with the Supermemory `add_memory` tool (tag `[global]` for cross-project standards or `[<project-name>]` for the active project) so the same mistake never repeats.
+2. **Record the Lesson & Optionally Sync to Memory:** Run `node $STUDIO lesson add --phase <number> --category <preference|mistake|guardrail|architecture> --trigger "<what failed or was corrected>" --summary "<lesson essence>" --action "<how the AI should behave going forward>" --scope <project|global>`. If a memory MCP such as Supermemory is installed, pass `--synced` and save the lesson with `add_memory` (tag `[global]` or `[<project-name>]`); otherwise `.studio/lessons.json` and `.studio/LESSONS.md` store the lesson locally offline.
 3. **Permanent Rule Updates:** If the user sets a permanent working standard across all projects, also update the relevant guideline or contract file and tell the user in the final summary.
 
 ---
@@ -68,8 +68,8 @@ This rule runs **automatically** in two situations: (a) when a task hits a probl
    Ask in detail where the app will run, then give 2–3 recommended options with cost estimates, ease of maintenance, and scaling readiness (e.g. Vercel + Managed Postgres, Linux VPS + Docker/Dokploy/Coolify on a home server, Cloudflare, or a PaaS such as Railway/Fly.io).
 2. **Pre-Launch Release Checklist:**
    - Make sure the production build is clean with no errors and `.env.example` is complete without any real secret values.
-   - Review all project `.md` documentation files (`README.md`, `docs/`, `.studio/PRD.md`, `.studio/wiki/`) so they match the actual code (see `repo-docs-audit`; write project `.md` files in professional English if they will be published to GitHub).
+   - Review all project `.md` documentation files (`README.md`, `docs/`, `.studio/PRD.md`, `.studio/wiki/`) so they match the actual code (optionally using `repo-docs-audit` if installed; write project `.md` files in professional English if they will be published to GitHub).
    - Make sure no leftover temporary files, mock data, or fake seeds ship in the production build.
-3. **Save to Supermemory & Git Push:**
-   - Save a summary of the final architecture, key decisions, core schema, deploy location, and maintenance notes to **Supermemory** (`add_memory`) using the project label (`[<project-name>]`).
-   - Ask the user whether they want to run **`git push`** to the project's GitHub repository (if a Git remote exists) and whether they want help with the initial deployment steps (see `wizard` if there are manual steps in the cloud provider dashboard).
+3. **Save to Memory & Git Push:**
+   - Save a summary of the final architecture, key decisions, core schema, deploy location, and maintenance notes to `.studio/lessons.json` (and optionally sync via `add_memory` if a memory MCP such as Supermemory is connected).
+   - Ask the user whether they want to run **`git push`** to the project's GitHub repository (if a Git remote exists) and whether they want help with the initial deployment steps (optionally creating an interactive setup checklist/wizard if there are manual steps in a cloud provider dashboard).

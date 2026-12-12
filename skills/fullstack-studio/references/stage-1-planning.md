@@ -12,7 +12,7 @@ Complete all planning gates below in order before writing any feature code. Use 
 
 ## 1.2 Comprehensive PRD Interview (`.studio/PRD.md`)
 
-Use [resources/prd-template.md](../resources/prd-template.md) as a starting point, but **do not limit the PRD to 7 sections** if the project needs additional chapters. Always ask the user in-depth questions (you can use the `grilling` style or `ask_question`) until every aspect is clear:
+Use [resources/prd-template.md](../resources/prd-template.md) as a starting point, but **do not limit the PRD to 7 sections** if the project needs additional chapters. Always ask the user in-depth questions (`ask_question` or structured multiple-choice prompts, optionally using a `grilling` skill if installed) until every aspect is clear:
 
 1. The core problem, business goals, and MVP success metrics.
 2. User roles and the permissions of each role.

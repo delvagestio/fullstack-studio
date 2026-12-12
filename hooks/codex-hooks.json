@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./skills/fullstack-studio/scripts/auto-watch-hook.mjs --platform codex",
+            "command": "node \"${CODEX_PLUGIN_ROOT}/skills/fullstack-studio/scripts/auto-watch-hook.mjs\" --platform codex",
             "timeout": 8
           }
         ]

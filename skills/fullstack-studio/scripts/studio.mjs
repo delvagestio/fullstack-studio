@@ -1,116 +1,40 @@
 #!/usr/bin/env node
-import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { homedir } from "node:os";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, extname, join, relative } from "node:path";
+import {
+  BOARD_FILE,
+  BOARD_HTML_FILE,
+  ERD_JSON_FILE,
+  ERD_MD_FILE,
+  failExit,
+  getPaths,
+  LAYER_ORDER,
+  LESSONS_JSON_FILE,
+  LESSONS_MD_FILE,
+  nowIso,
+  parseFlags,
+  PENDING_FILE,
+  PRD_FILE,
+  printVisualCard,
+  readOptionalJson,
+  readTasks,
+  renderProgressBar,
+  RESOURCES_DIR,
+  ROADMAP_FILE,
+  SKIP_DIRS,
+  SKIP_EXACT_NAMES,
+  SKIP_EXTS,
+  SUMMARIES_FILE,
+  TASKS_FILE,
+  TECHSTACK_JSON_FILE,
+  VALID_STATUSES,
+  WIKI_DIR,
+} from "./lib/common.mjs";
+import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
+import { detectTechStack } from "./lib/techstack.mjs";
+import { cmdStop, cmdWatch, cmdWatchStatus } from "./lib/watch.mjs";
 import { renderStudioHtml } from "./render-studio-ui.mjs";
-
-const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
-const RESOURCES_DIR = join(SCRIPT_DIR, "..", "resources");
-
-const STUDIO_DIR = ".studio";
-const LEGACY_KANBAN_DIR = ".kanban";
-const PRD_FILE = "PRD.md";
-const TASKS_FILE = "tasks.json";
-const BOARD_FILE = "BOARD.md";
-const ROADMAP_FILE = "ROADMAP.md";
-const TECHSTACK_JSON_FILE = "techstack.json";
-const ERD_JSON_FILE = "erd.json";
-const ERD_MD_FILE = "ERD.md";
-const LESSONS_JSON_FILE = "lessons.json";
-const LESSONS_MD_FILE = "LESSONS.md";
-const BOARD_HTML_FILE = "board.html";
-const PENDING_FILE = "pending.json";
-const SUMMARIES_FILE = "summaries.json";
-const WIKI_DIR = "wiki";
-
-const LAYER_ORDER = ["prototype", "frontend", "backend", "integration", "testing", "deploy", "infra"];
-const VALID_STATUSES = new Set(["todo", "doing", "done", "failed"]);
-
-const SKIP_DIRS = new Set([
-  "node_modules", ".git", ".studio", ".kanban",
-  ".next", ".nuxt", ".svelte-kit", ".astro", ".turbo", ".vercel",
-  "dist", "build", "out", "coverage", "target", "vendor", "__pycache__", ".venv", "venv",
-]);
-
-const SKIP_EXTS = new Set([
-  ".pem", ".key", ".p12", ".pfx", ".crt", ".der",
-  ".sqlite", ".sqlite3", ".db", ".db-shm", ".db-wal", ".dump",
-  ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp", ".svg",
-  ".woff", ".woff2", ".ttf", ".eot", ".otf",
-  ".pdf", ".zip", ".tar", ".gz", ".7z", ".rar",
-  ".mp3", ".mp4", ".mov", ".avi", ".webm", ".exe", ".dll", ".so", ".dylib", ".lock",
-]);
-
-const SKIP_EXACT_NAMES = new Set([
-  "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "composer.lock", "Cargo.lock",
-]);
-
-function nowIso() {
-  return new Date().toISOString();
-}
-
-function getPaths(cwd = process.cwd(), preferInit = false) {
-  const root = resolve(cwd);
-  const studioDir = join(root, STUDIO_DIR);
-  const legacyDir = join(root, LEGACY_KANBAN_DIR);
-  const activeName = (!preferInit && !existsSync(studioDir) && existsSync(legacyDir)) ? LEGACY_KANBAN_DIR : STUDIO_DIR;
-  const dir = join(root, activeName);
-  return {
-    root,
-    dirName: activeName,
-    dir,
-    prd: join(dir, PRD_FILE),
-    docsPrd: join(root, "docs", PRD_FILE),
-    tasks: join(dir, TASKS_FILE),
-    board: join(dir, BOARD_FILE),
-    roadmap: join(dir, ROADMAP_FILE),
-    techstackJson: join(dir, TECHSTACK_JSON_FILE),
-    erdJson: join(dir, ERD_JSON_FILE),
-    erdMd: join(dir, ERD_MD_FILE),
-    lessonsJson: join(dir, LESSONS_JSON_FILE),
-    lessonsMd: join(dir, LESSONS_MD_FILE),
-    boardHtml: join(dir, BOARD_HTML_FILE),
-    pending: join(dir, PENDING_FILE),
-    summaries: join(dir, SUMMARIES_FILE),
-    wiki: join(dir, WIKI_DIR),
-    designMdRoot: join(root, "DESIGN.md"),
-    designMdStudio: join(dir, "DESIGN.md"),
-    stitchMeta: join(root, ".stitch", "metadata.json"),
-    stitchDesigns: join(root, ".stitch", "designs"),
-  };
-}
-
-function failExit(msg) {
-  console.error(`Error: ${msg}`);
-  process.exit(1);
-}
-
-function readTasks(paths) {
-  if (!existsSync(paths.tasks)) {
-    failExit(`File ${paths.dirName}/${TASKS_FILE} does not exist yet. Run "init" first.`);
-  }
-  try {
-    const raw = readFileSync(paths.tasks, "utf8").replace(/^\uFEFF/, "");
-    return JSON.parse(raw);
-  } catch (err) {
-    failExit(`Failed to parse ${paths.dirName}/${TASKS_FILE}: ${err.message}`);
-  }
-}
-
-function readOptionalJson(filePath, fallback) {
-  if (!existsSync(filePath)) return fallback;
-  try {
-    const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 function findDesignMdPath(paths) {
   const candidates = [paths.designMdRoot, paths.designMdStudio, join(paths.root, "apps", "web", "DESIGN.md")];
@@ -121,135 +45,6 @@ function findDesignMdPath(paths) {
     }
   }
   return candidates.find((p) => existsSync(p)) || null;
-}
-
-function collectManifestFiles(root) {
-  const pkgs = [];
-  const cargos = [];
-  const candidates = [root];
-  const appsDir = join(root, "apps");
-  if (existsSync(appsDir)) {
-    for (const d of readdirSync(appsDir, { withFileTypes: true })) {
-      if (d.isDirectory()) candidates.push(join(appsDir, d.name));
-    }
-  }
-  for (const dir of candidates) {
-    const pkgPath = join(dir, "package.json");
-    if (existsSync(pkgPath)) {
-      const pkg = readOptionalJson(pkgPath, null);
-      if (pkg) pkgs.push({ dir, pkg });
-    }
-    const cargoPath = join(dir, "Cargo.toml");
-    if (existsSync(cargoPath)) {
-      try {
-        cargos.push({ dir, text: readFileSync(cargoPath, "utf8") });
-      } catch {}
-    }
-  }
-  const composer = readOptionalJson(join(root, "composer.json"), null);
-  return { pkgs, cargos, composer };
-}
-
-function detectTechStack(paths, erdData, prdMarkdown) {
-  const explicit = readOptionalJson(paths.techstackJson, null);
-  if (explicit && Array.isArray(explicit.layers) && explicit.layers.length > 0) {
-    return explicit;
-  }
-
-  const { pkgs, cargos, composer } = collectManifestFiles(paths.root);
-  const allDeps = new Set();
-  for (const { pkg } of pkgs) {
-    for (const k of Object.keys(pkg.dependencies ?? {})) allDeps.add(k);
-    for (const k of Object.keys(pkg.devDependencies ?? {})) allDeps.add(k);
-  }
-  const cargoText = cargos.map((c) => c.text.toLowerCase()).join("\n");
-  const compText = JSON.stringify(composer || {}).toLowerCase();
-  const prdLower = String(prdMarkdown || "").toLowerCase();
-  const addUnique = (arr, item) => {
-    if (!arr.some((x) => x.name === item.name)) arr.push(item);
-  };
-
-  const feItems = [];
-  if (allDeps.has("next")) addUnique(feItems, { name: "Next.js", icon: "nextjs", role: "Fullstack React framework" });
-  if (allDeps.has("react")) addUnique(feItems, { name: "React 19", icon: "react", role: "Interactive component UI" });
-  if (allDeps.has("vite")) addUnique(feItems, { name: "Vite", icon: "vite", role: "Fast bundler for development & production" });
-  if (allDeps.has("tailwindcss") || allDeps.has("@tailwindcss/vite")) addUnique(feItems, { name: "Tailwind CSS", icon: "tailwind", role: "Responsive design & adaptive themes" });
-  if (allDeps.has("typescript")) addUnique(feItems, { name: "TypeScript", icon: "typescript", role: "UI type validation" });
-  if (allDeps.has("vite-plugin-pwa") || prdLower.includes("pwa")) addUnique(feItems, { name: "PWA Offline", icon: "pwa", role: "Offline cache & web install" });
-  if (allDeps.has("@capacitor/core")) addUnique(feItems, { name: "Capacitor Android", icon: "android", role: "Native Android APK wrapper" });
-  if (allDeps.has("@types/chrome") || prdLower.includes("extension")) addUnique(feItems, { name: "Chrome Extension", icon: "chrome", role: "Extension popup & background" });
-  if (prdLower.includes("indexeddb")) addUnique(feItems, { name: "IndexedDB", icon: "indexeddb", role: "On-device local storage" });
-  if (feItems.length === 0) addUnique(feItems, { name: "HTML / JavaScript UI", icon: "javascript", role: "Application user interface" });
-
-  const apiItems = [];
-  if (allDeps.has("@tanstack/react-query")) addUnique(apiItems, { name: "TanStack Query", icon: "query", role: "Client data sync & cache" });
-  if (allDeps.has("openapi-typescript") || cargoText.includes("utoipa") || prdLower.includes("openapi")) addUnique(apiItems, { name: "REST OpenAPI", icon: "api", role: "Standardized endpoint contract" });
-  if (apiItems.length === 0) addUnique(apiItems, { name: "REST JSON API", icon: "api", role: "Structured data exchange" });
-
-  const authItems = [];
-  if (cargoText.includes("argon2") || prdLower.includes("argon2")) addUnique(authItems, { name: "Argon2id Hash", icon: "auth", role: "Secure standard password hashing" });
-  if (prdLower.includes("httponly") || prdLower.includes("session") || prdLower.includes("rbac") || prdLower.includes("auth")) {
-    addUnique(authItems, { name: "HttpOnly Cookie & RBAC", icon: "auth", role: "Session & access protection" });
-  }
-  if (allDeps.has("zod") || prdLower.includes("zod")) addUnique(authItems, { name: "Zod Validation", icon: "zod", role: "Invalid input filter" });
-  if (prdLower.includes("csrf")) addUnique(authItems, { name: "CSRF Guard", icon: "auth", role: "Cross-site request forgery blocker" });
-  if (authItems.length === 0) addUnique(authItems, { name: "Input & Auth Guard", icon: "auth", role: "Data validation and access security" });
-
-  const beItems = [];
-  if (cargoText.includes("axum")) addUnique(beItems, { name: "Rust + Axum", icon: "axum", role: "High-performance, safe API server" });
-  else if (cargos.length > 0) addUnique(beItems, { name: "Rust", icon: "rust", role: "Memory-efficient backend runtime" });
-  if (cargoText.includes("tokio")) addUnique(beItems, { name: "Tokio Async", icon: "tokio", role: "Concurrent connection handling" });
-  if (allDeps.has("express")) addUnique(beItems, { name: "Node + Express", icon: "express", role: "HTTP middleware & routing" });
-  if (allDeps.has("hono")) addUnique(beItems, { name: "Hono Server", icon: "nodejs", role: "Ultra-fast lightweight API" });
-  if (compText.includes("laravel")) addUnique(beItems, { name: "Laravel PHP", icon: "laravel", role: "MVC backend & artisan" });
-  if (beItems.length === 0 && pkgs.length > 0) addUnique(beItems, { name: "Node.js", icon: "nodejs", role: "Server runtime & app scripts" });
-  if (beItems.length === 0) addUnique(beItems, { name: "Local / Serverless", icon: "nodejs", role: "Application logic" });
-
-  const dbItems = [];
-  const eng = String(erdData?.engine || "").toLowerCase();
-  if (eng.includes("postgres") || cargoText.includes("postgres") || prdLower.includes("postgresql")) {
-    addUnique(dbItems, { name: "PostgreSQL", icon: "postgres", role: "Primary high-integrity RDBMS" });
-  } else if (eng.includes("mysql") || eng.includes("mariadb") || prdLower.includes("mysql")) {
-    addUnique(dbItems, { name: "MySQL / MariaDB", icon: "mysql", role: "Server relational database" });
-  } else if (eng.includes("sqlite") || prdLower.includes("sqlite")) {
-    addUnique(dbItems, { name: "SQLite", icon: "sqlite", role: "Single-file relational database" });
-  }
-  if (cargoText.includes("sqlx")) addUnique(dbItems, { name: "SQLx Queries", icon: "sqlx", role: "Compile-time verified SQL queries" });
-  if (allDeps.has("drizzle-orm")) addUnique(dbItems, { name: "Drizzle ORM", icon: "drizzle", role: "TypeScript schema & queries" });
-  if (allDeps.has("prisma") || allDeps.has("@prisma/client")) addUnique(dbItems, { name: "Prisma ORM", icon: "prisma", role: "Migrations & database access" });
-  if (dbItems.length === 0) addUnique(dbItems, { name: erdData?.engine || "RDBMS", icon: "postgres", role: "Structured data storage" });
-
-  const opsItems = [];
-  if (allDeps.has("vitest")) addUnique(opsItems, { name: "Vitest", icon: "vitest", role: "Automated unit & domain logic tests" });
-  if (cargos.length > 0) addUnique(opsItems, { name: "Cargo Test", icon: "rust", role: "Backend integration & security tests" });
-  if (prdLower.includes("k6")) addUnique(opsItems, { name: "k6 Load Test", icon: "k6", role: "Server load resilience tests" });
-  if (allDeps.has("playwright") || prdLower.includes("agent-browser")) addUnique(opsItems, { name: "Browser QA", icon: "chrome", role: "Real UI tests in the browser" });
-  const hasDeployDir = existsSync(join(paths.root, "deploy")) || existsSync(join(paths.root, "Dockerfile")) || existsSync(join(paths.root, "docker-compose.yml"));
-  if (hasDeployDir || prdLower.includes("docker")) addUnique(opsItems, { name: "Docker & Proxy", icon: "docker", role: "Containers & HTTPS server" });
-  if (existsSync(join(paths.root, ".github", "workflows")) || prdLower.includes("github actions")) addUnique(opsItems, { name: "GitHub Actions", icon: "github", role: "Automated build & CI/CD" });
-  if (prdLower.includes("cloudflare")) addUnique(opsItems, { name: "Cloudflare", icon: "cloudflare", role: "Tunnel & TLS protection" });
-  if (opsItems.length === 0) addUnique(opsItems, { name: "Automated QA & Build", icon: "vitest", role: "Test verification & release package" });
-
-  return {
-    updatedAt: nowIso(),
-    summary: "n8n-style node workflow of the Tech Stack architecture, showing how Frontend, API Layer, Auth, Backend, Database, and Deploy work together.",
-    layers: [
-      { id: "frontend", title: "Frontend", subtitle: "User Screens", accent: "#38bdf8", col: 1, row: 1, description: "Renders pages, buttons, and forms in the browser or on a phone, and keeps an offline cache so the app opens smoothly.", items: feItems },
-      { id: "api", title: "API Layer", subtitle: "Data Bridge", accent: "#a855f7", col: 2, row: 1, description: "Acts as the courier between Frontend and Backend through a JSON endpoint contract, keeping data exchange consistent and structured.", items: apiItems },
-      { id: "auth", title: "Auth & Security Layer", subtitle: "Security Gate", accent: "#f59e0b", col: 2, row: 2, description: "Checks login sessions, hashes passwords, and filters harmful input before a request reaches the server or database.", items: authItems },
-      { id: "backend", title: "Backend", subtitle: "Server Brain", accent: "#6366f1", col: 3, row: 1, description: "Runs all core business rules, admin role authorization, and orchestrates data reads and writes.", items: beItems },
-      { id: "database", title: "Database", subtitle: "RDBMS Warehouse", accent: "#10b981", col: 4, row: 1, description: "Stores permanent data in linked tables so transaction history and data integrity stay intact.", items: dbItems },
-      { id: "deploy-testing", title: "Testing & Deploy", subtitle: "Test & Go Live", accent: "#f43f5e", col: 4, row: 2, description: "Runs automated feature tests, checks server load resilience, then packages the app for a home server, cloud, or APK.", items: opsItems },
-    ],
-    connections: [
-      { from: "frontend", to: "api", label: "Send Request", description: "Frontend requests and sends JSON data through the API route." },
-      { from: "frontend", to: "auth", label: "Carry Session", description: "Every sensitive action passes session checks and input validation." },
-      { from: "api", to: "backend", label: "Enter Server", description: "Data requests from the API are forwarded to the Backend logic." },
-      { from: "auth", to: "backend", label: "Pass Permission", description: "Only verified requests may run Backend actions." },
-      { from: "backend", to: "database", label: "Query SQL", description: "Backend reads and writes persistent data to database tables." },
-      { from: "backend", to: "deploy-testing", label: "Test & Release", description: "The whole system is tested automatically and packaged for the live server." },
-    ],
-  };
 }
 
 function loadDesignPages(paths) {
@@ -573,25 +368,6 @@ function unmetDependencies(data, task) {
   return (task.dependsOn ?? []).filter((dep) => !doneRefs.has(dep));
 }
 
-function renderProgressBar(done, total, width = 22) {
-  if (total === 0) return `[${".".repeat(width)}] 0% (0/0)`;
-  const filled = Math.round((done / total) * width);
-  const pct = Math.round((done / total) * 100);
-  return `[${"#".repeat(filled)}${".".repeat(width - filled)}] ${pct}% (${done}/${total})`;
-}
-
-function printVisualCard(badge, title, details = []) {
-  const header = `[${badge}] ${title}`;
-  const width = Math.min(92, Math.max(52, header.length + 4, ...details.map((d) => d.length + 4)));
-  const border = "+-" + "-".repeat(width - 2) + "-+";
-  console.log(border);
-  console.log(`| ${header.slice(0, width - 2).padEnd(width - 2)} |`);
-  for (const line of details) {
-    console.log(`| ${line.slice(0, width - 2).padEnd(width - 2)} |`);
-  }
-  console.log(border);
-}
-
 function computeFeatureStatus(ft) {
   if (ft.length === 0) return "CREATED";
   if (ft.some((t) => t.status === "failed")) return "FAILED";
@@ -716,32 +492,6 @@ function writeRoadmap(paths, data) {
   }
 
   writeFileSync(paths.roadmap, lines.join("\n"), "utf8");
-}
-
-function parseFlags(args) {
-  const positional = [];
-  const flags = {};
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg.startsWith("--")) {
-      const eq = arg.indexOf("=");
-      if (eq !== -1) {
-        flags[arg.slice(2, eq)] = arg.slice(eq + 1);
-      } else {
-        const key = arg.slice(2);
-        const next = args[i + 1];
-        if (next && !next.startsWith("--")) {
-          flags[key] = next;
-          i++;
-        } else {
-          flags[key] = true;
-        }
-      }
-    } else {
-      positional.push(arg);
-    }
-  }
-  return { positional, flags };
 }
 
 function cmdInit(paths, flags) {
@@ -1541,609 +1291,6 @@ function cmdLesson(paths, subcmd, flags) {
   }
 }
 
-function mimeTypeForExt(ext) {
-  const map = {
-    ".html": "text/html; charset=utf-8",
-    ".htm": "text/html; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".js": "application/javascript; charset=utf-8",
-    ".json": "application/json; charset=utf-8",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".webp": "image/webp",
-    ".svg": "image/svg+xml",
-  };
-  return map[ext] || "application/octet-stream";
-}
-
-function isPidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function openInDefaultBrowser(url) {
-  if (process.env.FULLSTACK_STUDIO_NO_OPEN === "1") return;
-  if (!/^http:\/\/(127\.0\.0\.1|localhost):\d{2,5}\/?$/.test(url)) return;
-  try {
-    if (process.platform === "win32") {
-      spawn("cmd.exe", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
-    } else if (process.platform === "darwin") {
-      spawn("open", [url], { detached: true, stdio: "ignore" }).unref();
-    } else {
-      spawn("xdg-open", [url], { detached: true, stdio: "ignore" }).unref();
-    }
-  } catch {}
-}
-
-function cmdWatch(paths, flags) {
-  readTasks(paths);
-  const host = typeof flags.host === "string" ? flags.host : "127.0.0.1";
-  const port = Math.max(1024, Math.min(65535, Number(flags.port) || 4173));
-  const watchLockFile = join(paths.dir, ".watch.json");
-  const existingWatch = readOptionalJson(watchLockFile, null);
-  if (existingWatch && isPidAlive(existingWatch.pid) && existingWatch.url) {
-    printVisualCard("LIVE WATCH ALREADY RUNNING", existingWatch.url, [
-      `PID      : ${existingWatch.pid}`,
-      `Status   : Reusing active watch server (skipped duplicate tab)`,
-    ]);
-    return;
-  }
-  const clients = new Set();
-  const watchers = [];
-  let debounceTimer = null;
-  let lastDigest = "";
-
-  const computeStateBundle = (syncOutputs = false) => {
-    const data = readTasks(paths);
-    const extras = syncOutputs ? writeAllOutputs(paths, data) : loadWorkspaceExtras(paths);
-    const payload = buildLivePayload(paths, data, extras);
-    const json = JSON.stringify(payload);
-    return { data, extras, payload, json };
-  };
-
-  const broadcastState = () => {
-    try {
-      const { json } = computeStateBundle(true);
-      const digest = createHash("sha1").update(json).digest("hex");
-      if (digest === lastDigest) return;
-      lastDigest = digest;
-      const frame = `event: state\ndata: ${json}\n\n`;
-      for (const res of clients) {
-        try {
-          res.write(frame);
-        } catch {
-          clients.delete(res);
-        }
-      }
-    } catch {}
-  };
-
-  const WATCH_SOURCES = new Set(["tasks.json", "erd.json", "techstack.json", "lessons.json", "prd.md", "design.md"]);
-  const isSourceEvent = (filename) => {
-    if (!filename) return true;
-    const norm = String(filename).replace(/\\/g, "/").toLowerCase();
-    const base = basename(norm);
-    if (WATCH_SOURCES.has(base)) return true;
-    if (norm.startsWith("wiki/") || norm.includes("/wiki/")) return base.endsWith(".md");
-    return false;
-  };
-
-  const scheduleBroadcast = () => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(broadcastState, 140);
-  };
-
-  const attachWatch = (dirPath, filterFn) => {
-    if (!existsSync(dirPath)) return;
-    const handler = (_eventType, filename) => {
-      if (!filterFn || filterFn(filename)) scheduleBroadcast();
-    };
-    try {
-      watchers.push(watch(dirPath, { recursive: true }, handler));
-    } catch {
-      watchers.push(watch(dirPath, handler));
-    }
-  };
-
-  attachWatch(paths.dir, isSourceEvent);
-  attachWatch(paths.stitchDesigns, null);
-  attachWatch(join(paths.root, ".stitch"), (f) => !f || basename(String(f)).toLowerCase() === "metadata.json");
-
-  const initial = computeStateBundle(true);
-  lastDigest = createHash("sha1").update(initial.json).digest("hex");
-
-  const server = createServer((req, res) => {
-    const reqPath = (req.url || "/").split("?")[0];
-    if (reqPath === "/" || reqPath === "/board.html") {
-      try {
-        const data = readTasks(paths);
-        const extras = loadWorkspaceExtras(paths);
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-        res.end(renderStudioHtml(paths, data, extras));
-      } catch (err) {
-        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-        res.end(`Failed to render board: ${err.message}`);
-      }
-      return;
-    }
-    if (reqPath === "/api/state") {
-      try {
-        const { json } = computeStateBundle(false);
-        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-        res.end(json);
-      } catch (err) {
-        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ error: err.message }));
-      }
-      return;
-    }
-    if (reqPath === "/api/events") {
-      res.writeHead(200, {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        "Connection": "keep-alive",
-      });
-      res.write(`event: connected\ndata: {"ok":true}\n\n`);
-      clients.add(res);
-      req.on("close", () => {
-        clients.delete(res);
-      });
-      return;
-    }
-    if (reqPath.startsWith("/.stitch/designs/")) {
-      const relAsset = decodeURIComponent(reqPath.slice("/.stitch/designs/".length));
-      const baseDesigns = resolve(paths.stitchDesigns);
-      const targetAsset = resolve(baseDesigns, relAsset);
-      if (targetAsset.startsWith(baseDesigns) && existsSync(targetAsset) && statSync(targetAsset).isFile()) {
-        res.writeHead(200, { "Content-Type": mimeTypeForExt(extname(targetAsset).toLowerCase()), "Cache-Control": "no-store" });
-        res.end(readFileSync(targetAsset));
-        return;
-      }
-    }
-    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Not found");
-  });
-
-  const heartbeat = setInterval(() => {
-    for (const c of clients) {
-      try {
-        c.write(": ping\n\n");
-      } catch {
-        clients.delete(c);
-      }
-    }
-  }, 25000);
-
-  const shutdown = () => {
-    clearInterval(heartbeat);
-    if (debounceTimer) clearTimeout(debounceTimer);
-    for (const w of watchers) {
-      try { w.close(); } catch {}
-    }
-    for (const c of clients) {
-      try { c.end(); } catch {}
-    }
-    try {
-      if (existsSync(watchLockFile)) unlinkSync(watchLockFile);
-    } catch {}
-    server.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 300);
-  };
-
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
-
-  const explicitPort = flags.port !== undefined;
-  const startListening = (attemptPort, attemptsLeft) => {
-    const onError = (err) => {
-      if (!explicitPort && err && err.code === "EADDRINUSE" && attemptsLeft > 0) {
-        startListening(attemptPort + 1, attemptsLeft - 1);
-        return;
-      }
-      failExit(`Watch server failed on ${host}:${attemptPort}: ${err.message}`);
-    };
-    server.once("error", onError);
-    server.listen(attemptPort, host, () => {
-      server.removeListener("error", onError);
-      const addr = server.address();
-      const activePort = typeof addr === "object" && addr ? addr.port : attemptPort;
-      const activeUrl = `http://${host}:${activePort}`;
-      try {
-        writeFileSync(watchLockFile, JSON.stringify({ pid: process.pid, port: activePort, url: activeUrl, startedAt: nowIso() }, null, 2) + "\n", "utf8");
-      } catch {}
-      printVisualCard("LIVE WATCH SERVER", activeUrl, [
-        `Watching : ${paths.dirName}/ + .stitch/designs/`,
-        `Updates  : Real-time SSE (/api/events) -> zero manual refresh`,
-        `Stop     : Press Ctrl+C`,
-      ]);
-      if (flags.open) {
-        openInDefaultBrowser(activeUrl);
-      }
-    });
-  };
-  startListening(port, 20);
-}
-
-const ANTI_SLOP_SKILLS = [
-  "antislop",
-  "antislop-ui",
-  "antislop-human",
-  "antislop-layoutmobile",
-  "antislop-copywriting",
-  "antislop-code",
-  "antislop-pixel",
-];
-
-function readJsonObjectSafe(filePath) {
-  if (!existsSync(filePath)) return null;
-  try {
-    const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "").trim();
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function inspectDependencies(options = {}) {
-  const home = options.home || homedir();
-  const mcpTargets = Array.isArray(options.mcpFiles) && options.mcpFiles.length > 0
-    ? options.mcpFiles.map((p, idx) => ({ label: `custom-${idx + 1}`, path: resolve(p) }))
-    : [
-        { label: "antigravity", path: join(home, ".gemini", "config", "mcp_config.json") },
-        { label: "cursor", path: join(home, ".cursor", "mcp.json") },
-        { label: "claude", path: join(home, ".claude.json") },
-      ];
-
-  const stitchSources = [];
-  for (const target of mcpTargets) {
-    const data = readJsonObjectSafe(target.path);
-    const servers = data && data.mcpServers && typeof data.mcpServers === "object" ? data.mcpServers : null;
-    if (!servers) continue;
-    for (const [serverName, cfg] of Object.entries(servers)) {
-      const lowerName = serverName.toLowerCase();
-      const urlText = String(cfg?.serverUrl || cfg?.url || "").toLowerCase();
-      const hasStitchArg = Array.isArray(cfg?.args) && cfg.args.some((a) => String(a).toLowerCase().includes("stitch-mcp"));
-      if (lowerName.includes("stitch") || urlText.includes("stitch.googleapis.com") || hasStitchArg) {
-        if (!stitchSources.includes(target.label)) stitchSources.push(target.label);
-      }
-    }
-  }
-  if ((process.env.STITCH_API_KEY || "").trim()) {
-    stitchSources.push("env:STITCH_API_KEY");
-  }
-
-  const skillRoots = Array.isArray(options.skillRoots) && options.skillRoots.length > 0
-    ? options.skillRoots.map((p) => resolve(p))
-    : [
-        join(home, ".gemini", "config", "skills"),
-        join(home, ".agents", "skills"),
-        join(home, ".claude", "skills"),
-        join(home, ".cursor", "skills"),
-      ];
-
-  const installedSet = new Set();
-  const detectedRoots = [];
-  for (const root of skillRoots) {
-    if (!existsSync(root)) continue;
-    let foundInRoot = false;
-    for (const skillName of ANTI_SLOP_SKILLS) {
-      const skillDir = join(root, skillName);
-      if (existsSync(join(skillDir, "SKILL.md")) || existsSync(skillDir)) {
-        installedSet.add(skillName);
-        foundInRoot = true;
-      }
-    }
-    if (foundInRoot && !detectedRoots.includes(root)) detectedRoots.push(root);
-  }
-
-  const installedSkills = ANTI_SLOP_SKILLS.filter((s) => installedSet.has(s));
-  const missingSkills = ANTI_SLOP_SKILLS.filter((s) => !installedSet.has(s));
-
-  const stitchMcp = {
-    id: "stitch-mcp",
-    name: "Google Stitch MCP",
-    required: true,
-    stage: "2A",
-    configured: stitchSources.length > 0,
-    sources: stitchSources,
-    portalUrl: "https://stitch.withgoogle.com",
-    endpoint: "https://stitch.googleapis.com/mcp",
-    installCommand: "STITCH_API_KEY=your_key node studio.mjs setup --with-stitch",
-  };
-
-  const antiSlop = {
-    id: "anti-slop",
-    name: "anti-slop Companion Skills (miqdadbadjuber/anti-slop)",
-    required: false,
-    recommended: true,
-    stage: "2B+",
-    configured: installedSkills.length > 0,
-    installedCount: installedSkills.length,
-    totalCount: ANTI_SLOP_SKILLS.length,
-    installedSkills,
-    missingSkills,
-    detectedRoots,
-    repository: "https://github.com/miqdadbadjuber/anti-slop",
-    installCommand: "npx skills add miqdadbadjuber/anti-slop",
-    setupCommand: "node studio.mjs setup --with-antislop",
-  };
-
-  const recommendations = [];
-  if (!stitchMcp.configured) {
-    recommendations.push({
-      id: "stitch-mcp",
-      priority: "required",
-      message: "Get an API key at https://stitch.withgoogle.com, set STITCH_API_KEY, and run setup --with-stitch.",
-      command: stitchMcp.setupCommand || stitchMcp.installCommand,
-    });
-  }
-  if (missingSkills.length > 0) {
-    recommendations.push({
-      id: "anti-slop",
-      priority: "recommended",
-      message: "Install miqdadbadjuber/anti-slop companion skills for anti-slop UI, accessibility, responsive layout, copy, and code checks.",
-      command: antiSlop.installCommand,
-    });
-  }
-
-  return {
-    nodeVersion: process.versions.node,
-    catalogPath: join(RESOURCES_DIR, "dependencies.json"),
-    stitchMcp,
-    antiSlop,
-    recommendations,
-  };
-}
-
-function cmdDoctor(flags) {
-  const mcpFiles = typeof flags["mcp-file"] === "string" ? [flags["mcp-file"]] : undefined;
-  const report = inspectDependencies({ mcpFiles });
-  if (flags.json) {
-    console.log(JSON.stringify(report, null, 2));
-    return;
-  }
-  const lines = [
-    `Node.js     : v${report.nodeVersion} (OK)`,
-    `Stitch MCP  : ${report.stitchMcp.configured ? `Configured (${report.stitchMcp.sources.join(", ")})` : "Missing (Required for Stage 2A)"}`,
-    `anti-slop   : ${report.antiSlop.installedCount}/${report.antiSlop.totalCount} skills installed${report.antiSlop.configured ? " (OK)" : " (Recommended for Stage 2B+)"}`,
-    `Catalog     : ${report.catalogPath}`,
-  ];
-  printVisualCard("DEPENDENCY DOCTOR", "Fullstack Studio Environment Check", lines);
-  if (report.recommendations.length > 0) {
-    console.log("Recommended Setup Actions:");
-    for (const rec of report.recommendations) {
-      console.log(`  - [${rec.priority.toUpperCase()}] ${rec.id}: ${rec.message}`);
-      console.log(`    Run: ${rec.command}`);
-    }
-  } else {
-    console.log("All required and recommended resources are installed.");
-  }
-}
-
-function installStitchMcpConfig(flags) {
-  const targetKind = flags["stitch-target"] === "cursor" ? "cursor" : "antigravity";
-  const mcpFile = typeof flags["mcp-file"] === "string"
-    ? resolve(flags["mcp-file"])
-    : (targetKind === "cursor"
-      ? join(homedir(), ".cursor", "mcp.json")
-      : join(homedir(), ".gemini", "config", "mcp_config.json"));
-
-  const apiKey = (process.env.STITCH_API_KEY || "").trim();
-  if (!apiKey) {
-    return {
-      status: "missing_api_key",
-      target: targetKind,
-      mcpFile,
-      portalUrl: "https://stitch.withgoogle.com",
-      message: "STITCH_API_KEY is not set. Create a key at https://stitch.withgoogle.com, set STITCH_API_KEY, and re-run setup --with-stitch.",
-    };
-  }
-
-  let rootObj = {};
-  if (existsSync(mcpFile)) {
-    const raw = readFileSync(mcpFile, "utf8").replace(/^\uFEFF/, "").trim();
-    if (raw) {
-      let parsed;
-      try {
-        parsed = JSON.parse(raw);
-      } catch (err) {
-        failExit(`Invalid JSON in ${mcpFile}: ${err.message}. Aborting without overwriting.`);
-      }
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        failExit(`Expected a JSON object in ${mcpFile}. Aborting without overwriting.`);
-      }
-      rootObj = parsed;
-    }
-  }
-
-  if (!rootObj.mcpServers || typeof rootObj.mcpServers !== "object" || Array.isArray(rootObj.mcpServers)) {
-    rootObj.mcpServers = {};
-  }
-
-  const serverKey = targetKind === "cursor" ? "stitch" : "StitchMCP";
-  const existed = Object.prototype.hasOwnProperty.call(rootObj.mcpServers, serverKey);
-  rootObj.mcpServers[serverKey] = targetKind === "cursor"
-    ? {
-        type: "remote",
-        url: "https://stitch.googleapis.com/mcp",
-        headers: { "X-Goog-Api-Key": apiKey },
-      }
-    : {
-        serverUrl: "https://stitch.googleapis.com/mcp",
-        headers: { "X-Goog-Api-Key": apiKey },
-      };
-
-  mkdirSync(dirname(mcpFile), { recursive: true });
-  writeFileSync(mcpFile, JSON.stringify(rootObj, null, 2) + "\n", "utf8");
-
-  return {
-    status: existed ? "updated" : "installed",
-    target: targetKind,
-    serverKey,
-    mcpFile,
-    message: "Restart or reload MCP servers in your IDE to activate StitchMCP.",
-  };
-}
-
-function installAntiSlopCompanion(flags) {
-  const npxBin = process.platform === "win32" ? "npx.cmd" : "npx";
-  const npxArgs = ["--yes", "skills", "add", "miqdadbadjuber/anti-slop"];
-  const displayCmd = "npx --yes skills add miqdadbadjuber/anti-slop";
-
-  if (process.env.FULLSTACK_STUDIO_DRY_RUN === "1") {
-    return {
-      status: "dry_run",
-      command: displayCmd,
-      repository: "https://github.com/miqdadbadjuber/anti-slop",
-    };
-  }
-
-  const res = spawnSync(npxBin, npxArgs, {
-    stdio: flags.json ? "pipe" : "inherit",
-    encoding: "utf8",
-    shell: process.platform === "win32",
-  });
-  if (res.status !== 0) {
-    failExit(`Failed to install miqdadbadjuber/anti-slop (exit ${res.status ?? "error"}). Run manually: npx skills add miqdadbadjuber/anti-slop`);
-  }
-  return {
-    status: "installed",
-    command: displayCmd,
-    repository: "https://github.com/miqdadbadjuber/anti-slop",
-  };
-}
-
-function setupAutoWatchHook(flags) {
-  const hookKey = "fullstack-studio-auto-watch";
-  const hooksFile = typeof flags["hooks-file"] === "string"
-    ? resolve(flags["hooks-file"])
-    : join(homedir(), ".gemini", "config", "hooks.json");
-  const hookScriptAbs = resolve(SCRIPT_DIR, "auto-watch-hook.mjs");
-  const rel = relative(dirname(hooksFile), hookScriptAbs);
-  const useRelative = Boolean(rel) && !rel.startsWith("..") && !isAbsolute(rel);
-  const command = useRelative
-    ? `node ./${rel.replace(/\\/g, "/")}`
-    : `node "${hookScriptAbs.replace(/\\/g, "/")}"`;
-
-  let hooksObj = {};
-  if (existsSync(hooksFile)) {
-    const raw = readFileSync(hooksFile, "utf8").replace(/^\uFEFF/, "").trim();
-    if (raw) {
-      let parsed;
-      try {
-        parsed = JSON.parse(raw);
-      } catch (err) {
-        failExit(`Invalid JSON in ${hooksFile}: ${err.message}. Aborting without overwriting.`);
-      }
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        failExit(`Expected a JSON object in ${hooksFile}. Aborting without overwriting.`);
-      }
-      hooksObj = parsed;
-    }
-  }
-
-  if (flags.remove) {
-    const hadKey = Object.prototype.hasOwnProperty.call(hooksObj, hookKey);
-    let action = "not_found";
-    if (hadKey) {
-      delete hooksObj[hookKey];
-      writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
-      action = "removed";
-    }
-    return { action, hookKey, hooksFile };
-  }
-
-  const existed = Object.prototype.hasOwnProperty.call(hooksObj, hookKey);
-  hooksObj[hookKey] = {
-    SessionStart: [
-      {
-        type: "command",
-        command,
-        timeout: 8,
-      },
-    ],
-  };
-  mkdirSync(dirname(hooksFile), { recursive: true });
-  writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
-  return {
-    action: existed ? "updated" : "installed",
-    hookKey,
-    hooksFile,
-    command,
-  };
-}
-
-function cmdSetup(flags) {
-  const wantsHook = Boolean(flags.remove || flags["hooks-file"] || flags["with-hook"] || (!flags["with-stitch"] && !flags["with-antislop"]));
-  const hookResult = wantsHook ? setupAutoWatchHook(flags) : null;
-  const stitchResult = flags["with-stitch"] ? installStitchMcpConfig(flags) : null;
-  const antiSlopResult = flags["with-antislop"] ? installAntiSlopCompanion(flags) : null;
-
-  if (flags.remove && !flags["with-stitch"] && !flags["with-antislop"]) {
-    if (flags.json) {
-      console.log(JSON.stringify(hookResult, null, 2));
-      return;
-    }
-    printVisualCard(
-      hookResult.action === "removed" ? "HOOK REMOVED" : "HOOK NOT FOUND",
-      hookResult.hooksFile,
-      [
-        hookResult.action === "removed"
-          ? `Removed '${hookResult.hookKey}' while keeping all other hook entries intact.`
-          : `No '${hookResult.hookKey}' entry was found in ${hookResult.hooksFile}.`,
-      ],
-    );
-    return;
-  }
-
-  const dependencies = inspectDependencies({
-    mcpFiles: typeof flags["mcp-file"] === "string" ? [flags["mcp-file"]] : undefined,
-  });
-
-  if (flags.json) {
-    if (hookResult && !stitchResult && !antiSlopResult) {
-      console.log(JSON.stringify({ ...hookResult, dependencies }, null, 2));
-    } else {
-      console.log(JSON.stringify({ hookResult, stitchResult, antiSlopResult, dependencies }, null, 2));
-    }
-    return;
-  }
-
-  if (hookResult) {
-    printVisualCard("AUTO-WATCH HOOK READY", hookResult.hooksFile, [
-      `Status  : ${hookResult.action === "updated" ? "Updated existing hook" : "Installed SessionStart hook"}`,
-      `Command : ${hookResult.command}`,
-      `Note    : All existing entries in hooks.json were preserved.`,
-    ]);
-  }
-  if (stitchResult) {
-    printVisualCard("STITCH MCP SETUP", stitchResult.mcpFile, [
-      `Status  : ${stitchResult.status}`,
-      `Message : ${stitchResult.message}`,
-    ]);
-  }
-  if (antiSlopResult) {
-    printVisualCard("ANTI-SLOP COMPANION", antiSlopResult.repository, [
-      `Status  : ${antiSlopResult.status}`,
-      `Command : ${antiSlopResult.command}`,
-    ]);
-  }
-  if (dependencies.recommendations.length > 0) {
-    console.log("Recommended Dependencies:");
-    for (const rec of dependencies.recommendations) {
-      console.log(`  - [${rec.priority.toUpperCase()}] ${rec.id}: ${rec.command}`);
-    }
-  }
-}
-
 function printHelp() {
   console.log(`Fullstack Studio CLI (100% offline, zero-dependency)
 
@@ -2165,73 +1312,94 @@ Commands:
   fail <ref> "<reason>"             Mark task 'failed' & update Roadmap + Board
   reset <ref> ["reason"] [--yes]    Return task to 'todo' (--yes required if done)
   board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
-  watch [--port 4173] [--open]      Start live localhost SSE server (--open launches browser)
+  watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]
+                                    Start/inspect/stop live localhost SSE watch server
+  stop [--json]                     Stop the active watch server cleanly and clean up .watch.json
   doctor [--json]                   Check Node.js, Google Stitch MCP, and anti-slop skills
-  setup [--with-stitch] [--with-antislop] [--remove] [--hooks-file] [--json]
+  setup [--with-stitch] [--stitch-target antigravity|cursor|claude|codex]
+        [--with-antislop] [--remove] [--hooks-file <path>] [--json]
                                     Configure SessionStart hook, Stitch MCP, or anti-slop skills
 `);
 }
 
-const [, , cmd, ...rest] = process.argv;
-const { positional, flags } = parseFlags(rest);
-const paths = getPaths(typeof flags.cwd === "string" ? flags.cwd : process.cwd(), cmd === "init");
+async function main() {
+  const [, , cmd, ...rest] = process.argv;
+  const { positional, flags } = parseFlags(rest);
+  const paths = getPaths(typeof flags.cwd === "string" ? flags.cwd : process.cwd(), cmd === "init");
 
-switch (cmd) {
-  case "init":
-    cmdInit(paths, flags);
-    break;
-  case "index":
-    cmdIndex(paths, flags);
-    break;
-  case "prd":
-    cmdPrd(paths, flags);
-    break;
-  case "roadmap":
-    cmdRoadmap(paths, flags);
-    break;
-  case "validate":
-    cmdValidate(paths);
-    break;
-  case "status":
-    cmdStatus(paths, flags);
-    break;
-  case "next":
-    cmdNext(paths, flags);
-    break;
-  case "get":
-    cmdGet(paths, positional[0], flags);
-    break;
-  case "start":
-    cmdStart(paths, positional[0], flags);
-    break;
-  case "complete":
-    cmdComplete(paths, positional[0], flags);
-    break;
-  case "fail":
-    cmdFail(paths, positional[0], positional.slice(1).join(" "));
-    break;
-  case "retry":
-    cmdRetry(paths, positional[0], flags);
-    break;
-  case "reset":
-    cmdReset(paths, positional[0], positional.slice(1).join(" "), flags);
-    break;
-  case "board":
-    cmdBoard(paths);
-    break;
-  case "watch":
-    cmdWatch(paths, flags);
-    break;
-  case "lesson":
-    cmdLesson(paths, positional[0] || "list", flags);
-    break;
-  case "setup":
-    cmdSetup(flags);
-    break;
-  case "doctor":
-    cmdDoctor(flags);
-    break;
-  default:
-    printHelp();
-    if (cmd && cmd !== "--help" && cmd !== "-h") process.exit(1);
+  switch (cmd) {
+    case "init":
+      cmdInit(paths, flags);
+      break;
+    case "index":
+      cmdIndex(paths, flags);
+      break;
+    case "prd":
+      cmdPrd(paths, flags);
+      break;
+    case "roadmap":
+      cmdRoadmap(paths, flags);
+      break;
+    case "validate":
+      cmdValidate(paths);
+      break;
+    case "status":
+      cmdStatus(paths, flags);
+      break;
+    case "next":
+      cmdNext(paths, flags);
+      break;
+    case "get":
+      cmdGet(paths, positional[0], flags);
+      break;
+    case "start":
+      cmdStart(paths, positional[0], flags);
+      break;
+    case "complete":
+      cmdComplete(paths, positional[0], flags);
+      break;
+    case "fail":
+      cmdFail(paths, positional[0], positional.slice(1).join(" "));
+      break;
+    case "retry":
+      cmdRetry(paths, positional[0], flags);
+      break;
+    case "reset":
+      cmdReset(paths, positional[0], positional.slice(1).join(" "), flags);
+      break;
+    case "board":
+      cmdBoard(paths);
+      break;
+    case "watch":
+      if (flags.stop) {
+        await cmdStop(paths, flags);
+      } else if (flags.status) {
+        await cmdWatchStatus(paths, flags);
+      } else {
+        await cmdWatch(paths, flags, {
+          loadWorkspaceExtras,
+          writeAllOutputs,
+          buildLivePayload,
+          renderStudioHtml,
+        });
+      }
+      break;
+    case "stop":
+      await cmdStop(paths, flags);
+      break;
+    case "lesson":
+      cmdLesson(paths, positional[0] || "list", flags);
+      break;
+    case "setup":
+      cmdSetup(flags);
+      break;
+    case "doctor":
+      cmdDoctor(flags);
+      break;
+    default:
+      printHelp();
+      if (cmd && cmd !== "--help" && cmd !== "-h") process.exit(1);
+  }
 }
+
+main().catch((err) => failExit(err?.message || String(err)));

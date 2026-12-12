@@ -184,9 +184,10 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 # 2. Install miqdadbadjuber/anti-slop companion skills in one command
 node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs setup --with-antislop
 
-# 3. Safely merge StitchMCP into mcp_config.json (or --stitch-target cursor) without overwriting other servers
+# 3. Safely merge StitchMCP into editor config without overwriting existing servers
 # First export STITCH_API_KEY in your shell from https://stitch.withgoogle.com
-node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs setup --with-stitch
+# Supported --stitch-target values: antigravity (default), cursor, claude, codex
+node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs setup --with-stitch --stitch-target antigravity
 ```
 
 Or install `anti-slop` directly via `npx`:
@@ -294,9 +295,11 @@ Open `.studio/board.html` directly in any browser (toggle `Offline · Auto` for 
 
 ```bash
 node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs watch --open
+node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs watch --status
+node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs stop
 ```
 
-`--open` launches `http://127.0.0.1:4173` automatically in your default browser (if a watch instance is already running for that project, `.studio/.watch.json` prevents duplicate servers and tabs). When working with an AI agent on any project that already has `.studio/`, the agent automatically starts `studio.mjs watch --open` in the background (auto-picking the next free port if `4173` is busy) and shares the `http://127.0.0.1:<port>` link.
+`--open` launches `http://127.0.0.1:4173` automatically in your default browser (if a watch instance is already healthy via `/api/health`, `.studio/.watch.json` prevents duplicate servers and tabs). Background watch servers automatically exit after 120 minutes idle with zero connected browser tabs (`--idle-minutes 0` disables idle shutdown), and can be stopped cleanly any time with `studio.mjs stop` or `watch --stop`. When working with an AI agent on any project that already has `.studio/`, the agent automatically starts `studio.mjs watch --open` in the background (auto-picking the next free port if `4173` is busy) and shares the `http://127.0.0.1:<port>` link.
 
 ### Auto-Launch on Every Session (`SessionStart` Hook)
 
@@ -312,9 +315,10 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 | `prd --outline` / `prd --section <n>` | Read the PRD cheaply |
 | `roadmap [--json]` | Sync Roadmap and render the board |
 | `board` | Re-render `board.html` |
-| `watch [--port 4173] [--open]` | Start localhost SSE server (`--open` launches browser) |
+| `watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]` | Start, inspect, or stop the live localhost SSE server |
+| `stop [--json]` | Stop the active watch server cleanly and remove `.watch.json` |
 | `doctor [--json]` | Check Node.js, Google Stitch MCP, and `anti-slop` companion skills |
-| `setup [--with-stitch] [--with-antislop] [--remove] [--hooks-file <path>]` | Merge/remove `SessionStart` hook, configure `StitchMCP`, or install `anti-slop` |
+| `setup [--with-stitch] [--stitch-target antigravity\|cursor\|claude\|codex] [--with-antislop] [--remove] [--hooks-file <path>]` | Merge/remove `SessionStart` hook, configure Stitch MCP, or install `anti-slop` |
 | `validate` / `status [--json]` | Validate and summarize the project |
 | `next [--parallel] [--max 4] [--json]` / `get <ref>` | Pick the next task, a parallel batch, or inspect details |
 | `start <ref> [--parallel] [--agent "<name>"]` | Start a single or parallel subagent task |
@@ -324,6 +328,8 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 ## Repository layout
 
 ```text
+package.json                             Zero-dependency check & test scripts
+CHANGELOG.md                             Release history
 plugin.json                              Antigravity plugin manifest
 hooks.json                               Antigravity SessionStart real-time watch hook
 rules/AGENTS.md                          Antigravity always-on rules while plugin is enabled
@@ -335,12 +341,14 @@ hooks/codex-hooks.json                   OpenAI Codex SessionStart hook
 .cursor-plugin/plugin.json               Cursor plugin manifest
 hooks/cursor-hooks.json                  Cursor sessionStart hook (version 1)
 cursor-rules/fullstack-studio.mdc        Cursor alwaysApply workspace rules
+.github/workflows/ci.yml                 Cross-platform Node.js syntax & test workflow
 assets/logo.svg                          Plugin & board header logo
 assets/screenshots/                      README preview screenshots of board.html
 skills/fullstack-studio/SKILL.md         Cross-platform Skill entry point
 skills/fullstack-studio/references/      Stage guides, loaded on demand
 skills/fullstack-studio/resources/       PRD, AGENTS, dependency catalog, Stitch MCP template, hooks template, and schemas
-skills/fullstack-studio/scripts/         studio.mjs CLI, board renderers, and multi-platform hook
+skills/fullstack-studio/scripts/         studio.mjs CLI, board renderers, multi-platform hook, and lib/ modules
+tests/studio.test.mjs                    Zero-dependency Node.js test suite
 ```
 
 ## Companion Skills & Optional Integrations
@@ -366,7 +374,7 @@ skills/fullstack-studio/scripts/         studio.mjs CLI, board renderers, and mu
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `node --check` on each file in `scripts/` before submitting.
+Issues and pull requests are welcome. Run `npm run check` and `npm test` before submitting.
 
 ## License
 

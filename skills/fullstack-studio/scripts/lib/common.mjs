@@ -1,0 +1,230 @@
+import { existsSync, readFileSync } from "node:fs";
+import http from "node:http";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const SCRIPT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+export const RESOURCES_DIR = join(SCRIPT_DIR, "..", "resources");
+
+export const STUDIO_DIR = ".studio";
+export const LEGACY_KANBAN_DIR = ".kanban";
+export const PRD_FILE = "PRD.md";
+export const TASKS_FILE = "tasks.json";
+export const BOARD_FILE = "BOARD.md";
+export const ROADMAP_FILE = "ROADMAP.md";
+export const TECHSTACK_JSON_FILE = "techstack.json";
+export const ERD_JSON_FILE = "erd.json";
+export const ERD_MD_FILE = "ERD.md";
+export const LESSONS_JSON_FILE = "lessons.json";
+export const LESSONS_MD_FILE = "LESSONS.md";
+export const BOARD_HTML_FILE = "board.html";
+export const PENDING_FILE = "pending.json";
+export const SUMMARIES_FILE = "summaries.json";
+export const WIKI_DIR = "wiki";
+
+export const LAYER_ORDER = ["prototype", "frontend", "backend", "integration", "testing", "deploy", "infra"];
+export const VALID_STATUSES = new Set(["todo", "doing", "done", "failed"]);
+
+export const SKIP_DIRS = new Set([
+  "node_modules", ".git", ".studio", ".kanban",
+  ".next", ".nuxt", ".svelte-kit", ".astro", ".turbo", ".vercel",
+  "dist", "build", "out", "coverage", "target", "vendor", "__pycache__", ".venv", "venv",
+]);
+
+export const SKIP_EXTS = new Set([
+  ".pem", ".key", ".p12", ".pfx", ".crt", ".der",
+  ".sqlite", ".sqlite3", ".db", ".db-shm", ".db-wal", ".dump",
+  ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".bmp", ".svg",
+  ".woff", ".woff2", ".ttf", ".eot", ".otf",
+  ".pdf", ".zip", ".tar", ".gz", ".7z", ".rar",
+  ".mp3", ".mp4", ".mov", ".avi", ".webm", ".exe", ".dll", ".so", ".dylib", ".lock",
+]);
+
+export const SKIP_EXACT_NAMES = new Set([
+  "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "composer.lock", "Cargo.lock",
+]);
+
+export function nowIso() {
+  return new Date().toISOString();
+}
+
+export function getPaths(cwd = process.cwd(), preferInit = false) {
+  const root = resolve(cwd);
+  const studioDir = join(root, STUDIO_DIR);
+  const legacyDir = join(root, LEGACY_KANBAN_DIR);
+  const activeName = (!preferInit && !existsSync(studioDir) && existsSync(legacyDir)) ? LEGACY_KANBAN_DIR : STUDIO_DIR;
+  const dir = join(root, activeName);
+  return {
+    root,
+    dirName: activeName,
+    dir,
+    prd: join(dir, PRD_FILE),
+    docsPrd: join(root, "docs", PRD_FILE),
+    tasks: join(dir, TASKS_FILE),
+    board: join(dir, BOARD_FILE),
+    roadmap: join(dir, ROADMAP_FILE),
+    techstackJson: join(dir, TECHSTACK_JSON_FILE),
+    erdJson: join(dir, ERD_JSON_FILE),
+    erdMd: join(dir, ERD_MD_FILE),
+    lessonsJson: join(dir, LESSONS_JSON_FILE),
+    lessonsMd: join(dir, LESSONS_MD_FILE),
+    boardHtml: join(dir, BOARD_HTML_FILE),
+    pending: join(dir, PENDING_FILE),
+    summaries: join(dir, SUMMARIES_FILE),
+    wiki: join(dir, WIKI_DIR),
+    designMdRoot: join(root, "DESIGN.md"),
+    designMdStudio: join(dir, "DESIGN.md"),
+    stitchMeta: join(root, ".stitch", "metadata.json"),
+    stitchDesigns: join(root, ".stitch", "designs"),
+  };
+}
+
+export function failExit(msg) {
+  console.error(`Error: ${msg}`);
+  process.exit(1);
+}
+
+export function readTasks(paths) {
+  if (!existsSync(paths.tasks)) {
+    failExit(`File ${paths.dirName}/${TASKS_FILE} does not exist yet. Run "init" first.`);
+  }
+  try {
+    const raw = readFileSync(paths.tasks, "utf8").replace(/^\uFEFF/, "");
+    return JSON.parse(raw);
+  } catch (err) {
+    failExit(`Failed to parse ${paths.dirName}/${TASKS_FILE}: ${err.message}`);
+  }
+}
+
+export function readOptionalJson(filePath, fallback) {
+  if (!existsSync(filePath)) return fallback;
+  try {
+    const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function readJsonObjectSafe(filePath) {
+  if (!existsSync(filePath)) return null;
+  try {
+    const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "").trim();
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseFlags(args) {
+  const positional = [];
+  const flags = {};
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      if (eq !== -1) {
+        flags[arg.slice(2, eq)] = arg.slice(eq + 1);
+      } else {
+        const key = arg.slice(2);
+        const next = args[i + 1];
+        if (next && !next.startsWith("--")) {
+          flags[key] = next;
+          i++;
+        } else {
+          flags[key] = true;
+        }
+      }
+    } else {
+      positional.push(arg);
+    }
+  }
+  return { positional, flags };
+}
+
+export function renderProgressBar(done, total, width = 22) {
+  if (total === 0) return `[${".".repeat(width)}] 0% (0/0)`;
+  const filled = Math.round((done / total) * width);
+  const pct = Math.round((done / total) * 100);
+  return `[${"#".repeat(filled)}${".".repeat(width - filled)}] ${pct}% (${done}/${total})`;
+}
+
+export function printVisualCard(badge, title, details = []) {
+  const header = `[${badge}] ${title}`;
+  const width = Math.min(92, Math.max(52, header.length + 4, ...details.map((d) => d.length + 4)));
+  const border = "+-" + "-".repeat(width - 2) + "-+";
+  console.log(border);
+  console.log(`| ${header.slice(0, width - 2).padEnd(width - 2)} |`);
+  for (const line of details) {
+    console.log(`| ${line.slice(0, width - 2).padEnd(width - 2)} |`);
+  }
+  console.log(border);
+}
+
+export function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyWatchHealth(lockData, expectedRoot, timeoutMs = 400) {
+  if (!lockData || !isPidAlive(lockData.pid) || !lockData.url) {
+    return { alive: false, health: null };
+  }
+  const baseUrl = String(lockData.url).replace(/\/$/, "");
+  if (!/^http:\/\/(127\.0\.0\.1|localhost):\d{2,5}$/.test(baseUrl)) {
+    return { alive: false, health: null };
+  }
+  const healthUrl = `${baseUrl}/api/health`;
+  return new Promise((done) => {
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      done(result);
+    };
+    const req = http.get(healthUrl, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        finish({ alive: false, health: null });
+        return;
+      }
+      let raw = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => {
+        raw += chunk;
+        if (raw.length > 65536) {
+          req.destroy();
+          finish({ alive: false, health: null });
+        }
+      });
+      res.on("end", () => {
+        try {
+          const body = JSON.parse(raw);
+          const pidMatches = body && body.ok === true && body.pid === lockData.pid;
+          const rootMatches = !expectedRoot || (typeof body.root === "string" && resolve(body.root) === resolve(expectedRoot));
+          if (pidMatches && rootMatches) {
+            finish({ alive: true, health: body });
+          } else {
+            finish({ alive: false, health: null });
+          }
+        } catch {
+          finish({ alive: false, health: null });
+        }
+      });
+    });
+    const timer = setTimeout(() => {
+      req.destroy();
+      finish({ alive: false, health: null });
+    }, timeoutMs);
+    req.on("error", () => finish({ alive: false, health: null }));
+  });
+}

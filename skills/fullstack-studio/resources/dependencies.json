@@ -10,12 +10,12 @@
       "portalUrl": "https://stitch.withgoogle.com",
       "endpoint": "https://stitch.googleapis.com/mcp",
       "envVar": "STITCH_API_KEY",
-      "setupCommand": "node studio.mjs setup --with-stitch",
+      "setupCommand": "node studio.mjs setup --with-stitch --stitch-target antigravity|cursor|claude|codex",
       "install": {
-        "antigravity": "Add StitchMCP to ~/.gemini/config/mcp_config.json with STITCH_API_KEY, or run: STITCH_API_KEY=... node studio.mjs setup --with-stitch",
-        "claude": "claude mcp add stitch --transport http https://stitch.googleapis.com/mcp --header \"X-Goog-Api-Key: YOUR_STITCH_API_KEY\" -s user",
+        "antigravity": "Add StitchMCP to ~/.gemini/config/mcp_config.json with STITCH_API_KEY, or run: STITCH_API_KEY=... node studio.mjs setup --with-stitch --stitch-target antigravity",
+        "claude": "claude mcp add stitch --transport http https://stitch.googleapis.com/mcp --header \"X-Goog-Api-Key: YOUR_STITCH_API_KEY\" -s user (or STITCH_API_KEY=... node studio.mjs setup --with-stitch --stitch-target claude)",
         "cursor": "Add stitch (type: remote, url: https://stitch.googleapis.com/mcp) to ~/.cursor/mcp.json, or run: STITCH_API_KEY=... node studio.mjs setup --with-stitch --stitch-target cursor",
-        "codex": "Add https://stitch.googleapis.com/mcp with X-Goog-Api-Key header to ~/.codex/config.toml"
+        "codex": "Add https://stitch.googleapis.com/mcp with X-Goog-Api-Key header to ~/.codex/config.toml, or run: STITCH_API_KEY=... node studio.mjs setup --with-stitch --stitch-target codex"
       }
     },
     {

@@ -19,5 +19,19 @@
         }
       }
     }
+  },
+  "claude": {
+    "mcpServers": {
+      "stitch": {
+        "type": "http",
+        "url": "https://stitch.googleapis.com/mcp",
+        "headers": {
+          "X-Goog-Api-Key": "YOUR_STITCH_API_KEY"
+        }
+      }
+    }
+  },
+  "codex": {
+    "toml": "[mcp_servers.stitch]\nurl = \"https://stitch.googleapis.com/mcp\"\n\n[mcp_servers.stitch.http_headers]\nX-Goog-Api-Key = \"YOUR_STITCH_API_KEY\"\n"
   }
 }

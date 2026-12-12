@@ -1,30 +1,12 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isPidAlive, readJsonObjectSafe, verifyWatchHealth } from "./lib/common.mjs";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const STUDIO_SCRIPT = join(SCRIPT_DIR, "studio.mjs");
-
-function readJsonSafe(filePath) {
-  if (!existsSync(filePath)) return null;
-  try {
-    return JSON.parse(readFileSync(filePath, "utf8").replace(/^\uFEFF/, ""));
-  } catch {
-    return null;
-  }
-}
-
-function isPidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 async function readStdinJson() {
   if (process.stdin.isTTY) return {};
@@ -144,10 +126,13 @@ async function main() {
     }
 
     const watchLockFile = join(activeDir, ".watch.json");
-    const existing = readJsonSafe(watchLockFile);
-    if (existing && isPidAlive(existing.pid) && existing.url) {
-      process.stdout.write(JSON.stringify(buildPlatformOutput(platform, existing.url, true)) + "\n");
-      return;
+    const existing = readJsonObjectSafe(watchLockFile);
+    if (existing) {
+      const { alive } = await verifyWatchHealth(existing, targetRoot, 400);
+      if (alive) {
+        process.stdout.write(JSON.stringify(buildPlatformOutput(platform, existing.url, true)) + "\n");
+        return;
+      }
     }
 
     const child = spawn(process.execPath, [STUDIO_SCRIPT, "watch", "--open", "--cwd", targetRoot], {
@@ -163,10 +148,13 @@ async function main() {
     const deadline = Date.now() + 2500;
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 80));
-      const info = readJsonSafe(watchLockFile);
-      if (info && isPidAlive(info.pid) && info.url) {
-        liveUrl = info.url;
-        break;
+      const info = readJsonObjectSafe(watchLockFile);
+      if (info && isPidAlive(info.pid) && info.url && (!info.root || resolve(info.root) === resolve(targetRoot))) {
+        const { alive } = await verifyWatchHealth(info, targetRoot, 250);
+        if (alive) {
+          liveUrl = info.url;
+          break;
+        }
       }
     }
 

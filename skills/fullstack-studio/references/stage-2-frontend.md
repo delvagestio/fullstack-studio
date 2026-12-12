@@ -13,7 +13,7 @@ Run this stage after the frontend tech stack is approved in Stage 1. The prototy
    - Create a `DESIGN.md` file in the project root (or `.studio/DESIGN.md`) containing Visual Theme & Atmosphere, Color Palette + Hex codes + functional roles, Typography Rules, Component Stylings, and Layout Principles.
    - Show the user a summary of `DESIGN.md` for approval before sending it to Stitch.
 3. **Send `DESIGN.md` to Stitch MCP & generate the visual prototype:**
-   - Follow the `stitch-ui-workflow` and `stitch-generate-design` skill flows:
+   - Call the Stitch MCP tools directly (optionally guided by `stitch-ui-workflow` and `stitch-generate-design` if installed):
      - Select or create a Stitch project (`list_projects` / `create_project`).
      - Call `upload_design_md` with the `DESIGN.md` content (base64 UTF-8).
      - Call `create_design_system_from_design_md` so the official design system is created in Stitch.
@@ -29,12 +29,12 @@ Build the interface using the **frontend tech stack agreed in Stage 1** (not loc
 
 1. **Set up the frontend project:** Scaffold or verify the project for the chosen stack (Next.js, Vite + React/Vue/Svelte, Astro, Laravel Blade/Inertia, Nuxt, Flutter, or another stack) and apply the color, typography, and spacing tokens from `DESIGN.md`.
 2. **Build the UI per task (`layer: "frontend"`):**
-   - Break the interface into clean, modular components that are responsive on desktop and mobile (see `responsive-design` and `frontend-tailwind`/`shadcn-ui` when using Tailwind).
+   - Break the interface into clean, modular components that are responsive on desktop and mobile (optionally applying `responsive-design` and `frontend-tailwind`/`shadcn-ui` when installed).
    - **Use local mock data only:** Keep sample data in separate mock files that are easy to remove later (for example `src/mocks/`), with a structure (*contract/DTO*) that matches the API design from Stage 1 & Stage 3.
    - Include all real UI states: *loading skeleton*, *empty state*, *validation error*, and *success feedback*.
    - **Do not** create database migrations or real server logic in this stage, so the interface can be tested and revised quickly by the user.
 3. **Polish & Visual Audit (optional, depending on user choice):**
-   - If the project is a SaaS dashboard or an interactive web app, use `impeccable` (`/impeccable critique`, `polish`, `audit`) to clean up layout and contrast.
-   - If the project is a company profile page or landing page, use `design-taste-frontend`.
-   - **Anti-slop (optional, only if installed):** If the `antislop` skill is available, load it as needed. `antislop-ui` for color, layout, components, and motion. `antislop-human` for contrast, keyboard, and focus. `antislop-layoutmobile` for responsive layout. `antislop-copywriting` for interface text. `antislop-code` for cleaning up code comments. `antislop-pixel` only when the user wants to replicate a UI from an image or link. If not installed, skip without error and do not download it yourself.
+   - If the project is a SaaS dashboard or an interactive web app, optionally run `impeccable` (`/impeccable critique`, `polish`, `audit`) if installed, or manually audit layout hierarchy, spacing, and WCAG contrast.
+   - If the project is a company profile page or landing page, optionally use `design-taste-frontend` if installed, or manually review typography, media framing, and responsive breakpoints.
+   - **Anti-slop (optional, only if installed):** If the `antislop` companion skills are available, load them as needed (`antislop-ui`, `antislop-human`, `antislop-layoutmobile`, `antislop-copywriting`, `antislop-code`, `antislop-pixel`). If not installed, skip without error and do not download them without user confirmation.
 4. **Frontend Layer Checkpoint:** After all `layer: "frontend"` tasks are `done`, pause execution, start a local server only if the user asks or lets you, so they can check directly in the browser, then wait for confirmation before moving on to Stage 3.
