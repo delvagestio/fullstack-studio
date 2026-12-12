@@ -2,6 +2,17 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.3.2] - 2026-12-12
+
+### Added
+- **ERD Integrity & SQL DDL CLI (`scripts/lib/erd.mjs`):** Added `studio.mjs erd --check [--strict]` (validating primary keys, foreign-key references, relations, `onDelete` rules, indexes, and plain-language comments) and `erd --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]` alongside SQL DDL output in `board.html`.
+- **ERD Interactive Canvas Upgrades:** Added `engineReason` summary chip, `ERD Valid` / error status pill, `All` / `Connected` / `Isolated` table filter bar, `View SQL DDL` modal/drawer, table index chips, `ON DELETE` badges, `#cntErd` search hit counts, self-relation / multi-relation Bezier routing without overlap, and clickable `Jump to <table>` links in the Table Relations drawer.
+- **Animated 12-Specialist Studio Crew Arena & Parallel Lock Guard (`scripts/lib/agents.mjs`):** Added custom animated SVG characters for **Studio Coordinator** + **12 Engineering Specialists** (`frontend`, `backend`, `fullstack`, `mobile`, `devops`, `qa`, `ai-ml`, `game`, `data-analyst`, `analytics`, `bi`, `data`) with animated Coordinator-to-worker delegation SVG beams, `>20m` stale alerts, failed-task recovery strip, collapsible `12 Specialists` roster, and `studio.mjs workers [--roles] [--stale-minutes 20]`.
+- **Strict Parallel File-Collision & Exclusive Lock Guards:** Added unspecified-`files[]` guard (`--allow-unspecified-files` override), `exclusive: true` lock enforcement across `next --parallel`, `start --parallel --role`, and `retry --parallel`, plus `filterWorker`, `filterKind` (`New Feature`/`Revision`), `countKanbanMatches` in `#cntTasks`, and locked `files[]` / activity log in the task drawer.
+
+### Fixed
+- Fixed trailing extra commas in `.codex-plugin/plugin.json` and `.cursor-plugin/plugin.json` manifests.
+
 ## [1.3.1] - 2026-12-12
 
 ### Added

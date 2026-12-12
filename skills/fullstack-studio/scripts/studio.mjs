@@ -33,9 +33,20 @@ import {
 } from "./lib/common.mjs";
 import { cmdDesign, auditDesignMd, findDesignMdPath } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
+import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
 import { auditPrd, cmdPrd, resolvePrdPath } from "./lib/prd.mjs";
 import { cmdTechStack, detectTechStack } from "./lib/techstack.mjs";
 import { cmdStop, cmdWatch, cmdWatchStatus } from "./lib/watch.mjs";
+import {
+  buildWorkersSummary,
+  checkFileCollision,
+  COORDINATOR_ROLE,
+  getSpecialistMeta,
+  inferSpecialistRole,
+  normalizeFilePath,
+  normalizeRoleId,
+  SPECIALIST_ROLES,
+} from "./lib/agents.mjs";
 import { renderStudioHtml } from "./render-studio-ui.mjs";
 
 function readTasksSafe(paths) {
@@ -179,6 +190,8 @@ function loadWorkspaceExtras(paths, tasksData = null) {
   const techStack = detectTechStack(paths, erdData, prdMarkdown);
   const resolvedTasks = tasksData || readTasksSafe(paths);
   const prdCheck = auditPrd(prdMarkdown, resolvedTasks);
+  const erdCheck = auditErd(erdData);
+  const erdSql = exportErdSql(erdData);
   const designCheck = auditDesignMd(designMd, prdMarkdown);
   const designSync = computeDesignSync(paths, designPath, designPages);
   const prdRevisionsRaw = readOptionalJson(paths.prdRevisions, { entries: [] });
@@ -198,6 +211,8 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     designMeta,
     designPages,
     erdData,
+    erdCheck,
+    erdSql,
     lessonsData,
     techStack,
   };
@@ -223,7 +238,8 @@ function writeErdMd(paths, erdData) {
     return "||--o{";
   };
   for (const r of relations) {
-    lines.push(`    ${r.from} ${cardSymbol(r.cardinality)} ${r.to} : "${String(r.label || r.cardinality || "relation").replace(/"/g, "'")}"`);
+    const labelSuffix = r.onDelete ? ` [ON DELETE ${String(r.onDelete).toUpperCase()}]` : "";
+    lines.push(`    ${r.from} ${cardSymbol(r.cardinality)} ${r.to} : "${String((r.label || r.cardinality || "relation") + labelSuffix).replace(/"/g, "'")}"`);
   }
   for (const t of tables) {
     lines.push(`    ${t.name} {`);
@@ -245,6 +261,14 @@ function writeErdMd(paths, erdData) {
     for (const c of t.columns ?? []) {
       const key = c.pk ? "PK" : c.fk ? `FK -> ${c.fk}` : c.unique ? "Unique" : "-";
       lines.push(`| \`${c.name}\` | \`${c.type}\` | ${key} | ${c.comment || "-"} |`);
+    }
+    if (Array.isArray(t.indexes) && t.indexes.length > 0) {
+      lines.push("");
+      lines.push("**Indexes:**");
+      for (const idx of t.indexes) {
+        const idxName = idx.name || `idx_${t.name}_${(idx.columns || []).join("_")}`;
+        lines.push(`- \`${idxName}\` (${(idx.columns || []).join(", ")})${idx.unique ? " [UNIQUE]" : ""}`);
+      }
     }
     lines.push("");
   }
@@ -293,6 +317,9 @@ function buildLivePayload(paths, data, extras) {
     designMeta: extras.designMeta || {},
     designPages: Array.isArray(extras.designPages) ? extras.designPages : [],
     erdData: extras.erdData && Array.isArray(extras.erdData.tables) ? extras.erdData : { engine: "", engineReason: "", tables: [], relations: [] },
+    erdCheck: extras.erdCheck || { ready: true, errors: [], warnings: [], stats: { tables: 0, columns: 0, relations: 0, indexes: 0, isolatedTables: 0 } },
+    erdSql: extras.erdSql || { dialect: "postgres", sql: "" },
+    specialistCatalog: { coordinator: COORDINATOR_ROLE, roles: SPECIALIST_ROLES },
     techStack: extras.techStack && Array.isArray(extras.techStack.layers) ? extras.techStack : { summary: "", layers: [], connections: [] },
   };
 }
@@ -947,22 +974,70 @@ function computeNextParallel(data, flags) {
   const targetLayer = activeTasks.length > 0 ? activeTasks[0].layer : runnableAll[0].layer;
 
   const usedFiles = new Set();
+  let exclusiveActive = false;
+  let unspecifiedCount = 0;
   for (const a of activeTasks) {
-    if (Array.isArray(a.files)) {
-      for (const f of a.files) usedFiles.add(String(f));
-    }
+    if (a.exclusive) exclusiveActive = true;
+    const aFiles = Array.isArray(a.files) ? a.files.map(normalizeFilePath).filter(Boolean) : [];
+    if (aFiles.length === 0) unspecifiedCount++;
+    for (const f of aFiles) usedFiles.add(f);
   }
 
+  const allowUnspecified = Boolean(flags["allow-unspecified-files"]);
   const remainingSlots = Math.max(0, maxWorkers - activeTasks.length);
   const batch = [];
+  const skipped = [];
+  const warnings = [];
+
+  if (exclusiveActive) {
+    warnings.push("An exclusive task is currently running; new parallel dispatches are paused until it completes.");
+  }
+
   for (const t of runnableAll) {
     if (batch.length >= remainingSlots) break;
     if ((t.phase ?? 1) !== targetPhase || t.layer !== targetLayer) continue;
-    const tFiles = Array.isArray(t.files) ? t.files.map(String) : [];
-    if (tFiles.some((f) => usedFiles.has(f))) continue;
+    if (exclusiveActive) {
+      skipped.push({ ref: t.ref, reason: "exclusive worker active" });
+      continue;
+    }
+    if (t.exclusive && (activeTasks.length > 0 || batch.length > 0)) {
+      skipped.push({ ref: t.ref, reason: "requires exclusive lock (run alone)" });
+      continue;
+    }
+    const tFiles = Array.isArray(t.files) ? t.files.map(normalizeFilePath).filter(Boolean) : [];
+    if (tFiles.length === 0 && !allowUnspecified && unspecifiedCount >= 1) {
+      skipped.push({ ref: t.ref, reason: "missing files[] declaration (declare files[] or pass --allow-unspecified-files)" });
+      continue;
+    }
+    const overlaps = tFiles.filter((f) => usedFiles.has(f));
+    if (overlaps.length > 0) {
+      skipped.push({ ref: t.ref, reason: `file collision on ${overlaps.join(", ")}` });
+      continue;
+    }
+    if (tFiles.length === 0) {
+      unspecifiedCount++;
+      warnings.push(`Task '${t.ref}' has no files[] declared — holding additional unspecified tasks until files[] is set.`);
+    }
     batch.push(t);
     for (const f of tFiles) usedFiles.add(f);
+    if (t.exclusive) exclusiveActive = true;
   }
+
+  const dispatchPlan = batch.map((t, idx) => {
+    const role = inferSpecialistRole(t);
+    const meta = getSpecialistMeta(role);
+    const slotNum = activeTasks.length + idx + 1;
+    const suggestedAgent = `${role}-${slotNum}`;
+    return {
+      ref: t.ref,
+      title: t.title,
+      role,
+      roleLabel: meta.label,
+      suggestedAgent,
+      files: Array.isArray(t.files) ? t.files : [],
+      command: `node studio.mjs start "${t.ref}" --parallel --agent "${suggestedAgent}" --role "${role}"`,
+    };
+  });
 
   const prev = data.lastCompleted;
   let crossed = false;
@@ -983,6 +1058,9 @@ function computeNextParallel(data, flags) {
     maxWorkers,
     activeTasks,
     batch,
+    dispatchPlan,
+    skipped,
+    warnings,
     remainingSlots,
     checkpoint: {
       crossed,
@@ -1030,15 +1108,23 @@ function cmdNext(paths, flags) {
     if (result.activeTasks.length > 0) {
       console.log("Currently Active Workers:");
       for (const a of result.activeTasks) {
-        console.log(`  [~] ${a.ref} [${a.assignedTo || "worker"}] — ${a.title}`);
+        const rMeta = getSpecialistMeta(inferSpecialistRole(a));
+        console.log(`  [~] ${a.ref} [${a.assignedTo || "worker"} · ${rMeta.shortLabel}] — ${a.title}`);
       }
     }
+    if ((result.warnings ?? []).length > 0) {
+      console.log("Parallel Safety Warnings:");
+      for (const w of result.warnings) console.log(`  [!] ${w}`);
+    }
+    if ((result.skipped ?? []).length > 0) {
+      console.log("Held Back (Lock Guard):");
+      for (const s of result.skipped) console.log(`  [-] ${s.ref}: ${s.reason}`);
+    }
     if (result.batch.length > 0) {
-      console.log("Dispatch Commands (independent tasks):");
-      result.batch.forEach((t, idx) => {
-        const agentSlug = `subagent-${result.activeTasks.length + idx + 1}`;
-        console.log(`  - ${t.ref} — ${t.title}`);
-        console.log(`    node studio.mjs start "${t.ref}" --parallel --agent "${agentSlug}"`);
+      console.log("Coordinator Dispatch Commands (specialist subagents):");
+      (result.dispatchPlan || []).forEach((plan) => {
+        console.log(`  - ${plan.ref} [${plan.roleLabel}] — ${plan.title}`);
+        console.log(`    ${plan.command}`);
       });
     }
     return;
@@ -1107,7 +1193,7 @@ function cmdGet(paths, ref, flags) {
 }
 
 function cmdStart(paths, ref, flags) {
-  if (!ref) failExit("Usage: studio.mjs start <ref> [--parallel] [--agent \"<name>\"]");
+  if (!ref) failExit("Usage: studio.mjs start <ref> [--parallel] [--agent \"<name>\"] [--role \"<specialist>\"]");
   const data = readTasks(paths);
   const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
   if (activeTasks.length > 0 && !flags.force && !flags.parallel) {
@@ -1121,17 +1207,37 @@ function cmdStart(paths, ref, flags) {
   if (missingDeps.length > 0 && !flags.force) {
     failExit(`Task '${ref}' is locked — dependencies not done yet: ${missingDeps.join(", ")}`);
   }
+
+  let collisionWarning = "";
+  if (flags.parallel && !flags.force && activeTasks.length > 0) {
+    const collision = checkFileCollision(activeTasks, task);
+    if (collision.blocked) {
+      const filesDetail = collision.overlappingFiles?.length ? ` (${collision.overlappingFiles.join(", ")})` : "";
+      failExit(`Parallel file-lock conflict for '${ref}': ${collision.reason} with active task '${collision.conflictingRef}'${filesDetail}. Pass --force to override.`);
+    }
+    if (collision.unspecifiedFiles) {
+      collisionWarning = collision.warning;
+    }
+  }
+
+  const roleId = typeof flags.role === "string" && flags.role.trim()
+    ? normalizeRoleId(flags.role.trim())
+    : (task.role ? normalizeRoleId(task.role) : inferSpecialistRole(task));
+  const roleMeta = getSpecialistMeta(roleId);
+
   const agentName = typeof flags.agent === "string" && flags.agent.trim()
     ? flags.agent.trim()
-    : (flags.parallel ? `subagent-${activeTasks.length + 1}` : "main-agent");
+    : (flags.parallel ? `${roleId}-${activeTasks.length + 1}` : "main-agent");
   task.status = "doing";
   task.assignedTo = agentName;
+  task.role = roleId;
   task.startedAt = nowIso();
   if (!Array.isArray(task.log)) task.log = [];
-  task.log.push({ at: nowIso(), action: "start", note: `Task started by ${agentName}`, agent: agentName });
+  task.log.push({ at: nowIso(), action: "start", note: `Task started by ${agentName} (${roleMeta.label})`, agent: agentName, role: roleId });
   saveTasks(paths, data);
   printVisualCard("IN PROGRESS", `${task.ref} — ${task.title}`, [
-    `Worker : ${agentName} | Phase ${task.phase} | Layer: ${task.layer}`,
+    `Worker : ${agentName} · ${roleMeta.label} | Phase ${task.phase} | Layer: ${task.layer}`,
+    ...(collisionWarning ? [`Warning: ${collisionWarning}`] : []),
     `Visual : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
 }
@@ -1173,7 +1279,7 @@ function cmdFail(paths, ref, reason) {
 }
 
 function cmdRetry(paths, ref, flags) {
-  if (!ref) failExit('Usage: studio.mjs retry <ref> [--note "<fix>"] [--parallel] [--agent "<name>"] [--force]');
+  if (!ref) failExit('Usage: studio.mjs retry <ref> [--note "<fix>"] [--parallel] [--agent "<name>"] [--role "<specialist>"] [--force]');
   const data = readTasks(paths);
   const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
   if (activeTasks.length > 0 && !flags.force && !flags.parallel) {
@@ -1183,17 +1289,29 @@ function cmdRetry(paths, ref, flags) {
   if (task.status === "done" && !flags.force) {
     failExit(`Task '${ref}' is already 'done'. Use --force if you really want to repeat it.`);
   }
+  if (flags.parallel && !flags.force && activeTasks.length > 0) {
+    const collision = checkFileCollision(activeTasks, task);
+    if (collision.blocked) {
+      const filesDetail = collision.overlappingFiles?.length ? ` (${collision.overlappingFiles.join(", ")})` : "";
+      failExit(`Parallel file-lock conflict for '${ref}': ${collision.reason} with active task '${collision.conflictingRef}'${filesDetail}. Pass --force to override.`);
+    }
+  }
   if (typeof flags.agent === "string" && flags.agent.trim()) {
     task.assignedTo = flags.agent.trim();
   }
+  const roleId = typeof flags.role === "string" && flags.role.trim()
+    ? normalizeRoleId(flags.role.trim())
+    : (task.role ? normalizeRoleId(task.role) : inferSpecialistRole(task));
+  task.role = roleId;
+  const roleMeta = getSpecialistMeta(roleId);
   const note = typeof flags.note === "string" ? flags.note : "Retrying task after fixing the blocker";
   task.status = "doing";
   task.startedAt = nowIso();
   if (!Array.isArray(task.log)) task.log = [];
-  task.log.push({ at: nowIso(), action: "retry", note, ...(task.assignedTo ? { agent: task.assignedTo } : {}) });
+  task.log.push({ at: nowIso(), action: "retry", note, ...(task.assignedTo ? { agent: task.assignedTo } : {}), role: roleId });
   saveTasks(paths, data);
   printVisualCard("RETRY IN PROGRESS", `${task.ref} — ${task.title}`, [
-    `Worker : ${task.assignedTo || "main-agent"}`,
+    `Worker : ${task.assignedTo || "main-agent"} · ${roleMeta.label}`,
     `Fix    : ${note}`,
     `Visual : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
@@ -1285,6 +1403,43 @@ function cmdRoadmap(paths, flags) {
   }
 }
 
+function cmdWorkers(paths, flags) {
+  if (flags.roles) {
+    if (flags.json) {
+      console.log(JSON.stringify({ coordinator: COORDINATOR_ROLE, roles: SPECIALIST_ROLES }, null, 2));
+      return;
+    }
+    printVisualCard("STUDIO CREW SPECIALISTS", `Coordinator + ${SPECIALIST_ROLES.length} engineering roles`, [
+      `Hub : ${COORDINATOR_ROLE.label} — ${COORDINATOR_ROLE.description}`,
+    ]);
+    for (const r of SPECIALIST_ROLES) {
+      console.log(`- [${r.id}] ${r.label}: ${r.description}`);
+    }
+    return;
+  }
+
+  const data = readTasks(paths);
+  const staleMinutes = Number(flags["stale-minutes"]) || 20;
+  const summary = buildWorkersSummary(data.tasks ?? [], staleMinutes);
+  if (flags.json) {
+    console.log(JSON.stringify(summary, null, 2));
+    return;
+  }
+  printVisualCard("LIVE SUBAGENT CREW", `${summary.active.length} active · ${summary.staleCount} stale · ${summary.failed.length} failed`, [
+    `Coordinator : ${summary.coordinator.label}`,
+    `Stale Rule  : >= ${staleMinutes} min without completion`,
+    `Board UI    : ${paths.dirName}/${BOARD_HTML_FILE}`,
+  ]);
+  for (const w of summary.active) {
+    const staleTag = w.isStale ? " [STALE]" : "";
+    const lockTag = w.files.length ? `locks: ${w.files.join(", ")}` : "no files[] lock";
+    console.log(`  [~] ${w.assignedTo} (${w.roleMeta.label})${staleTag} -> ${w.ref} (${w.elapsedMinutes}m | ${lockTag})`);
+  }
+  for (const f of summary.failed) {
+    console.log(`  [!] ${f.ref} (${f.roleMeta.label}) FAILED: ${f.reason}`);
+  }
+}
+
 function cmdBoard(paths) {
   const data = readTasks(paths);
   writeAllOutputs(paths, data);
@@ -1359,13 +1514,19 @@ Commands:
                                     Generate, revise, or audit an Anti-Slop DESIGN.md before pushing to Stitch MCP
   techstack [--detect | --sync] [--json]
                                     Show, detect from code/PRD, or sync dynamic Tech Stack topology into techstack.json
+  erd [--check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]] [--json]
+                                    Validate RDBMS integrity (PK/FK/indexes) or export baseline SQL DDL
   roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
   lesson add|list [options]         Log AI Self-Improve lessons to lessons.json + LESSONS.md
   validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html
   status [--json]                   Show visual progress status & the next task
-  next [--parallel] [--max 4]       Get the next task or a parallel subagent batch
+  next [--parallel] [--max 4] [--allow-unspecified-files]
+                                    Get next task or specialist parallel batch with file-lock checks
+  workers [--roles] [--stale-minutes 20] [--json]
+                                    Inspect active/stale/failed subagents or list all 12 specialist roles
   get <ref> [--json]                Show full details & log of one task
-  start <ref> [--parallel] [--agent] Mark task 'doing' (supports parallel subagents)
+  start <ref> [--parallel] [--agent] [--role]
+                                    Mark task 'doing' with specialist role & file-lock verification
   retry <ref> [--note "..."]        Turn a 'failed' task back to 'doing' & log the fix
   complete <ref> [--note "..."]     Mark task 'done' & update Roadmap + Board
   fail <ref> "<reason>"             Mark task 'failed' & update Roadmap + Board
@@ -1409,6 +1570,9 @@ async function main() {
         onChanged: () => syncBoardIfTasksExist(paths),
       });
       break;
+    case "erd":
+      cmdErd(paths, flags);
+      break;
     case "roadmap":
       cmdRoadmap(paths, flags);
       break;
@@ -1417,6 +1581,9 @@ async function main() {
       break;
     case "status":
       cmdStatus(paths, flags);
+      break;
+    case "workers":
+      cmdWorkers(paths, flags);
       break;
     case "next":
       cmdNext(paths, flags);

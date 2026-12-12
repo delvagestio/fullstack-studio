@@ -113,6 +113,8 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "designModalPrev", "designModalNext", "design-note-btn", "countDesignMatches",
       "roadmap-matrix", "rm-phase-card", "rm-cell-empty", "rev-chip", "selectedRoadmapStatus",
       "drawerFeatPrd", "ts-source-badge", "countRoadmapMatches", "countTechStackMatches",
+      "crew-arena", "crew-coordinator", "crew-roster-grid", "renderCrewCharacterSvg", "drawCrewBeams",
+      "erdSqlBtn", "erdFilter", "filterWorker", "filterKind", "countErdMatches", "countKanbanMatches",
     ]) {
       assert.ok(html.includes(marker), `board.html missing required marker: ${marker}`);
     }
@@ -253,7 +255,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.3.1");
+    assert.equal(agManifest.version, "1.3.2");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -612,6 +614,104 @@ test("7-chapter PRD audit, tracked revisions, and Stage 1.6 Anti-Slop DESIGN.md 
     runStudio(testDir, ["board"]);
     htmlData = JSON.parse(/<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/.exec(readFileSync(join(testDir, ".studio", "board.html"), "utf8"))[1].replace(/<\\\//g, "</"));
     assert.equal(htmlData.designSync.missingScreens.length, 0);
+  } finally {
+    rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("ERD audit (--check/--strict), SQL DDL export, and Studio Crew parallel lock + 12 specialist roles", async () => {
+  const testDir = makeTempDir("studio-erd-crew");
+  try {
+    runStudio(testDir, ["init", "--name", "Crew & ERD App"]);
+    const studioOut = join(testDir, ".studio");
+
+    // 1. Valid default erd.json check & SQL export across Postgres, MySQL, SQLite
+    const erdOk = JSON.parse(runStudio(testDir, ["erd", "--check", "--strict", "--json"]));
+    assert.equal(erdOk.ready, true);
+    assert.equal(erdOk.errors.length, 0);
+    assert.equal(erdOk.warnings.length, 0);
+
+    const pgSql = runStudio(testDir, ["erd", "--export-sql", "--dialect", "postgres"]);
+    assert.ok(pgSql.includes('CREATE TABLE "orders"') && pgSql.includes("CREATE INDEX") && pgSql.includes("ON DELETE CASCADE"));
+    const mysqlSql = runStudio(testDir, ["erd", "--export-sql", "--dialect", "mysql"]);
+    assert.ok(mysqlSql.includes("ENGINE=InnoDB") && mysqlSql.includes("CHAR(36)") && mysqlSql.includes("DATETIME"));
+    const sqliteSql = runStudio(testDir, ["erd", "--export-sql", "--dialect", "sqlite"]);
+    assert.ok(sqliteSql.includes("PRIMARY KEY") && sqliteSql.includes("TEXT"));
+
+    // 2. Broken ERD: missing PK + dangling FK must fail `erd --check --strict`
+    writeFileSync(join(studioOut, "erd.json"), JSON.stringify({
+      engine: "PostgreSQL",
+      engineReason: "Test schema",
+      tables: [
+        {
+          id: "logs",
+          name: "logs",
+          columns: [{ name: "user_id", type: "uuid", fk: "ghost_users.id", comment: "Dangling ref" }],
+        },
+      ],
+      relations: [],
+    }, null, 2), "utf8");
+    let badErd = null;
+    try {
+      runStudio(testDir, ["erd", "--check", "--strict", "--json"]);
+      assert.fail("Expected erd --check to exit 1 for dangling FK & missing PK");
+    } catch (err) {
+      badErd = JSON.parse(String(err.stdout || "{}"));
+    }
+    assert.equal(badErd.ready, false);
+    assert.ok(badErd.errors.some((e) => e.includes("Primary Key")));
+    assert.ok(badErd.errors.some((e) => e.includes("ghost_users")));
+
+    // 3. Workers 12-specialist catalog check
+    const rolesInfo = JSON.parse(runStudio(testDir, ["workers", "--roles", "--json"]));
+    assert.equal(rolesInfo.coordinator.id, "coordinator");
+    assert.equal(rolesInfo.roles.length, 12);
+    for (const id of ["frontend", "backend", "fullstack", "mobile", "devops", "qa", "ai-ml", "game", "data-analyst", "analytics", "bi", "data"]) {
+      assert.ok(rolesInfo.roles.some((r) => r.id === id), `Missing specialist role: ${id}`);
+    }
+
+    // 4. Unspecified files[] guard + exclusive lock + collision guard + role inference
+    const tasksPath = join(studioOut, "tasks.json");
+    writeFileSync(tasksPath, JSON.stringify({
+      version: 2,
+      project: "Crew App",
+      features: [{ id: "core", name: "Core Feature", phase: 1, subFeatures: ["UI", "Data"] }],
+      tasks: [
+        { ref: "core/u1", title: "Unspecified UI task A", feature: "core", phase: 1, layer: "frontend", position: 1, status: "todo", acceptanceCriteria: ["Done"], log: [] },
+        { ref: "core/u2", title: "Unspecified UI task B", feature: "core", phase: 1, layer: "frontend", position: 2, status: "todo", acceptanceCriteria: ["Done"], log: [] },
+        { ref: "core/dbt-pipe", title: "Build dbt warehouse transformation pipeline", feature: "core", phase: 1, layer: "frontend", position: 3, status: "todo", files: ["models/mart.sql"], acceptanceCriteria: ["Done"], log: [] },
+        { ref: "core/bi-exec", title: "Build Looker BI executive dashboard KPI report", feature: "core", phase: 1, layer: "frontend", position: 4, status: "todo", files: ["dashboards/kpi.lkml"], acceptanceCriteria: ["Done"], log: [] },
+        { ref: "core/ml-emb", title: "Deploy PyTorch RAG embedding inference", feature: "core", phase: 1, layer: "frontend", position: 5, status: "todo", files: ["ml/embed.py"], acceptanceCriteria: ["Done"], log: [] },
+        { ref: "core/mob-ios", title: "Flutter iOS & Android biometric screen", feature: "core", phase: 1, layer: "frontend", position: 6, status: "todo", files: ["mobile/auth.dart"], acceptanceCriteria: ["Done"], log: [] },
+        { ref: "core/conflict", title: "Modify mart SQL again", feature: "core", phase: 1, layer: "frontend", position: 7, status: "todo", files: ["models/mart.sql"], acceptanceCriteria: ["Done"], log: [] },
+        { ref: "core/db-mig", title: "Run exclusive database schema migration", feature: "core", phase: 2, layer: "backend", exclusive: true, position: 1, status: "todo", files: ["src/db/mig.sql"], acceptanceCriteria: ["Done"], log: [] },
+      ],
+    }, null, 2), "utf8");
+
+    const guardedBatch = JSON.parse(runStudio(testDir, ["next", "--parallel", "--max", "6", "--json"]));
+    const guardedRefs = guardedBatch.batch.map((t) => t.ref);
+    assert.ok(guardedRefs.includes("core/u1"), "First unspecified task may run");
+    assert.ok(!guardedRefs.includes("core/u2"), "Second unspecified task must be held back without --allow-unspecified-files");
+    assert.ok(guardedRefs.includes("core/dbt-pipe") && guardedRefs.includes("core/bi-exec") && guardedRefs.includes("core/ml-emb"));
+    assert.ok(!guardedRefs.includes("core/conflict"), "File collision task must be excluded");
+    assert.ok((guardedBatch.warnings || []).length >= 1);
+
+    const roleByRef = Object.fromEntries((guardedBatch.dispatchPlan || []).map((p) => [p.ref, p.role]));
+    assert.equal(roleByRef["core/dbt-pipe"], "analytics");
+    assert.equal(roleByRef["core/bi-exec"], "bi");
+    assert.equal(roleByRef["core/ml-emb"], "ai-ml");
+    assert.equal(roleByRef["core/mob-ios"], "mobile");
+
+    const overrideBatch = JSON.parse(runStudio(testDir, ["next", "--parallel", "--max", "6", "--allow-unspecified-files", "--json"]));
+    assert.ok(overrideBatch.batch.map((t) => t.ref).includes("core/u2"));
+
+    runStudio(testDir, ["start", "core/dbt-pipe", "--parallel", "--agent", "analytics-1", "--role", "analytics"]);
+    assert.throws(() => runStudio(testDir, ["start", "core/conflict", "--parallel", "--agent", "analytics-2"]), /collision|conflict/i);
+
+    const workersOut = JSON.parse(runStudio(testDir, ["workers", "--json"]));
+    assert.equal(workersOut.active.length, 1);
+    assert.equal(workersOut.active[0].role, "analytics");
+    assert.equal(workersOut.active[0].assignedTo, "analytics-1");
   } finally {
     rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

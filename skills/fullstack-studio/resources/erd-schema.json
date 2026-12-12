@@ -81,6 +81,13 @@
           "type": "timestamptz",
           "comment": "Date and time the order was created."
         }
+      ],
+      "indexes": [
+        {
+          "name": "idx_orders_user_created",
+          "columns": ["user_id", "created_at"],
+          "unique": false
+        }
       ]
     },
     {
@@ -134,6 +141,7 @@
       "to": "orders",
       "toCol": "user_id",
       "cardinality": "1:N",
+      "onDelete": "RESTRICT",
       "label": "places",
       "comment": "One user can place many orders, but one order belongs to only one user."
     },
@@ -143,6 +151,7 @@
       "to": "order_items",
       "toCol": "order_id",
       "cardinality": "1:N",
+      "onDelete": "CASCADE",
       "label": "has items",
       "comment": "One order can contain many item lines, and each item line belongs to one order."
     }

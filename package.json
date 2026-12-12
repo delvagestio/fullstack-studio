@@ -1,6 +1,6 @@
 {
   "name": "fullstack-studio",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "private": true,
   "type": "module",
   "description": "100% local, offline six-stage fullstack engineering workflow plugin and zero-dependency CLI.",
@@ -9,7 +9,7 @@
     "node": ">=18.0.0"
   },
   "scripts": {
-    "check": "node --check skills/fullstack-studio/scripts/studio.mjs && node --check skills/fullstack-studio/scripts/auto-watch-hook.mjs && node --check skills/fullstack-studio/scripts/render-studio-ui.mjs && node --check skills/fullstack-studio/scripts/render-studio-styles.mjs && node --check skills/fullstack-studio/scripts/lib/common.mjs && node --check skills/fullstack-studio/scripts/lib/brand-icons.mjs && node --check skills/fullstack-studio/scripts/lib/prd.mjs && node --check skills/fullstack-studio/scripts/lib/design.mjs && node --check skills/fullstack-studio/scripts/lib/techstack.mjs && node --check skills/fullstack-studio/scripts/lib/watch.mjs && node --check skills/fullstack-studio/scripts/lib/doctor-setup.mjs && node --check tests/studio.test.mjs",
+    "check": "node --check skills/fullstack-studio/scripts/studio.mjs && node --check skills/fullstack-studio/scripts/auto-watch-hook.mjs && node --check skills/fullstack-studio/scripts/render-studio-ui.mjs && node --check skills/fullstack-studio/scripts/render-studio-styles.mjs && node --check skills/fullstack-studio/scripts/lib/common.mjs && node --check skills/fullstack-studio/scripts/lib/brand-icons.mjs && node --check skills/fullstack-studio/scripts/lib/prd.mjs && node --check skills/fullstack-studio/scripts/lib/design.mjs && node --check skills/fullstack-studio/scripts/lib/techstack.mjs && node --check skills/fullstack-studio/scripts/lib/erd.mjs && node --check skills/fullstack-studio/scripts/lib/agents.mjs && node --check skills/fullstack-studio/scripts/lib/watch.mjs && node --check skills/fullstack-studio/scripts/lib/doctor-setup.mjs && node --check tests/studio.test.mjs",
     "test": "node --test tests/studio.test.mjs"
   }
 }

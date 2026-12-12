@@ -74,8 +74,8 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
 - **Interactive board (`board.html`):** one offline HTML file with a Dark, Light or System theme.
   - **Roadmap:** horizontal Feature × Phase swimlane matrix linking features across active phase columns with animated flow wires, `Revision`/`Rev` badges, status filters, free drag and move, Auto Align, and an `Open in PRD` drawer shortcut.
   - **Tech Stack:** topology-aware n8n-style node canvas (adapting between `fullstack-server`, `baas-serverless`, `monolith-ssr`, `static-site`, and `local-first`) with 50+ brand icons, source indicator, and plain-language explanations, backed by an 8-preset PRD consultation catalog.
-  - **ERD:** relationship-colored table cards, drag and move, Auto Align, and per-table notes.
-  - **Kanban:** Task Created, In Progress, Task Done and Task Failed, with transition animations, **Live Subagent Monitor** worker cards, and automatic retry recovery.
+  - **ERD:** relationship-colored table cards, self-relation & parallel multi-relation wire routing, table filters (`All`/`Connected`/`Isolated`), integrity status pill (`erd --check`), baseline SQL DDL preview drawer, table indexes, `ON DELETE` rules, clickable relation jump links, drag and move, Auto Align, and `#cntErd` search hits.
+  - **Kanban & Studio Crew Arena:** Task Created, In Progress, Task Done and Task Failed columns with transition animations, **Studio Crew & Live Subagent Arena** (animated **Studio Coordinator** delegating live colored SVG beams to 12 custom animated engineering specialist characters — Frontend, Backend, Full-Stack, Mobile, DevOps/Cloud, QA/Test, AI/ML, Game, Data Analyst, Analytics Engineer, BI Developer, Data Engineer — with live elapsed timers, >20m stale alerts, failed-task recovery strip, collapsible 12-specialist roster, worker/type filters, task log/files drawer, and automatic retry recovery).
   - **Design:** renders Stitch prototype screens automatically from `.stitch/designs/` with Stitch sync status detection, device filters, `Full Preview` Previous/Next + keyboard navigation, per-screen inline revision notes, visual color swatches with WCAG contrast badges, and an interactive `DESIGN.md` workspace.
   - PRD and codebase wiki live in a collapsible sidebar with an interactive 7-chapter PRD workspace (sticky Table of Contents, completeness audit banner, full-text search highlighting, and inline per-chapter revision notes). The last opened tab is restored on refresh.
   - **Stage 1.6 Business & Anti-Slop `DESIGN.md`:** Generates, revises (`design --revise`), and validates a business-aligned `DESIGN.md` (PRD goals, personas, WCAG 2.1 contrast math, and `miqdadbadjuber/anti-slop` guardrails) before pushing to Google Stitch MCP in Stage 2A.
@@ -317,6 +317,7 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 | `prd --outline` / `--section <n>` / `--check [--strict]` / `--revise <id>` / `--add-section <title>` / `--history` | Read, audit, or revise the 7-chapter business PRD |
 | `design --init [--studio]` / `--outline` / `--revise <id>` / `--check [--strict]` / `--history` | Generate, revise, or audit a business-aligned anti-slop `DESIGN.md` before pushing to Stitch MCP |
 | `techstack [--detect \| --sync] [--json]` | Inspect, auto-detect dynamic topology, or sync `.studio/techstack.json` |
+| `erd [--check [--strict] \| --export-sql [--dialect postgres\|mysql\|sqlite] [--out <file>]]` | Validate ERD integrity (PK/FK/relations/indexes) or export SQL DDL |
 | `roadmap [--json]` | Sync `ROADMAP.md` (`Feature x Phase Matrix`) and render the board |
 | `board` | Re-render `board.html` |
 | `watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]` | Start, inspect, or stop the live localhost SSE server |
@@ -324,8 +325,9 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 | `doctor [--json]` | Check Node.js, Google Stitch MCP, and `anti-slop` companion skills |
 | `setup [--with-stitch] [--stitch-target antigravity\|cursor\|claude\|codex] [--with-antislop] [--remove] [--hooks-file <path>]` | Merge/remove `SessionStart` hook, configure Stitch MCP, or install `anti-slop` |
 | `validate` / `status [--json]` | Validate and summarize the project |
-| `next [--parallel] [--max 4] [--json]` / `get <ref>` | Pick the next task, a parallel batch, or inspect details |
-| `start <ref> [--parallel] [--agent "<name>"]` | Start a single or parallel subagent task |
+| `next [--parallel] [--max 4] [--allow-unspecified-files] [--json]` / `get <ref>` | Pick the next task, a collision-safe parallel batch, or inspect details |
+| `workers [--roles] [--stale-minutes 20] [--json]` | Monitor active/stale/failed subagents or inspect the 12 specialist roles |
+| `start <ref> [--parallel] [--agent "<name>"] [--role "<specialist>"]` | Start a single or parallel specialist subagent task with file-lock guard |
 | `complete` / `fail` / `retry` / `reset <ref>` | Manage task completion and failure recovery |
 | `lesson add ...` | Record a self-improvement lesson |
 

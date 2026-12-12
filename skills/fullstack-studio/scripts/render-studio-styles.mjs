@@ -860,6 +860,181 @@ export function renderStudioStyles() {
     }
     .btn-sm:hover { border-color: var(--accent); color: var(--accent); }
     .btn-sm.primary { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+    .btn-sm.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+    /* ERD Bar Enhancements, SQL Preview, & Jump Chips */
+    .erd-filter-row { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .erd-reason-chip {
+      font-size: 11px; color: var(--muted); max-width: 300px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      padding: 3px 9px; border-radius: 999px; border: 1px dashed var(--border-strong);
+      background: var(--bg); cursor: pointer;
+    }
+    .erd-reason-chip:hover { border-color: var(--accent); color: var(--text); }
+    .erd-sql-pre {
+      margin: 8px 0 0; padding: 12px; border-radius: 9px;
+      background: var(--bg); border: 1px solid var(--border);
+      font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; line-height: 1.5;
+      overflow-x: auto; max-height: 460px; white-space: pre;
+    }
+    .erd-jump-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; font-weight: 700;
+      padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-strong);
+      background: var(--bg); color: var(--accent); cursor: pointer;
+    }
+    .erd-jump-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+    .erd-idx-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-family: ui-monospace, Consolas, monospace; font-size: 11px;
+      padding: 3px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg);
+    }
+
+    /* Animated Studio Crew Arena & Swarm Delegation Stage */
+    @keyframes crewFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    @keyframes crewBlink {
+      0%, 92%, 100% { transform: scaleY(1); }
+      96% { transform: scaleY(0.15); }
+    }
+    @keyframes crewAura {
+      0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--rc, var(--accent)) 28%, transparent); }
+      50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--rc, var(--accent)) 6%, transparent); }
+    }
+    @keyframes crewStalePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.38); }
+      50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.08); }
+    }
+    .crew-arena {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px 16px; margin-bottom: 14px;
+    }
+    .crew-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      flex-wrap: wrap; margin-bottom: 12px;
+    }
+    .crew-head-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .crew-head-title { font-size: 13.5px; font-weight: 800; letter-spacing: 0.01em; }
+    .crew-head-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .crew-stage {
+      position: relative;
+      display: grid; grid-template-columns: minmax(225px, 260px) 1fr; gap: 52px;
+      align-items: start; padding: 6px 2px;
+    }
+    @media (max-width: 900px) {
+      .crew-stage { grid-template-columns: 1fr; gap: 16px; }
+      .crew-beam-svg { display: none; }
+    }
+    .crew-beam-svg {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 1; overflow: visible;
+    }
+    .crew-beam-base { fill: none; stroke: var(--wire); stroke-width: 2; opacity: 0.35; }
+    .crew-beam-flow {
+      fill: none; stroke-width: 2.5; stroke-dasharray: 8 10;
+      animation: techFlowMove 1.15s linear infinite; opacity: 0.88;
+    }
+    .crew-coordinator {
+      position: relative; z-index: 2; --rc: #38bdf8;
+      background: var(--card); border: 1.5px solid color-mix(in srgb, var(--rc) 50%, var(--border-strong));
+      border-radius: 14px; padding: 12px 13px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; gap: 8px;
+      animation: crewAura 2.8s ease-in-out infinite;
+    }
+    .crew-coord-top { display: flex; align-items: center; gap: 10px; }
+    .crew-port {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      width: 11px; height: 11px; border-radius: 999px;
+      background: var(--surface); border: 2.5px solid var(--rc, var(--accent)); z-index: 4;
+    }
+    .crew-port.out { right: -6px; }
+    .crew-port.in { left: -6px; }
+    @media (max-width: 900px) { .crew-port { display: none; } }
+    .crew-avatar {
+      width: 52px; height: 52px; border-radius: 13px; flex-shrink: 0;
+      display: grid; place-items: center;
+      background: color-mix(in srgb, var(--rc, var(--accent)) 14%, var(--surface));
+      border: 1px solid color-mix(in srgb, var(--rc, var(--accent)) 44%, transparent);
+    }
+    .crew-avatar.sm { width: 34px; height: 34px; border-radius: 9px; }
+    .crew-avatar svg { width: 42px; height: 42px; display: block; animation: crewFloat 2.6s ease-in-out infinite; }
+    .crew-avatar.sm svg { width: 26px; height: 26px; animation: none; }
+    .crew-avatar.idle svg { animation-duration: 4.2s; opacity: 0.88; }
+    .crew-eye { transform-box: fill-box; transform-origin: center; animation: crewBlink 4.4s ease-in-out infinite; }
+    .crew-workers {
+      position: relative; z-index: 2;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 11px;
+    }
+    .crew-card {
+      position: relative; --rc: var(--doing);
+      background: var(--card); border: 1.5px solid color-mix(in srgb, var(--rc) 48%, var(--border));
+      border-left: 4px solid var(--rc); border-radius: 13px; padding: 11px 12px; cursor: pointer;
+      animation: crewAura 2.5s ease-in-out infinite;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .crew-card:hover { transform: translateY(-2px); border-color: var(--rc); }
+    .crew-card.stale {
+      border-color: #f59e0b; border-left-color: #f59e0b;
+      animation: crewStalePulse 1.8s ease-in-out infinite;
+    }
+    .crew-card-top { display: flex; align-items: start; gap: 10px; margin-bottom: 7px; }
+    .crew-role-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+      padding: 2px 7px; border-radius: 999px;
+      color: var(--rc, var(--accent));
+      background: color-mix(in srgb, var(--rc, var(--accent)) 14%, transparent);
+      border: 1px solid color-mix(in srgb, var(--rc, var(--accent)) 36%, transparent);
+    }
+    .crew-files-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+    .crew-file-chip {
+      font-family: ui-monospace, Consolas, monospace; font-size: 10px;
+      padding: 1px 6px; border-radius: 5px;
+      background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+    }
+    .crew-file-chip.warn { color: var(--doing); border-color: color-mix(in srgb, var(--doing) 45%, transparent); }
+    .crew-stale-badge {
+      font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 999px;
+      background: color-mix(in srgb, #f59e0b 20%, transparent); color: #f59e0b;
+      border: 1px solid color-mix(in srgb, #f59e0b 45%, transparent);
+    }
+    .crew-standby {
+      grid-column: 1 / -1;
+      background: color-mix(in srgb, var(--bg) 72%, var(--surface));
+      border: 1px dashed var(--border-strong); border-radius: 12px;
+      padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted);
+    }
+    .crew-failed-strip {
+      margin-top: 12px; padding-top: 11px; border-top: 1px dashed var(--border-strong);
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .crew-failed-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      background: color-mix(in srgb, var(--failed) 8%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--failed) 40%, transparent);
+      border-radius: 10px; padding: 8px 11px; cursor: pointer;
+    }
+    .crew-failed-card:hover { border-color: var(--failed); }
+    .crew-roster-grid {
+      margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 9px;
+    }
+    .crew-roster-card {
+      --rc: var(--accent);
+      background: var(--card); border: 1px solid color-mix(in srgb, var(--rc) 32%, var(--border));
+      border-radius: 11px; padding: 9px 10px; display: flex; gap: 9px; align-items: start;
+    }
+    .crew-roster-title { font-size: 12px; font-weight: 700; line-height: 1.25; }
+    .crew-roster-desc { font-size: 11px; color: var(--muted); line-height: 1.35; margin-top: 3px; }
+    .task-files-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .task-log-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 220px; overflow-y: auto; }
+    .task-log-item {
+      font-size: 11.5px; line-height: 1.4; padding: 6px 8px; border-radius: 7px;
+      background: var(--bg); border: 1px solid var(--border);
+    }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition: none !important; animation: none !important; }
