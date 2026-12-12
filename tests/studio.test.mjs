@@ -119,6 +119,8 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "aria-live=\"polite\"", "pointerdown", "touch-action: none", "sidebarBackdrop",
       "motionToggleBtn", "detailLensBtn", "helpBtn", "sseErrorBanner", "draftNotesMap",
       "cssEscapeAttr", "table-scroll", "search-active-banner",
+      "sidebarTocTree", "toc-tree", "sidebar-bottom-panel", "renderSidebarToc",
+      "Project Contents", "Codebase Wiki", "Task Kanban", "Deploy Tasks",
     ]) {
       assert.ok(html.includes(marker), `board.html missing required marker: ${marker}`);
     }

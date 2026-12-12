@@ -102,12 +102,6 @@ ${renderStudioStyles()}
             <button type="button" data-view="wiki">Wiki</button>
           </nav>
           <div class="top-controls-group">
-            <div class="segmented" id="themeSwitch" role="group" aria-label="Theme">
-              <button type="button" data-theme-choice="system" class="active" aria-pressed="true">System</button>
-              <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
-              <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
-            </div>
-            <button type="button" class="icon-btn" id="detailLensBtn" aria-pressed="false" title="Switch between Plain Language and Technical details">Plain View</button>
             <button type="button" class="icon-btn" id="motionToggleBtn" aria-pressed="false" title="Pause or play animated flow lines">Pause Motion</button>
             <button type="button" class="icon-btn" id="helpBtn" aria-label="Help, glossary, and keyboard shortcuts" title="Help, glossary, and keyboard shortcuts (?)">?</button>
             <button type="button" class="live-pill" id="liveStatusBtn" title="Real-time watch connection"><span class="live-dot" aria-hidden="true"></span><span id="liveStatusText">Offline</span></button>
@@ -192,29 +186,40 @@ ${renderStudioStyles()}
     <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
     <aside class="sidebar" id="rightSidebar" aria-label="Project navigation and notes">
       <div class="sidebar-top">
-        <span class="phase-pill" id="sidebarPhasePill">PHASE 1</span>
-        <button type="button" class="btn-sm" id="sidebarCollapseBtn" aria-label="Collapse side panel" title="Collapse right panel">Close &raquo;</button>
+        <span class="sidebar-title">Project Contents</span>
+        <button type="button" class="icon-btn sidebar-collapse-icon" id="sidebarCollapseBtn" aria-label="Collapse side panel" title="Collapse side panel (])">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h12"/><path d="m13 6 6 6-6 6"/><path d="M21 5v14"/></svg>
+        </button>
       </div>
-      <input class="search-box" id="globalSearch" type="search" aria-label="Search across PRD, Design, ERD tables, tech stack, features, and tasks" placeholder="Search PRD, Design, tables, tasks..." />
 
-      <div class="nav-group">
-        <div class="nav-group-head"><span>Workspace</span></div>
-        <button type="button" class="nav-btn" data-nav="prd"><span>PRD</span><span class="nav-count" id="cntPrd"></span></button>
-        <button type="button" class="nav-btn active" data-nav="roadmap"><span>Roadmap</span><span class="nav-count" id="cntRoadmap">0 phases</span></button>
-        <button type="button" class="nav-btn" data-nav="techstack"><span>Tech Stack</span><span class="nav-count" id="cntTechStack">0 layers</span></button>
-        <button type="button" class="nav-btn" data-nav="erd"><span>ERD</span><span class="nav-count" id="cntErd">0 tables</span></button>
-        <button type="button" class="nav-btn" data-nav="kanban"><span>Kanban</span><span class="nav-count" id="cntTasks">0</span></button>
-        <button type="button" class="nav-btn" data-nav="design"><span>Design</span><span class="nav-count" id="cntDesign">0 screens</span></button>
-        <button type="button" class="nav-btn" data-nav="wiki"><span>Wiki</span><span class="nav-count" id="cntWiki">0</span></button>
+      <div class="sidebar-toc-card">
+        <div class="sidebar-search-wrap">
+          <svg class="sidebar-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input class="search-box" id="globalSearch" type="search" aria-label="Search across PRD, Design, ERD tables, tech stack, features, and tasks" placeholder="Search documents, stack, tasks..." />
+        </div>
+        <nav class="toc-tree" id="sidebarTocTree" aria-label="Project contents"></nav>
       </div>
 
       <div class="sidebar-notes-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <strong>Your Notes</strong>
-          <span class="gate-tag note" id="cntUserNotes">0</span>
+        <div class="sidebar-notes-row">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <strong>Your Notes</strong>
+            <span class="gate-tag note" id="cntUserNotes">0</span>
+          </div>
+          <button type="button" class="btn-sm primary" id="copyAllNotesBtn">Copy Notes</button>
         </div>
-        <button type="button" class="btn-sm primary" id="copyAllNotesBtn" style="width:100%;">Copy All Notes for AI</button>
         <div id="clipboardFallbackBox" style="display:none;margin-top:8px;"></div>
+      </div>
+
+      <div class="sidebar-bottom-panel">
+        <div class="sidebar-bottom-row">
+          <div class="segmented" id="themeSwitch" role="group" aria-label="Theme">
+            <button type="button" data-theme-choice="system" class="active" aria-pressed="true">System</button>
+            <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+            <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+          </div>
+          <button type="button" class="icon-btn" id="detailLensBtn" aria-pressed="false" title="Switch between Plain Language and Technical details">Plain View</button>
+        </div>
       </div>
     </aside>
   </div>
@@ -271,6 +276,7 @@ ${renderStudioStyles()}
 
     const expandedFeatures = new Set();
     const draftNotesMap = new Map();
+    const tocOpenState = { plan: true, "plan:docs": true, "plan:design": true, techstack: true, deploy: true };
     let currentView = "roadmap";
     let detailLens = "plain";
     let motionPaused = false;
@@ -1380,31 +1386,37 @@ ${renderStudioStyles()}
           selectedTechLayerId = lid;
           renderTechStackView();
           const layer = layers.find((x) => x.id === lid);
-          if (!layer) return;
-          const rels = (ts.connections || []).filter((c) => c.from === lid || c.to === lid);
-          openGenericDrawer({
-            ref: "TECH STACK · " + (layer.subtitle || layer.id).toUpperCase(),
-            title: layer.title,
-            comment: layer.description || "Application architecture layer.",
-            noteKey: "techstack:" + layer.id,
-            noteLabel: "Tech Stack - " + layer.title,
-            extraHtml:
-              '<div class="drawer-box"><strong>Tools &amp; Technologies (' + (layer.items || []).length + '):</strong>' +
-                '<div class="ts-items" style="margin-top:8px;">' +
-                  (layer.items || []).map((it) => '<div class="ts-item"><div class="ts-icon">' + techIcon(it.icon) + '</div><div><div class="ts-item-name">' + esc(it.name) + '</div><div class="ts-item-role">' + esc(it.role || "") + '</div></div></div>').join("") +
-                '</div>' +
-              '</div>' +
-              '<div class="drawer-box"><strong>Layer Relationships (' + rels.length + '):</strong>' +
-                (rels.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + rels.map((c) =>
-                  '<li><strong>' + esc(c.from) + ' &rarr; ' + esc(c.to) + '</strong> (' + esc(c.label) + ')' +
-                  (c.description ? '<div style="font-size:12px;color:var(--muted)">' + esc(c.description) + '</div>' : '') + '</li>'
-                ).join("") + '</ul>' : '<p style="margin:6px 0 0">No connections recorded.</p>') +
-              '</div>'
-          });
+          if (layer) openTechLayerDrawer(layer);
         });
       });
 
       requestAnimationFrame(drawTechStackWires);
+    }
+
+    function openTechLayerDrawer(layer) {
+      if (!layer) return;
+      const ts = DATA.techStack || { connections: [] };
+      const lid = layer.id;
+      const rels = (ts.connections || []).filter((c) => c.from === lid || c.to === lid);
+      openGenericDrawer({
+        ref: "TECH STACK · " + (layer.subtitle || layer.id).toUpperCase(),
+        title: layer.title,
+        comment: layer.description || "Application architecture layer.",
+        noteKey: "techstack:" + layer.id,
+        noteLabel: "Tech Stack - " + layer.title,
+        extraHtml:
+          '<div class="drawer-box"><strong>Tools &amp; Technologies (' + (layer.items || []).length + '):</strong>' +
+            '<div class="ts-items" style="margin-top:8px;">' +
+              (layer.items || []).map((it) => '<div class="ts-item"><div class="ts-icon">' + techIcon(it.icon) + '</div><div><div class="ts-item-name">' + esc(it.name) + '</div><div class="ts-item-role">' + esc(it.role || "") + '</div></div></div>').join("") +
+            '</div>' +
+          '</div>' +
+          '<div class="drawer-box"><strong>Layer Relationships (' + rels.length + '):</strong>' +
+            (rels.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + rels.map((c) =>
+              '<li><strong>' + esc(c.from) + ' &rarr; ' + esc(c.to) + '</strong> (' + esc(c.label) + ')' +
+              (c.description ? '<div style="font-size:12px;color:var(--muted)">' + esc(c.description) + '</div>' : '') + '</li>'
+            ).join("") + '</ul>' : '<p style="margin:6px 0 0">No connections recorded.</p>') +
+          '</div>'
+      });
     }
 
     /* ---------------- ERD VIEW (INTEGRITY AUDIT + SQL DDL + MULTI-EDGE + CLUSTER COLORS) ---------------- */
@@ -2797,6 +2809,7 @@ ${renderStudioStyles()}
           designSubTab = b.dataset.designTab === "system" ? "system" : "screens";
           try { localStorage.setItem(DESIGN_SUBTAB_KEY, designSubTab); } catch {}
           renderDesignView();
+          renderSidebarToc();
         });
       });
     }
@@ -3429,6 +3442,284 @@ ${renderStudioStyles()}
       restoreFocusedDraft(draftSnap);
     }
 
+    function tocIcon(kind) {
+      const icons = {
+        chevron: '<svg class="toc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
+        folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>',
+        file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>',
+        book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
+        droplet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg>',
+        database: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>',
+        layout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>',
+        layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/></svg>',
+        map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></svg>',
+        checkSquare: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg>',
+        rocket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>',
+        flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>',
+      };
+      return icons[kind] || icons.file;
+    }
+
+    function renderSidebarToc() {
+      const treeEl = document.getElementById("sidebarTocTree");
+      if (!treeEl) return;
+      const phases = new Set(DATA.tasks.map((t) => t.phase || 1));
+      const maxPhase = Math.max(1, ...phases);
+      const q = (document.getElementById("globalSearch")?.value || "").trim().toLowerCase();
+      const pages = Array.isArray(DATA.designPages) ? DATA.designPages : [];
+      const layers = (DATA.techStack && Array.isArray(DATA.techStack.layers)) ? DATA.techStack.layers : [];
+      const deployLayers = layers.filter((l) => /deploy/i.test(String(l.id || "") + " " + String(l.title || "")));
+      const stackLayersAll = layers.filter((l) => !deployLayers.includes(l));
+      const stackLayers = stackLayersAll.length ? stackLayersAll : layers;
+      const deployTasks = DATA.tasks.filter((t) => t.layer === "deploy" || t.layer === "infra");
+      const deployTasksDone = deployTasks.filter((t) => t.status === "done").length;
+
+      const isOpen = (key, forceOpen) => {
+        if (forceOpen) return true;
+        return Boolean(tocOpenState[key]);
+      };
+
+      const isActiveView = (navKey) => {
+        if (navKey === "design-system") return currentView === "design" && designSubTab === "system";
+        if (navKey === "design") return currentView === "design" && designSubTab !== "system";
+        return currentView === navKey;
+      };
+
+      const leafCls = (navKey) => "toc-leaf" + (isActiveView(navKey) ? " active" : "");
+      const designMdLabel = !DATA.designMd ? "Empty" : (DATA.designCheck && DATA.designCheck.ready ? "Ready" : "Draft");
+
+      const designChildrenHtml = pages.length
+        ? pages.map((p, idx) =>
+            '<button type="button" class="toc-leaf toc-tech-item" data-toc-screen-idx="' + idx + '">' +
+              '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("layout") + '</span><span class="toc-label">' + esc(p.title || p.id || ("Screen " + (idx + 1))) + '</span></span>' +
+            '</button>'
+          ).join("")
+        : '<div class="toc-leaf" style="opacity:0.65;cursor:default;">No pages yet</div>';
+
+      const stackGroupsHtml = stackLayers.map((l) => {
+        const lid = String(l.id || l.title || "");
+        const subKey = "ts:" + lid;
+        const items = Array.isArray(l.items) ? l.items : [];
+        const matchSelf = Boolean(q && (
+          String(l.title || "").toLowerCase().includes(q) ||
+          items.some((it) => String(it.name || "").toLowerCase().includes(q))
+        ));
+        const openSub = isOpen(subKey, matchSelf);
+        const selLayer = currentView === "techstack" && selectedTechLayerId === l.id;
+        const itemsHtml = items.length
+          ? items.map((it) =>
+              '<button type="button" class="toc-leaf toc-tech-item' + (selLayer ? " active" : "") + '" data-toc-ts-open="' + esc(l.id) + '">' +
+                '<span class="toc-row-main"><span class="toc-brand-ico">' + techIcon(it.icon) + '</span><span class="toc-label">' + esc(it.name) + '</span></span>' +
+              '</button>'
+            ).join("")
+          : '<div class="toc-leaf toc-tech-item" style="opacity:0.65;cursor:default;">No tools added</div>';
+
+        return '<div class="toc-subgroup' + (openSub ? " open" : "") + '">' +
+          '<div class="toc-row">' +
+            '<button type="button" class="toc-chevron-btn" data-toc-toggle="' + esc(subKey) + '" aria-expanded="' + (openSub ? "true" : "false") + '" aria-label="Toggle ' + esc(l.title) + '">' + tocIcon("chevron") + '</button>' +
+            '<button type="button" class="toc-leaf' + (selLayer ? " active" : "") + '" data-toc-ts-layer="' + esc(l.id) + '">' +
+              '<span class="toc-row-main"><span class="toc-label">' + esc(l.title) + '</span></span>' +
+              '<span class="toc-count">' + items.length + '</span>' +
+            '</button>' +
+          '</div>' +
+          '<div class="toc-children">' + itemsHtml + '</div>' +
+        '</div>';
+      }).join("");
+
+      const deployToolItems = [];
+      for (const dl of deployLayers) {
+        for (const it of dl.items || []) {
+          deployToolItems.push({ layerId: dl.id, item: it });
+        }
+      }
+      const deployToolsHtml = deployToolItems.map((entry) =>
+        '<button type="button" class="toc-leaf toc-tech-item" data-toc-ts-open="' + esc(entry.layerId) + '">' +
+          '<span class="toc-row-main"><span class="toc-brand-ico">' + techIcon(entry.item.icon) + '</span><span class="toc-label">' + esc(entry.item.name) + '</span></span>' +
+        '</button>'
+      ).join("");
+
+      const planOpen = isOpen("plan", Boolean(q));
+      const docsOpen = isOpen("plan:docs", Boolean(q));
+      const designOpen = isOpen("plan:design", Boolean(q));
+      const tsOpen = isOpen("techstack", Boolean(q));
+      const deployOpen = isOpen("deploy", Boolean(q));
+
+      treeEl.innerHTML =
+        '<div class="toc-group' + (planOpen ? " open" : "") + '">' +
+          '<div class="toc-row">' +
+            '<button type="button" class="toc-section-btn" data-toc-toggle="plan" aria-expanded="' + (planOpen ? "true" : "false") + '">' +
+              '<span class="toc-row-main">' + tocIcon("chevron") + '<span class="toc-label">Plan</span><span class="toc-phase-pill" id="sidebarPhasePill">Phase ' + maxPhase + '</span></span>' +
+            '</button>' +
+          '</div>' +
+          '<div class="toc-children">' +
+            '<div class="toc-subgroup' + (docsOpen ? " open" : "") + '">' +
+              '<div class="toc-row">' +
+                '<button type="button" class="toc-section-btn" data-toc-toggle="plan:docs" aria-expanded="' + (docsOpen ? "true" : "false") + '">' +
+                  '<span class="toc-row-main">' + tocIcon("chevron") + '<span class="toc-label">Documents</span></span>' +
+                '</button>' +
+              '</div>' +
+              '<div class="toc-children">' +
+                '<button type="button" class="' + leafCls("prd") + '" data-nav="prd"' + (isActiveView("prd") ? ' aria-current="page"' : '') + '>' +
+                  '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("file") + '</span><span class="toc-label">PRD ' + esc(DATA.project || "App") + '</span></span>' +
+                  '<span class="toc-count" id="cntPrd"></span>' +
+                '</button>' +
+                '<button type="button" class="' + leafCls("wiki") + '" data-nav="wiki"' + (isActiveView("wiki") ? ' aria-current="page"' : '') + '>' +
+                  '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("book") + '</span><span class="toc-label">Codebase Wiki</span></span>' +
+                  '<span class="toc-count" id="cntWiki">0</span>' +
+                '</button>' +
+                '<button type="button" class="' + leafCls("design-system") + '" data-nav="design-system"' + (isActiveView("design-system") ? ' aria-current="page"' : '') + '>' +
+                  '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("droplet") + '</span><span class="toc-label">DESIGN.md</span></span>' +
+                  '<span class="toc-count" id="cntDesignMd">' + esc(designMdLabel) + '</span>' +
+                '</button>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" class="' + leafCls("erd") + '" data-nav="erd"' + (isActiveView("erd") ? ' aria-current="page"' : '') + '>' +
+              '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("database") + '</span><span class="toc-label">Database ERD</span></span>' +
+              '<span class="toc-count" id="cntErd">0 tables</span>' +
+            '</button>' +
+            '<div class="toc-subgroup' + (designOpen ? " open" : "") + '">' +
+              '<div class="toc-row">' +
+                '<button type="button" class="toc-chevron-btn" data-toc-toggle="plan:design" aria-expanded="' + (designOpen ? "true" : "false") + '" aria-label="Toggle Design Pages">' + tocIcon("chevron") + '</button>' +
+                '<button type="button" class="' + leafCls("design") + '" data-nav="design"' + (isActiveView("design") ? ' aria-current="page"' : '') + '>' +
+                  '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("layout") + '</span><span class="toc-label">Design Pages</span></span>' +
+                  '<span class="toc-count" id="cntDesign">0</span>' +
+                '</button>' +
+              '</div>' +
+              '<div class="toc-children">' + designChildrenHtml + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="toc-group' + (tsOpen ? " open" : "") + '">' +
+          '<div class="toc-row">' +
+            '<button type="button" class="toc-chevron-btn" data-toc-toggle="techstack" aria-expanded="' + (tsOpen ? "true" : "false") + '" aria-label="Toggle Tech Stack">' + tocIcon("chevron") + '</button>' +
+            '<button type="button" class="' + leafCls("techstack") + ' toc-section-btn" data-nav="techstack"' + (isActiveView("techstack") ? ' aria-current="page"' : '') + '>' +
+              '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("layers") + '</span><span class="toc-label">Tech Stack</span></span>' +
+              '<span class="toc-count" id="cntTechStack">0 layers</span>' +
+            '</button>' +
+          '</div>' +
+          '<div class="toc-children">' + (stackGroupsHtml || '<div class="toc-leaf" style="opacity:0.65;cursor:default;">No layers detected</div>') + '</div>' +
+        '</div>' +
+
+        '<button type="button" class="' + leafCls("roadmap") + ' toc-section-btn" data-nav="roadmap"' + (isActiveView("roadmap") ? ' aria-current="page"' : '') + '>' +
+          '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("map") + '</span><span class="toc-label">Roadmap</span></span>' +
+          '<span class="toc-count" id="cntRoadmap">0 phases</span>' +
+        '</button>' +
+
+        '<button type="button" class="' + leafCls("kanban") + ' toc-section-btn" data-nav="kanban"' + (isActiveView("kanban") ? ' aria-current="page"' : '') + '>' +
+          '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("checkSquare") + '</span><span class="toc-label">Task Kanban</span></span>' +
+          '<span class="toc-count" id="cntTasks">0</span>' +
+        '</button>' +
+
+        '<div class="toc-group' + (deployOpen ? " open" : "") + '">' +
+          '<div class="toc-row">' +
+            '<button type="button" class="toc-section-btn" data-toc-toggle="deploy" aria-expanded="' + (deployOpen ? "true" : "false") + '">' +
+              '<span class="toc-row-main">' + tocIcon("chevron") + '<span class="toc-ico">' + tocIcon("rocket") + '</span><span class="toc-label">Deploy</span></span>' +
+              '<span class="toc-count">' + deployTasksDone + '/' + deployTasks.length + '</span>' +
+            '</button>' +
+          '</div>' +
+          '<div class="toc-children">' +
+            '<button type="button" class="toc-leaf" data-toc-deploy-tasks="1">' +
+              '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("checkSquare") + '</span><span class="toc-label">Deploy Tasks</span></span>' +
+              '<span class="toc-count">' + deployTasks.length + '</span>' +
+            '</button>' +
+            deployToolsHtml +
+            '<button type="button" class="toc-leaf" data-toc-milestones="1">' +
+              '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("flag") + '</span><span class="toc-label">Release Milestones</span></span>' +
+            '</button>' +
+          '</div>' +
+        '</div>';
+
+      treeEl.querySelectorAll("[data-toc-toggle]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const key = btn.dataset.tocToggle;
+          if (!key) return;
+          tocOpenState[key] = !tocOpenState[key];
+          renderSidebarToc();
+          syncHeaderAndCountsOnly();
+        });
+      });
+
+      treeEl.querySelectorAll("[data-nav]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.nav;
+          if (target === "design-system") {
+            designSubTab = "system";
+            try { localStorage.setItem(DESIGN_SUBTAB_KEY, "system"); } catch {}
+            switchView("design");
+            return;
+          }
+          if (target === "design") {
+            designSubTab = "screens";
+            try { localStorage.setItem(DESIGN_SUBTAB_KEY, "screens"); } catch {}
+            switchView("design");
+            return;
+          }
+          if (target === "kanban") {
+            const fl = document.getElementById("filterLayer");
+            if (fl) fl.value = "all";
+          }
+          switchView(target);
+        });
+      });
+
+      treeEl.querySelectorAll("[data-toc-screen-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.tocScreenIdx);
+          const page = pages[idx];
+          if (!page) return;
+          designSubTab = "screens";
+          try { localStorage.setItem(DESIGN_SUBTAB_KEY, "screens"); } catch {}
+          switchView("design");
+          openDesignModal(page, pages, idx);
+        });
+      });
+
+      treeEl.querySelectorAll("[data-toc-ts-layer]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const lid = btn.dataset.tocTsLayer;
+          selectedTechLayerId = lid;
+          tocOpenState["ts:" + lid] = true;
+          switchView("techstack");
+        });
+      });
+
+      treeEl.querySelectorAll("[data-toc-ts-open]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const lid = btn.dataset.tocTsOpen;
+          selectedTechLayerId = lid;
+          switchView("techstack");
+          const layer = layers.find((x) => x.id === lid);
+          if (layer) openTechLayerDrawer(layer);
+        });
+      });
+
+      treeEl.querySelectorAll("[data-toc-deploy-tasks]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const fl = document.getElementById("filterLayer");
+          if (fl) {
+            const hasDeploy = DATA.tasks.some((t) => t.layer === "deploy");
+            const hasInfra = DATA.tasks.some((t) => t.layer === "infra");
+            fl.value = hasDeploy ? "deploy" : (hasInfra ? "infra" : "all");
+          }
+          extraFiltersOpen = true;
+          switchView("kanban");
+        });
+      });
+
+      treeEl.querySelectorAll("[data-toc-milestones]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          switchView("prd");
+          requestAnimationFrame(() => {
+            const secs = [...document.querySelectorAll("#view-doc .prd-section")];
+            const targetSec = secs.find((el) => /release|milestone|deploy/i.test(el.id)) || secs[secs.length - 1];
+            if (targetSec) targetSec.scrollIntoView({ behavior: motionPaused ? "auto" : "smooth", block: "start" });
+          });
+        });
+      });
+    }
+
     function switchView(target) {
       const prevScrolls = {
         kanban: document.querySelector("#view-kanban .kanban-scroll")?.scrollTop || 0,
@@ -3438,8 +3729,11 @@ ${renderStudioStyles()}
       const sameView = currentView === target;
       currentView = target;
       try { localStorage.setItem(VIEW_KEY, target); } catch {}
-      document.querySelectorAll(".nav-btn").forEach((b) => {
-        const act = b.dataset.nav === target;
+      document.querySelectorAll("#sidebarTocTree [data-nav]").forEach((b) => {
+        const nav = b.dataset.nav;
+        const act = nav === "design-system"
+          ? (target === "design" && designSubTab === "system")
+          : (nav === "design" ? (target === "design" && designSubTab !== "system") : nav === target);
         b.classList.toggle("active", act);
         if (act) b.setAttribute("aria-current", "page");
         else b.removeAttribute("aria-current");
@@ -3485,71 +3779,100 @@ ${renderStudioStyles()}
       if (window.innerWidth <= 960 && !sameView) applySidebar(true);
     }
 
-    function syncHeaderAndCounts() {
-      populateFilters();
+    function syncHeaderAndCountsOnly() {
       const phases = new Set(DATA.tasks.map((t) => t.phase || 1));
       const done = DATA.tasks.filter((t) => t.status === "done").length;
-      const isHttp = window.location.protocol === "http:" || window.location.protocol === "https:";
       document.getElementById("projectTitle").textContent = DATA.project;
       document.getElementById("projectSub").textContent = DATA.features.length + " features · " + done + "/" + DATA.tasks.length + " tasks · " + ((DATA.erdData.tables || []).length) + " ERD tables";
-      document.getElementById("sidebarPhasePill").textContent = "PHASE " + Math.max(1, ...phases);
+      const phasePillEl = document.getElementById("sidebarPhasePill");
+      if (phasePillEl) phasePillEl.textContent = "Phase " + Math.max(1, ...phases);
 
       const searchQ = (document.getElementById("globalSearch").value || "").trim();
       const cntRoadmapEl = document.getElementById("cntRoadmap");
-      if (searchQ && DATA.features.length) {
-        const rmHits = countRoadmapMatches(buildFeaturesList(), searchQ);
-        cntRoadmapEl.textContent = rmHits + " hits";
-        cntRoadmapEl.classList.toggle("has-hits", rmHits > 0);
-      } else {
-        cntRoadmapEl.textContent = Math.max(1, phases.size) + " phases";
-        cntRoadmapEl.classList.remove("has-hits");
+      if (cntRoadmapEl) {
+        if (searchQ && DATA.features.length) {
+          const rmHits = countRoadmapMatches(buildFeaturesList(), searchQ);
+          cntRoadmapEl.textContent = rmHits + " hits";
+          cntRoadmapEl.classList.toggle("has-hits", rmHits > 0);
+        } else {
+          cntRoadmapEl.textContent = Math.max(1, phases.size) + " phases";
+          cntRoadmapEl.classList.remove("has-hits");
+        }
       }
       const cntTechEl = document.getElementById("cntTechStack");
-      if (searchQ && DATA.techStack) {
-        const tsHits = countTechStackMatches(DATA.techStack, searchQ);
-        cntTechEl.textContent = tsHits + " hits";
-        cntTechEl.classList.toggle("has-hits", tsHits > 0);
-      } else {
-        cntTechEl.textContent = ((DATA.techStack.layers || []).length) + " layers";
-        cntTechEl.classList.remove("has-hits");
+      if (cntTechEl) {
+        if (searchQ && DATA.techStack) {
+          const tsHits = countTechStackMatches(DATA.techStack, searchQ);
+          cntTechEl.textContent = tsHits + " hits";
+          cntTechEl.classList.toggle("has-hits", tsHits > 0);
+        } else {
+          cntTechEl.textContent = ((DATA.techStack.layers || []).length) + " layers";
+          cntTechEl.classList.remove("has-hits");
+        }
       }
       const cntErdEl = document.getElementById("cntErd");
-      if (searchQ && DATA.erdData) {
-        const eHits = countErdMatches(DATA.erdData, searchQ);
-        cntErdEl.textContent = eHits + " hits";
-        cntErdEl.classList.toggle("has-hits", eHits > 0);
-      } else {
-        cntErdEl.textContent = ((DATA.erdData.tables || []).length) + " tables";
-        cntErdEl.classList.remove("has-hits");
+      if (cntErdEl) {
+        if (searchQ && DATA.erdData) {
+          const eHits = countErdMatches(DATA.erdData, searchQ);
+          cntErdEl.textContent = eHits + " hits";
+          cntErdEl.classList.toggle("has-hits", eHits > 0);
+        } else {
+          cntErdEl.textContent = ((DATA.erdData.tables || []).length) + " tables";
+          cntErdEl.classList.remove("has-hits");
+        }
       }
       const cntTasksEl = document.getElementById("cntTasks");
-      if (searchQ && DATA.tasks.length) {
-        const kHits = countKanbanMatches(DATA.tasks, searchQ);
-        cntTasksEl.textContent = kHits + " hits";
-        cntTasksEl.classList.toggle("has-hits", kHits > 0);
-      } else {
-        cntTasksEl.textContent = String(DATA.tasks.length);
-        cntTasksEl.classList.remove("has-hits");
+      if (cntTasksEl) {
+        if (searchQ && DATA.tasks.length) {
+          const kHits = countKanbanMatches(DATA.tasks, searchQ);
+          cntTasksEl.textContent = kHits + " hits";
+          cntTasksEl.classList.toggle("has-hits", kHits > 0);
+        } else {
+          cntTasksEl.textContent = String(DATA.tasks.length);
+          cntTasksEl.classList.remove("has-hits");
+        }
       }
       const cntDesignEl = document.getElementById("cntDesign");
-      if (searchQ && (DATA.designMd || (DATA.designPages && DATA.designPages.length))) {
-        const dHits = countDesignMatches(DATA.designMd, DATA.designPages, searchQ);
-        cntDesignEl.textContent = dHits + " hits";
-        cntDesignEl.classList.toggle("has-hits", dHits > 0);
-      } else {
-        cntDesignEl.textContent = ((DATA.designPages || []).length) + " screens";
-        cntDesignEl.classList.remove("has-hits");
+      if (cntDesignEl) {
+        if (searchQ && DATA.designPages && DATA.designPages.length) {
+          const dHits = countDesignMatches("", DATA.designPages, searchQ);
+          cntDesignEl.textContent = dHits + " hits";
+          cntDesignEl.classList.toggle("has-hits", dHits > 0);
+        } else {
+          cntDesignEl.textContent = String((DATA.designPages || []).length);
+          cntDesignEl.classList.remove("has-hits");
+        }
+      }
+      const cntDesignMdEl = document.getElementById("cntDesignMd");
+      if (cntDesignMdEl) {
+        if (searchQ && DATA.designMd) {
+          const dmHits = countDesignMatches(DATA.designMd, [], searchQ);
+          cntDesignMdEl.textContent = dmHits + " hits";
+          cntDesignMdEl.classList.toggle("has-hits", dmHits > 0);
+        } else {
+          cntDesignMdEl.textContent = !DATA.designMd ? "Empty" : (DATA.designCheck && DATA.designCheck.ready ? "Ready" : "Draft");
+          cntDesignMdEl.classList.remove("has-hits");
+        }
       }
       const cntPrdEl = document.getElementById("cntPrd");
-      if (searchQ && DATA.prdMarkdown) {
-        const hits = countPrdMatches(DATA.prdMarkdown, searchQ);
-        cntPrdEl.textContent = hits + " hits";
-        cntPrdEl.classList.toggle("has-hits", hits > 0);
-      } else {
-        cntPrdEl.textContent = !DATA.prdMarkdown ? "Empty" : (DATA.prdCheck && DATA.prdCheck.ready ? "Ready" : "Draft");
-        cntPrdEl.classList.remove("has-hits");
+      if (cntPrdEl) {
+        if (searchQ && DATA.prdMarkdown) {
+          const hits = countPrdMatches(DATA.prdMarkdown, searchQ);
+          cntPrdEl.textContent = hits + " hits";
+          cntPrdEl.classList.toggle("has-hits", hits > 0);
+        } else {
+          cntPrdEl.textContent = !DATA.prdMarkdown ? "Empty" : (DATA.prdCheck && DATA.prdCheck.ready ? "Ready" : "Draft");
+          cntPrdEl.classList.remove("has-hits");
+        }
       }
-      document.getElementById("cntWiki").textContent = String(DATA.wikiPages.length);
+      const cntWikiEl = document.getElementById("cntWiki");
+      if (cntWikiEl) cntWikiEl.textContent = String(DATA.wikiPages.length);
+    }
+
+    function syncHeaderAndCounts() {
+      populateFilters();
+      renderSidebarToc();
+      syncHeaderAndCountsOnly();
     }
 
     function setSseErrorBanner(visible, message, onRetry) {
@@ -3668,8 +3991,13 @@ ${renderStudioStyles()}
       setInterval(tickWorkerTimers, 1000);
       initLiveSync();
 
-      document.querySelectorAll(".nav-btn").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.nav)));
-      document.querySelectorAll("#mainSwitch button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
+      document.querySelectorAll("#mainSwitch button").forEach((b) => b.addEventListener("click", () => {
+        if (b.dataset.view === "design") {
+          designSubTab = "screens";
+          try { localStorage.setItem(DESIGN_SUBTAB_KEY, "screens"); } catch {}
+        }
+        switchView(b.dataset.view);
+      }));
 
       document.getElementById("globalSearch").addEventListener("input", () => {
         if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
