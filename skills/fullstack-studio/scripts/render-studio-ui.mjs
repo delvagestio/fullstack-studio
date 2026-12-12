@@ -105,7 +105,6 @@ ${renderStudioStyles()}
             <button type="button" class="icon-btn" id="motionToggleBtn" aria-pressed="false" title="Pause or play animated flow lines">Pause Motion</button>
             <button type="button" class="icon-btn" id="helpBtn" aria-label="Help, glossary, and keyboard shortcuts" title="Help, glossary, and keyboard shortcuts (?)">?</button>
             <button type="button" class="live-pill" id="liveStatusBtn" title="Real-time watch connection"><span class="live-dot" aria-hidden="true"></span><span id="liveStatusText">Offline</span></button>
-            <button type="button" class="icon-btn" id="sidebarToggle" aria-expanded="true" aria-controls="rightSidebar" title="Show or hide the side panel (Shortcut: ])">Panel</button>
           </div>
         </div>
       </header>
@@ -185,6 +184,7 @@ ${renderStudioStyles()}
 
     <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
     <aside class="sidebar" id="rightSidebar" aria-label="Project navigation and notes">
+      <div class="sidebar-full">
       <div class="sidebar-top">
         <span class="sidebar-title">Project Contents</span>
         <button type="button" class="icon-btn sidebar-collapse-icon" id="sidebarCollapseBtn" aria-label="Collapse side panel" title="Collapse side panel (])">
@@ -213,14 +213,22 @@ ${renderStudioStyles()}
 
       <div class="sidebar-bottom-panel">
         <div class="sidebar-bottom-row">
-          <div class="segmented" id="themeSwitch" role="group" aria-label="Theme">
-            <button type="button" data-theme-choice="system" class="active" aria-pressed="true">System</button>
-            <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
-            <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+          <div class="segmented icon-only" id="themeSwitch" role="group" aria-label="Theme">
+            <button type="button" data-theme-choice="system" class="active" aria-pressed="true" aria-label="System theme" title="System theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></button>
+            <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark theme" title="Dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+            <button type="button" data-theme-choice="light" aria-pressed="false" aria-label="Light theme" title="Light theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
           </div>
           <button type="button" class="icon-btn" id="detailLensBtn" aria-pressed="false" title="Switch between Plain Language and Technical details">Plain View</button>
         </div>
       </div>
+      </div>
+      <nav class="sidebar-rail" id="sidebarRail" aria-label="Quick navigation">
+        <button type="button" class="rail-btn" id="sidebarExpandBtn" aria-label="Expand side panel" aria-expanded="false" aria-controls="rightSidebar" title="Expand side panel (])">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v14"/><path d="M21 12H7"/><path d="m13 18-6-6 6-6"/></svg>
+        </button>
+        <div class="rail-divider" role="presentation"></div>
+        <div class="rail-items" id="sidebarRailItems"></div>
+      </nav>
     </aside>
   </div>
 
@@ -617,11 +625,9 @@ ${renderStudioStyles()}
 
     function applySidebar(collapsed) {
       const shell = document.getElementById("appShell");
-      const btn = document.getElementById("sidebarToggle");
+      const btn = document.getElementById("sidebarExpandBtn");
       shell.classList.toggle("sidebar-collapsed", collapsed);
-      btn.classList.toggle("active", !collapsed);
-      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-      btn.textContent = collapsed ? "Panel +" : "Panel";
+      if (btn) btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
       try { localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0"); } catch {}
       setTimeout(redrawActiveCanvas, 220);
     }
@@ -638,7 +644,7 @@ ${renderStudioStyles()}
         const next = !document.getElementById("appShell").classList.contains("sidebar-collapsed");
         applySidebar(next);
       };
-      document.getElementById("sidebarToggle").addEventListener("click", toggle);
+      document.getElementById("sidebarExpandBtn").addEventListener("click", () => applySidebar(false));
       document.getElementById("sidebarCollapseBtn").addEventListener("click", () => applySidebar(true));
       const backdrop = document.getElementById("sidebarBackdrop");
       if (backdrop) backdrop.addEventListener("click", () => applySidebar(true));
@@ -3456,8 +3462,33 @@ ${renderStudioStyles()}
         checkSquare: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg>',
         rocket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>',
         flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>',
+        brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 10 3 3"/><path d="M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z"/><path d="M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031"/></svg>',
       };
       return icons[kind] || icons.file;
+    }
+
+    function renderSidebarRail() {
+      const host = document.getElementById("sidebarRailItems");
+      if (!host) return;
+      const items = [
+        { view: "prd", icon: "file", label: "PRD" },
+        { view: "wiki", icon: "book", label: "Codebase Wiki" },
+        { view: "roadmap", icon: "map", label: "Roadmap" },
+        { view: "kanban", icon: "checkSquare", label: "Task Kanban" },
+        { view: "design", icon: "brush", label: "Design" },
+      ];
+      host.innerHTML = items.map((it) =>
+        '<button type="button" class="rail-btn' + (currentView === it.view ? " active" : "") + '" data-rail-view="' + it.view + '" aria-label="' + esc(it.label) + '" title="' + esc(it.label) + '"' + (currentView === it.view ? ' aria-current="page"' : '') + '>' + tocIcon(it.icon) + '</button>'
+      ).join("");
+      host.querySelectorAll("[data-rail-view]").forEach((b) => {
+        b.addEventListener("click", () => {
+          if (b.dataset.railView === "design") {
+            designSubTab = "screens";
+            try { localStorage.setItem(DESIGN_SUBTAB_KEY, "screens"); } catch {}
+          }
+          switchView(b.dataset.railView);
+        });
+      });
     }
 
     function renderSidebarToc() {
@@ -3729,6 +3760,7 @@ ${renderStudioStyles()}
       const sameView = currentView === target;
       currentView = target;
       try { localStorage.setItem(VIEW_KEY, target); } catch {}
+      renderSidebarRail();
       document.querySelectorAll("#sidebarTocTree [data-nav]").forEach((b) => {
         const nav = b.dataset.nav;
         const act = nav === "design-system"

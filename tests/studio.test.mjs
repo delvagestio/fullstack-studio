@@ -107,7 +107,7 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "erd-wire-flow", "brand-logo-svg", "brandLogoBtn", "fs-layer-top", "computeErdClusters",
       "VIEW_KEY", "key-pk\">PK</span> Primary Key",
       "n8n-node", "setAttribute(\"sandbox\", \"allow-scripts\")", "safeHttpUrl",
-      "kCardMove", "sidebarToggle", "subagentMonitor", "liveStatusBtn", "EventSource", "/api/events",
+      "kCardMove", "sidebarExpandBtn", "sidebarRail", "renderSidebarRail", "icon-only", "subagentMonitor", "liveStatusBtn", "EventSource", "/api/events",
       "prd-toc", "prd-note-btn", "prd-inline-note-editor", "prd-check-banner", "doc-hl", "countPrdMatches",
       "design-sync-banner", "design-filter-bar", "design-swatches", "design-toc",
       "designModalPrev", "designModalNext", "design-note-btn", "countDesignMatches",
