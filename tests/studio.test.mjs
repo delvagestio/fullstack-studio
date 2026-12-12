@@ -115,13 +115,24 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "drawerFeatPrd", "ts-source-badge", "countRoadmapMatches", "countTechStackMatches",
       "crew-arena", "crew-coordinator", "crew-roster-grid", "renderCrewCharacterSvg", "drawCrewBeams",
       "erdSqlBtn", "erdFilter", "filterWorker", "filterKind", "countErdMatches", "countKanbanMatches",
+      "<main class=\"main\" id=\"mainContent\"", "<h1 class=\"brand-title\"", "skip-link", ":focus-visible",
+      "aria-live=\"polite\"", "pointerdown", "touch-action: none", "sidebarBackdrop",
+      "motionToggleBtn", "detailLensBtn", "helpBtn", "sseErrorBanner", "draftNotesMap",
+      "cssEscapeAttr", "table-scroll", "search-active-banner",
     ]) {
       assert.ok(html.includes(marker), `board.html missing required marker: ${marker}`);
     }
     assert.ok(!html.includes("allow-same-origin"), "board.html iframe sandbox must NOT include allow-same-origin");
-    for (const removed of ["view-sdlc", "view-flow", "view-review", "sdlcModeSwitch", "flowCols", "reviewContainer", "erd-col-desc", "erd-card-foot"]) {
+    for (const removed of [
+      "view-sdlc", "view-flow", "view-review", "sdlcModeSwitch", "flowCols", "reviewContainer",
+      "erd-col-desc", "erd-card-foot", ".worker-card {", "crewFloat", "crewBlink",
+      "kDoingPulse", "liveBeacon", "border-left-width: 4px",
+    ]) {
       assert.ok(!html.includes(removed), `board.html still contains removed marker: ${removed}`);
     }
+    const htmlWithoutJson = html.replace(/<script id="studio-data" type="application\/json">[\s\S]*?<\/script>/, "");
+    assert.ok(!htmlWithoutJson.includes("n8n-style"), "board.html UI template must not contain cloned n8n-style phrasing");
+    assert.ok(!htmlWithoutJson.includes("\u2014") && !htmlWithoutJson.includes("&mdash;"), "board.html UI template must not contain em-dash characters");
 
     const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)];
     const mainScript = scripts.find((m) => !m[0].includes('type="application/json"'));
@@ -255,7 +266,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.3.2");
+    assert.equal(agManifest.version, "1.3.3");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -667,8 +678,11 @@ test("ERD audit (--check/--strict), SQL DDL export, and Studio Crew parallel loc
     assert.equal(rolesInfo.coordinator.id, "coordinator");
     assert.equal(rolesInfo.roles.length, 12);
     for (const id of ["frontend", "backend", "fullstack", "mobile", "devops", "qa", "ai-ml", "game", "data-analyst", "analytics", "bi", "data"]) {
-      assert.ok(rolesInfo.roles.some((r) => r.id === id), `Missing specialist role: ${id}`);
+      const roleObj = rolesInfo.roles.find((r) => r.id === id);
+      assert.ok(roleObj, `Missing specialist role: ${id}`);
+      assert.ok(roleObj.color && roleObj.lightColor, `Specialist role ${id} must define both color and lightColor`);
     }
+    assert.ok(rolesInfo.coordinator.color && rolesInfo.coordinator.lightColor, "Coordinator must define both color and lightColor");
 
     // 4. Unspecified files[] guard + exclusive lock + collision guard + role inference
     const tasksPath = join(studioOut, "tasks.json");

@@ -21,10 +21,10 @@ function safeJsonEmbed(obj) {
 
 function renderZoomControls(prefix, ariaLabel) {
   return `<div class="zoom-controls" aria-label="${escapeHtml(ariaLabel)}">
-            <button type="button" id="${prefix}ZoomIn" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
-            <button type="button" id="${prefix}ZoomOut" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
-            <button type="button" id="${prefix}ZoomFit" title="Fit to screen" aria-label="Fit to screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/></svg></button>
-            <button type="button" class="align-btn" id="${prefix}AutoAlign" title="Auto Align — Tidy &amp; reset layout" aria-label="Auto Align"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></button>
+            <button type="button" id="${prefix}ZoomIn" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <button type="button" id="${prefix}ZoomOut" title="Zoom out (-)" aria-label="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+            <button type="button" id="${prefix}ZoomFit" title="Fit to screen (0)" aria-label="Fit to screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/></svg></button>
+            <button type="button" class="align-btn" id="${prefix}AutoAlign" title="Auto Align: Tidy &amp; reset layout" aria-label="Auto Align"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></button>
           </div>`;
 }
 
@@ -59,19 +59,21 @@ export function renderStudioHtml(paths, data, extras = {}) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Fullstack Studio — ${escapeHtml(projectName)}</title>
+  <title>Fullstack Studio: ${escapeHtml(projectName)}</title>
   <link rel="icon" type="image/svg+xml" href="${FAVICON_DATA_URI}" />
   <style>
 ${renderStudioStyles()}
   </style>
 </head>
 <body>
+  <a href="#mainContent" class="skip-link">Skip to workspace</a>
+  <div class="sr-only" aria-live="polite" id="liveAnnouncer"></div>
   <div class="app" id="appShell">
-    <div class="main">
+    <main class="main" id="mainContent">
       <header class="topbar">
         <div class="brand">
-          <button type="button" class="brand-mark" id="brandLogoBtn" title="Fullstack Studio — Click for project info &amp; shortcuts">
-            <svg class="brand-logo-svg" viewBox="0 0 40 40" fill="none">
+          <button type="button" class="brand-mark" id="brandLogoBtn" aria-label="Project info and summary" title="Fullstack Studio: Click for project info and summary">
+            <svg class="brand-logo-svg" viewBox="0 0 40 40" fill="none" aria-hidden="true">
               <defs>
                 <linearGradient id="fsBg" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>
                 <linearGradient id="fsTop" x1="10" y1="8" x2="30" y2="18" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#60a5fa"/></linearGradient>
@@ -84,79 +86,91 @@ ${renderStudioStyles()}
               <path class="fs-layer-bot" d="M9.5 25.4L20 30.9L30.5 25.4" stroke="url(#fsBot)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </button>
-          <div>
-            <div class="brand-title" id="projectTitle"></div>
+          <div style="min-width:0;">
+            <h1 class="brand-title" id="projectTitle"></h1>
             <div class="brand-sub" id="projectSub"></div>
           </div>
         </div>
         <div class="top-actions">
-          <div class="segmented" id="mainSwitch" role="tablist" aria-label="View">
-            <button type="button" data-view="roadmap" class="active">Roadmap</button>
+          <nav class="segmented" id="mainSwitch" aria-label="Workspace views">
+            <button type="button" data-view="prd">PRD</button>
+            <button type="button" data-view="roadmap" class="active" aria-current="page">Roadmap</button>
             <button type="button" data-view="techstack">Tech Stack</button>
             <button type="button" data-view="erd">ERD</button>
             <button type="button" data-view="kanban">Kanban</button>
             <button type="button" data-view="design">Design</button>
+            <button type="button" data-view="wiki">Wiki</button>
+          </nav>
+          <div class="top-controls-group">
+            <div class="segmented" id="themeSwitch" role="group" aria-label="Theme">
+              <button type="button" data-theme-choice="system" class="active" aria-pressed="true">System</button>
+              <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+              <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+            </div>
+            <button type="button" class="icon-btn" id="detailLensBtn" aria-pressed="false" title="Switch between Plain Language and Technical details">Plain View</button>
+            <button type="button" class="icon-btn" id="motionToggleBtn" aria-pressed="false" title="Pause or play animated flow lines">Pause Motion</button>
+            <button type="button" class="icon-btn" id="helpBtn" aria-label="Help, glossary, and keyboard shortcuts" title="Help, glossary, and keyboard shortcuts (?)">?</button>
+            <button type="button" class="live-pill" id="liveStatusBtn" title="Real-time watch connection"><span class="live-dot" aria-hidden="true"></span><span id="liveStatusText">Offline</span></button>
+            <button type="button" class="icon-btn" id="sidebarToggle" aria-expanded="true" aria-controls="rightSidebar" title="Show or hide the side panel (Shortcut: ])">Panel</button>
           </div>
-          <div class="segmented" id="themeSwitch" role="group" aria-label="Theme">
-            <button type="button" data-theme-choice="system" class="active">System</button>
-            <button type="button" data-theme-choice="dark">Dark</button>
-            <button type="button" data-theme-choice="light">Light</button>
-          </div>
-          <button type="button" class="live-pill" id="liveStatusBtn" title="Real-time watch connection"><span class="live-dot"></span><span id="liveStatusText">Offline</span></button>
-          <button type="button" class="icon-btn" id="sidebarToggle" title="Show or hide the side panel (Shortcut: ])">Panel</button>
         </div>
       </header>
+      <div class="sse-error-banner" id="sseErrorBanner" role="status" style="display:none;"></div>
 
-      <section class="view-area active" id="view-roadmap">
+      <section class="view-area active" id="view-roadmap" aria-label="Roadmap view">
         <div class="canvas-subbar" id="roadmapPhaseBar"></div>
-        <div class="canvas-viewport" id="roadmapViewport">
+        <div class="canvas-viewport" id="roadmapViewport" tabindex="0" aria-label="Roadmap canvas. Use arrow keys to pan, plus and minus to zoom, 0 to fit.">
           <div class="canvas-stage" id="roadmapStage">
-            <svg class="canvas-svg" id="roadmapSvg"></svg>
+            <svg class="canvas-svg" id="roadmapSvg" aria-hidden="true"></svg>
             <div class="roadmap-grid" id="roadmapGrid"></div>
           </div>
           ${renderZoomControls("roadmap", "Roadmap canvas controls")}
-          <div class="canvas-hint">Drag any card to reposition it, click for details, or press Auto Align at the bottom left to tidy up.</div>
+          <div class="canvas-hint">Drag any card to reposition it, click or press Enter for details, or press Auto Align to tidy up.</div>
         </div>
       </section>
 
-      <section class="view-area" id="view-techstack">
+      <section class="view-area" id="view-techstack" aria-label="Tech Stack view">
         <div class="canvas-subbar" id="techStackBar"></div>
-        <div class="canvas-viewport" id="techStackViewport">
+        <div class="canvas-viewport" id="techStackViewport" tabindex="0" aria-label="Tech Stack canvas. Use arrow keys to pan, plus and minus to zoom, 0 to fit.">
           <div class="canvas-stage" id="techStackStage">
-            <svg class="canvas-svg" id="techStackSvg"></svg>
+            <svg class="canvas-svg" id="techStackSvg" aria-hidden="true"></svg>
             <div class="n8n-cols" id="techStackCols"></div>
           </div>
           ${renderZoomControls("techStack", "Tech Stack canvas controls")}
-          <div class="canvas-hint">Drag n8n-style technology nodes to reposition them, click a node for full details, or press Auto Align.</div>
+          <div class="canvas-hint">Drag architecture layer nodes to reposition them, click a node for full details, or press Auto Align.</div>
         </div>
       </section>
 
-      <section class="view-area" id="view-erd">
+      <section class="view-area" id="view-erd" aria-label="ERD view">
         <div class="canvas-subbar" id="erdBar"></div>
-        <div class="canvas-viewport" id="erdViewport">
+        <div class="canvas-viewport" id="erdViewport" tabindex="0" aria-label="ERD canvas. Use arrow keys to pan, plus and minus to zoom, 0 to fit.">
           <div class="canvas-stage" id="erdStage">
-            <svg class="canvas-svg" id="erdSvg"></svg>
+            <svg class="canvas-svg" id="erdSvg" aria-hidden="true"></svg>
             <div class="erd-cols" id="erdCols"></div>
           </div>
           ${renderZoomControls("erd", "ERD canvas controls")}
-          <div class="canvas-hint">Drag table cards to reposition them, click for column details, or press Auto Align to tidy up.</div>
+          <div class="canvas-hint">Drag table cards to reposition them, click or press Enter for column details, or press Auto Align.</div>
         </div>
       </section>
 
-      <section class="view-area" id="view-kanban">
+      <section class="view-area" id="view-kanban" aria-label="Kanban view">
         <div class="kanban-scroll">
+          <div id="kanbanSearchBanner"></div>
           <div class="stats-row" id="kanbanStats"></div>
           <div class="progress-panel" id="kanbanProgress"></div>
           <div class="filter-bar">
-            <select id="filterPhase"><option value="all">All Phases</option></select>
-            <select id="filterLayer"><option value="all">All Layers</option></select>
-            <select id="filterFeature"><option value="all">All Features</option></select>
-            <select id="filterWorker"><option value="all">All Workers</option></select>
-            <select id="filterKind">
-              <option value="all">All Types</option>
-              <option value="feature">New Feature</option>
-              <option value="revision">Revision</option>
-            </select>
+            <select id="filterPhase" aria-label="Filter by phase"><option value="all">All Phases</option></select>
+            <select id="filterFeature" aria-label="Filter by feature"><option value="all">All Features</option></select>
+            <button type="button" class="btn-sm" id="toggleExtraFiltersBtn" aria-expanded="false">More Filters</button>
+            <div class="filter-extra-group" id="extraFilterGroup" style="display:none;">
+              <select id="filterLayer" aria-label="Filter by technical layer"><option value="all">All Layers</option></select>
+              <select id="filterWorker" aria-label="Filter by assigned worker"><option value="all">All Workers</option></select>
+              <select id="filterKind" aria-label="Filter by task type">
+                <option value="all">All Types</option>
+                <option value="feature">New Feature</option>
+                <option value="revision">Revision</option>
+              </select>
+            </div>
             <button type="button" class="btn-sm" id="resetFilters">Reset Filter</button>
           </div>
           <div class="crew-arena" id="subagentMonitor"></div>
@@ -164,40 +178,37 @@ ${renderStudioStyles()}
         </div>
       </section>
 
-      <section class="view-area" id="view-design">
+      <section class="view-area" id="view-design" aria-label="Design showcase view">
         <div class="page-scroll">
           <div class="page-wrap" id="designContainer"></div>
         </div>
       </section>
 
-      <section class="view-area" id="view-doc">
+      <section class="view-area" id="view-doc" aria-label="Documents viewer">
         <div class="doc-scroll">
           <div class="doc-tabs" id="docTabs"></div>
           <article class="doc-box" id="docBody"></article>
         </div>
       </section>
-    </div>
+    </main>
 
-    <aside class="sidebar" id="rightSidebar" aria-label="Project navigation">
+    <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+    <aside class="sidebar" id="rightSidebar" aria-label="Project navigation and notes">
       <div class="sidebar-top">
         <span class="phase-pill" id="sidebarPhasePill">PHASE 1</span>
-        <button type="button" class="btn-sm" id="sidebarCollapseBtn" title="Collapse right panel">Close &raquo;</button>
+        <button type="button" class="btn-sm" id="sidebarCollapseBtn" aria-label="Collapse side panel" title="Collapse right panel">Close &raquo;</button>
       </div>
-      <input class="search-box" id="globalSearch" type="search" placeholder="Search PRD, DESIGN.md, tables, stack, features, tasks..." />
+      <input class="search-box" id="globalSearch" type="search" aria-label="Search across PRD, Design, ERD tables, tech stack, features, and tasks" placeholder="Search PRD, Design, tables, tasks..." />
 
       <div class="nav-group">
         <div class="nav-group-head"><span>Workspace</span></div>
+        <button type="button" class="nav-btn" data-nav="prd"><span>PRD</span><span class="nav-count" id="cntPrd"></span></button>
         <button type="button" class="nav-btn active" data-nav="roadmap"><span>Roadmap</span><span class="nav-count" id="cntRoadmap">0 phases</span></button>
         <button type="button" class="nav-btn" data-nav="techstack"><span>Tech Stack</span><span class="nav-count" id="cntTechStack">0 layers</span></button>
-        <button type="button" class="nav-btn" data-nav="erd"><span>ERD Design</span><span class="nav-count" id="cntErd">0 tables</span></button>
-        <button type="button" class="nav-btn" data-nav="kanban"><span>Kanban Tasks</span><span class="nav-count" id="cntTasks">0</span></button>
-        <button type="button" class="nav-btn" data-nav="design"><span>Stitch Design</span><span class="nav-count" id="cntDesign">0 screens</span></button>
-      </div>
-
-      <div class="nav-group">
-        <div class="nav-group-head"><span>Documents</span></div>
-        <button type="button" class="nav-btn" data-nav="prd"><span>PRD</span><span class="nav-count" id="cntPrd"></span></button>
-        <button type="button" class="nav-btn" data-nav="wiki"><span>Codebase Wiki</span><span class="nav-count" id="cntWiki">0</span></button>
+        <button type="button" class="nav-btn" data-nav="erd"><span>ERD</span><span class="nav-count" id="cntErd">0 tables</span></button>
+        <button type="button" class="nav-btn" data-nav="kanban"><span>Kanban</span><span class="nav-count" id="cntTasks">0</span></button>
+        <button type="button" class="nav-btn" data-nav="design"><span>Design</span><span class="nav-count" id="cntDesign">0 screens</span></button>
+        <button type="button" class="nav-btn" data-nav="wiki"><span>Wiki</span><span class="nav-count" id="cntWiki">0</span></button>
       </div>
 
       <div class="sidebar-notes-card">
@@ -205,8 +216,9 @@ ${renderStudioStyles()}
           <strong>Your Notes</strong>
           <span class="gate-tag note" id="cntUserNotes">0</span>
         </div>
-        <div style="color:var(--muted);font-size:11.5px;margin-bottom:8px;">Click a card, PRD chapter, or Stitch screen to write a correction.</div>
+        <div style="color:var(--muted);font-size:12px;margin-bottom:8px;">Click any card, PRD chapter, or Stitch screen to write a correction.</div>
         <button type="button" class="btn-sm primary" id="copyAllNotesBtn" style="width:100%;">Copy All Notes for AI</button>
+        <div id="clipboardFallbackBox" style="display:none;margin-top:8px;"></div>
       </div>
 
       <div class="sidebar-foot" id="sidebarFoot"></div>
@@ -214,31 +226,31 @@ ${renderStudioStyles()}
   </div>
 
   <div class="drawer-backdrop" id="drawerBackdrop">
-    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">
       <div class="drawer-head">
         <div>
           <div class="ref-txt" id="drawerRef"></div>
           <h2 id="drawerTitle" style="margin:4px 0 0;font-size:17px;"></h2>
         </div>
-        <button type="button" class="drawer-close" id="drawerClose">Close</button>
+        <button type="button" class="drawer-close" id="drawerClose" aria-label="Close details drawer">Close</button>
       </div>
       <div id="drawerBody"></div>
     </div>
   </div>
 
   <div class="design-modal-backdrop" id="designModalBackdrop">
-    <div class="design-modal" role="dialog" aria-modal="true" aria-labelledby="designModalTitle">
+    <div class="design-modal" role="dialog" aria-modal="true" aria-labelledby="designModalTitle" tabindex="-1">
       <div class="design-modal-head">
         <div>
           <div class="ref-txt" id="designModalMeta"></div>
-          <strong id="designModalTitle" style="font-size:15px;"></strong>
+          <h2 id="designModalTitle" style="margin:2px 0 0;font-size:15px;"></h2>
         </div>
         <div class="design-modal-nav">
           <button type="button" class="btn-sm" id="designModalPrev">&larr; Prev</button>
           <span class="ref-txt" id="designModalCounter">0 / 0</span>
           <button type="button" class="btn-sm" id="designModalNext">Next &rarr;</button>
           <button type="button" class="btn-sm" id="designModalNoteBtn">Revise Note</button>
-          <button type="button" class="drawer-close" id="designModalClose">Close</button>
+          <button type="button" class="drawer-close" id="designModalClose" aria-label="Close design preview">Close</button>
         </div>
       </div>
       <div class="design-modal-note-bar" id="designModalNoteBar" style="display:none;"></div>
@@ -252,6 +264,8 @@ ${renderStudioStyles()}
     const PROJECT_KEY = DATA.project || "default";
     const THEME_KEY = "fullstack-studio-theme";
     const SIDEBAR_KEY = "fullstack-studio-sidebar";
+    const LENS_KEY = "fullstack-studio-lens::" + PROJECT_KEY;
+    const MOTION_KEY = "fullstack-studio-motion";
     const VIEW_KEY = "fullstack-studio-view::" + PROJECT_KEY;
     const DESIGN_SUBTAB_KEY = "fullstack-studio-design-subtab::" + PROJECT_KEY;
     const NOTES_KEY = "fullstack-studio-notes::" + PROJECT_KEY;
@@ -262,14 +276,21 @@ ${renderStudioStyles()}
     const AUTO_RELOAD_KEY = "fullstack-studio-auto-reload::" + PROJECT_KEY;
 
     const expandedFeatures = new Set();
+    const draftNotesMap = new Map();
     let currentView = "roadmap";
+    let detailLens = "plain";
+    let motionPaused = false;
     let selectedFeatureId = null;
     let selectedPhaseFilter = "all";
     let selectedRoadmapStatus = "all";
     let selectedTechLayerId = null;
     let selectedErdTableId = null;
     let selectedErdFilter = "all";
+    let selectedKanbanStatus = "all";
+    let extraFiltersOpen = false;
+    let crewArenaExpanded = false;
     let crewRosterOpen = false;
+    let crewShowAllFailed = false;
     let designSubTab = "screens";
     let activeWikiIndex = 0;
     let activePrdSlug = "";
@@ -281,10 +302,17 @@ ${renderStudioStyles()}
     let activeDesignModalIndex = -1;
     let designModalNoteOpen = false;
     let suppressNextClickUntil = 0;
+    let searchDebounceTimer = 0;
+    let activeDialogTrap = null;
     const canvasStates = {};
 
     function esc(s) {
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function cssEscapeAttr(val) {
+      if (typeof CSS !== "undefined" && typeof CSS.escape === "function") return CSS.escape(String(val ?? ""));
+      return String(val ?? "").replace(/["\\\\]/g, "\\\\$&");
     }
 
     function safeHttpUrl(raw) {
@@ -294,6 +322,13 @@ ${renderStudioStyles()}
       } catch {
         return "";
       }
+    }
+
+    function announce(msg) {
+      const el = document.getElementById("liveAnnouncer");
+      if (!el) return;
+      el.textContent = "";
+      requestAnimationFrame(() => { el.textContent = String(msg || ""); });
     }
 
     function loadJsonStore(key, fallback) {
@@ -315,13 +350,16 @@ ${renderStudioStyles()}
     function saveNote(key, label, text) {
       const notes = loadNotes();
       const clean = String(text || "").trim();
+      draftNotesMap.delete(key);
       if (!clean) delete notes[key];
       else notes[key] = { label: label, text: clean, updatedAt: new Date().toISOString() };
       saveJsonStore(NOTES_KEY, notes);
       updateNoteCountUI();
+      announce(clean ? "Note saved." : "Note deleted.");
     }
 
     function getNoteText(key) {
+      if (draftNotesMap.has(key)) return draftNotesMap.get(key);
       const notes = loadNotes();
       return notes[key] ? notes[key].text : "";
     }
@@ -331,30 +369,152 @@ ${renderStudioStyles()}
       if (el) el.textContent = String(Object.keys(loadNotes()).length);
     }
 
+    function showClipboardFallback(text) {
+      const box = document.getElementById("clipboardFallbackBox");
+      if (!box) return;
+      box.style.display = "block";
+      box.innerHTML = '<div style="font-size:12px;color:var(--failed);margin-bottom:4px;">Clipboard blocked on local file. Select and copy manually:</div>' +
+        '<textarea class="drawer-textarea" style="min-height:64px;margin-top:0;" aria-label="Manual copy text" readonly>' + esc(text) + '</textarea>';
+      const ta = box.querySelector("textarea");
+      if (ta) { ta.focus(); ta.select(); }
+    }
+
     function copyText(text, btn) {
+      const str = String(text ?? "");
+      const finish = (ok) => {
+        if (btn) {
+          const prev = btn.textContent;
+          btn.textContent = ok ? "Copied!" : "Copy failed";
+          setTimeout(() => { btn.textContent = prev; }, 1600);
+        }
+        announce(ok ? "Copied to clipboard." : "Automatic copy failed. Select text manually.");
+        if (!ok) showClipboardFallback(str);
+      };
+
+      const legacyCopy = () => {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = str;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.left = "-9999px";
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          return Boolean(ok);
+        } catch {
+          return false;
+        }
+      };
+
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).catch(() => {});
-      }
-      if (btn) {
-        const prev = btn.textContent;
-        btn.textContent = "Copied!";
-        setTimeout(() => { btn.textContent = prev; }, 1400);
+        navigator.clipboard.writeText(str)
+          .then(() => finish(true))
+          .catch(() => finish(legacyCopy()));
+      } else {
+        finish(legacyCopy());
       }
     }
 
+    function getFocusableElements(container) {
+      if (!container) return [];
+      const nodes = [...container.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')];
+      return nodes.filter((el) => el.offsetParent !== null || el === document.activeElement);
+    }
+
+    function releaseDialogTrap() {
+      if (!activeDialogTrap) return;
+      const shell = document.getElementById("appShell");
+      if (shell) shell.inert = false;
+      const prev = activeDialogTrap.opener;
+      activeDialogTrap = null;
+      if (prev && typeof prev.focus === "function" && prev.isConnected) {
+        requestAnimationFrame(() => prev.focus());
+      }
+    }
+
+    function activateDialogTrap(backdropEl, closeFn) {
+      releaseDialogTrap();
+      const opener = document.activeElement;
+      const shell = document.getElementById("appShell");
+      if (shell) shell.inert = true;
+      const dialog = backdropEl.querySelector('[role="dialog"]') || backdropEl;
+      activeDialogTrap = { backdrop: backdropEl, dialog: dialog, closeFn: closeFn, opener: opener };
+      requestAnimationFrame(() => {
+        const focusables = getFocusableElements(dialog);
+        if (focusables.length) focusables[0].focus();
+        else dialog.focus();
+      });
+    }
+
+    function bindKeyboardActivation(rootEl, selector) {
+      rootEl.querySelectorAll(selector).forEach((el) => {
+        if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "0");
+        if (!el.hasAttribute("role")) el.setAttribute("role", "button");
+        el.addEventListener("keydown", (e) => {
+          if (e.target !== el) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            el.click();
+          }
+        });
+      });
+    }
+
+    function searchBannerHtml(q, hitCount) {
+      if (!q) return "";
+      return '<div class="search-active-banner">' +
+        '<span>Filtering by <strong>&ldquo;' + esc(q) + '&rdquo;</strong>: ' + hitCount + ' matching item(s).</span>' +
+        '<button type="button" class="btn-sm" data-clear-global-search="1">Clear search</button>' +
+      '</div>';
+    }
+
+    function bindSearchBannerClear(rootEl) {
+      rootEl.querySelectorAll("[data-clear-global-search]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const box = document.getElementById("globalSearch");
+          if (box) box.value = "";
+          syncHeaderAndCounts();
+          rerenderCurrentView();
+        });
+      });
+    }
+
+    function renderEmptyGuideCard(title, reason, promptText, extraBtnHtml) {
+      const id = "copyEmptyPrompt_" + Math.random().toString(36).slice(2, 8);
+      setTimeout(() => {
+        const b = document.getElementById(id);
+        if (b && !b.dataset.bound) {
+          b.dataset.bound = "1";
+          b.addEventListener("click", () => copyText(promptText, b));
+        }
+      }, 0);
+      return '<div class="node-card" style="max-width:560px;">' +
+        '<div style="font-weight:700;font-size:14px;margin-bottom:6px;">' + esc(title) + '</div>' +
+        '<p style="margin:0 0 10px;font-size:13px;color:var(--muted);line-height:1.5;">' + esc(reason) + '</p>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn-sm primary" id="' + id + '">Copy Setup Prompt for AI</button>' +
+          (extraBtnHtml || "") +
+        '</div>' +
+      '</div>';
+    }
+
     function noteEditorHtml(key, label) {
+      const savedNotes = loadNotes();
+      const hasSaved = Boolean(savedNotes[key]);
       const val = getNoteText(key);
       return '<div class="drawer-box" style="border-color:var(--note)">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;">' +
           '<strong>Your Comment Note</strong>' +
-          '<span class="gate-tag note">' + (val ? "Saved" : "Optional") + '</span>' +
+          '<span class="gate-tag note">' + (hasSaved ? "Saved" : "Optional") + '</span>' +
         '</div>' +
         '<div style="font-size:12px;color:var(--muted);margin-top:4px;">Write a correction or fix request for this section, then copy it to the AI chat.</div>' +
-        '<textarea class="drawer-textarea" id="drawerNoteInput" placeholder="Example: Add a shipping status column or change the phase order...">' + esc(val) + '</textarea>' +
+        '<textarea class="drawer-textarea" id="drawerNoteInput" aria-label="Correction note for ' + esc(label) + '" placeholder="Example: Add a shipping status column or change the phase order...">' + esc(val) + '</textarea>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
           '<button type="button" class="btn-sm primary" id="drawerSaveNoteBtn">Save Note</button>' +
           '<button type="button" class="btn-sm" id="drawerCopyNoteBtn">Copy Correction for AI</button>' +
-          (val ? '<button type="button" class="btn-sm" id="drawerDelNoteBtn">Delete</button>' : '') +
+          (hasSaved ? '<button type="button" class="btn-sm" id="drawerDelNoteBtn">Delete</button>' : '') +
         '</div>' +
       '</div>';
     }
@@ -365,11 +525,14 @@ ${renderStudioStyles()}
       const copyBtn = document.getElementById("drawerCopyNoteBtn");
       const delBtn = document.getElementById("drawerDelNoteBtn");
       if (!input) return;
+      input.addEventListener("input", () => {
+        draftNotesMap.set(key, input.value);
+      });
       saveBtn.addEventListener("click", () => {
         saveNote(key, label, input.value);
         saveBtn.textContent = "Saved!";
         rerenderCurrentView();
-        setTimeout(() => { saveBtn.textContent = "Save Note"; }, 1200);
+        setTimeout(() => { if (saveBtn.isConnected) saveBtn.textContent = "Save Note"; }, 1200);
       });
       copyBtn.addEventListener("click", () => {
         saveNote(key, label, input.value);
@@ -392,7 +555,9 @@ ${renderStudioStyles()}
       document.documentElement.setAttribute("data-theme", valid);
       try { localStorage.setItem(THEME_KEY, valid); } catch {}
       document.querySelectorAll("#themeSwitch button").forEach((b) => {
-        b.classList.toggle("active", b.dataset.themeChoice === valid);
+        const active = b.dataset.themeChoice === valid;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", active ? "true" : "false");
       });
     }
 
@@ -405,19 +570,69 @@ ${renderStudioStyles()}
       });
     }
 
+    function applyLens(mode) {
+      detailLens = mode === "technical" ? "technical" : "plain";
+      try { localStorage.setItem(LENS_KEY, detailLens); } catch {}
+      const btn = document.getElementById("detailLensBtn");
+      if (btn) {
+        const isTech = detailLens === "technical";
+        btn.classList.toggle("active", isTech);
+        btn.setAttribute("aria-pressed", isTech ? "true" : "false");
+        btn.textContent = isTech ? "Tech Details" : "Plain View";
+      }
+    }
+
+    function initLens() {
+      let saved = "plain";
+      try { saved = localStorage.getItem(LENS_KEY) || "plain"; } catch {}
+      applyLens(saved);
+      const btn = document.getElementById("detailLensBtn");
+      if (btn) {
+        btn.addEventListener("click", () => {
+          applyLens(detailLens === "technical" ? "plain" : "technical");
+          rerenderCurrentView();
+        });
+      }
+    }
+
+    function applyMotion(paused) {
+      motionPaused = Boolean(paused);
+      document.documentElement.setAttribute("data-motion", motionPaused ? "paused" : "play");
+      try { localStorage.setItem(MOTION_KEY, motionPaused ? "paused" : "play"); } catch {}
+      const btn = document.getElementById("motionToggleBtn");
+      if (btn) {
+        btn.classList.toggle("active", motionPaused);
+        btn.setAttribute("aria-pressed", motionPaused ? "true" : "false");
+        btn.textContent = motionPaused ? "Play Motion" : "Pause Motion";
+      }
+    }
+
+    function initMotionToggle() {
+      let saved = false;
+      try { saved = localStorage.getItem(MOTION_KEY) === "paused"; } catch {}
+      applyMotion(saved);
+      const btn = document.getElementById("motionToggleBtn");
+      if (btn) btn.addEventListener("click", () => applyMotion(!motionPaused));
+    }
+
     function applySidebar(collapsed) {
       const shell = document.getElementById("appShell");
       const btn = document.getElementById("sidebarToggle");
       shell.classList.toggle("sidebar-collapsed", collapsed);
       btn.classList.toggle("active", !collapsed);
+      btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
       btn.textContent = collapsed ? "Panel +" : "Panel";
       try { localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0"); } catch {}
       setTimeout(redrawActiveCanvas, 220);
     }
 
     function initSidebarToggle() {
-      let collapsed = false;
-      try { collapsed = localStorage.getItem(SIDEBAR_KEY) === "1"; } catch {}
+      let collapsed = window.innerWidth <= 960;
+      try {
+        const raw = localStorage.getItem(SIDEBAR_KEY);
+        if (raw === "1") collapsed = true;
+        else if (raw === "0" && window.innerWidth > 960) collapsed = false;
+      } catch {}
       applySidebar(collapsed);
       const toggle = () => {
         const next = !document.getElementById("appShell").classList.contains("sidebar-collapsed");
@@ -425,14 +640,9 @@ ${renderStudioStyles()}
       };
       document.getElementById("sidebarToggle").addEventListener("click", toggle);
       document.getElementById("sidebarCollapseBtn").addEventListener("click", () => applySidebar(true));
-      window.addEventListener("keydown", (e) => {
-        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
-        if (tag === "input" || tag === "textarea" || tag === "select") return;
-        if (e.key === "]" || (e.key.toLowerCase() === "b" && (e.ctrlKey || e.metaKey))) {
-          e.preventDefault();
-          toggle();
-        }
-      });
+      const backdrop = document.getElementById("sidebarBackdrop");
+      if (backdrop) backdrop.addEventListener("click", () => applySidebar(true));
+      return toggle;
     }
 
     function bindCanvas(name, viewportId, stageId, prefix, redrawFn, posKey) {
@@ -476,31 +686,90 @@ ${renderStudioStyles()}
         }, 310);
       };
 
-      let dragging = false, sx = 0, sy = 0;
-      vp.addEventListener("mousedown", (e) => {
-        if (e.button !== 0 || e.target.closest("button, [data-drag-id], .node-card, .erd-table")) return;
-        dragging = true;
-        sx = e.clientX - state.panX;
-        sy = e.clientY - state.panY;
-        vp.classList.add("dragging");
-      });
-      window.addEventListener("mousemove", (e) => {
-        if (!dragging) return;
-        state.panX = e.clientX - sx;
-        state.panY = e.clientY - sy;
-        apply();
-      });
-      window.addEventListener("mouseup", () => {
-        if (!dragging) return;
-        dragging = false;
+      const activePointers = new Map();
+      let panning = false;
+      let panStartX = 0;
+      let panStartY = 0;
+      let pinchStartDist = 0;
+      let pinchStartZoom = 1;
+
+      const resetGesture = () => {
+        panning = false;
+        pinchStartDist = 0;
         vp.classList.remove("dragging");
+      };
+
+      vp.addEventListener("pointerdown", (e) => {
+        if (e.button > 0 && e.pointerType === "mouse") return;
+        if (e.target.closest("button, a, input, select, textarea, [data-drag-id], .node-card, .erd-table, .n8n-node, .zoom-controls")) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { vp.setPointerCapture(e.pointerId); } catch {}
+        if (activePointers.size === 1) {
+          panning = true;
+          panStartX = e.clientX - state.panX;
+          panStartY = e.clientY - state.panY;
+          vp.classList.add("dragging");
+        } else if (activePointers.size === 2) {
+          panning = false;
+          const pts = [...activePointers.values()];
+          pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          pinchStartZoom = state.zoom;
+        }
       });
+
+      vp.addEventListener("pointermove", (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 2 && pinchStartDist > 0) {
+          const pts = [...activePointers.values()];
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          state.zoom = Math.min(1.65, Math.max(0.4, Number((pinchStartZoom * (dist / pinchStartDist)).toFixed(2))));
+          apply();
+        } else if (panning && activePointers.size === 1) {
+          state.panX = e.clientX - panStartX;
+          state.panY = e.clientY - panStartY;
+          apply();
+        }
+      });
+
+      const endPointer = (e) => {
+        activePointers.delete(e.pointerId);
+        if (activePointers.size === 1) {
+          const pt = [...activePointers.values()][0];
+          panning = true;
+          panStartX = pt.x - state.panX;
+          panStartY = pt.y - state.panY;
+          pinchStartDist = 0;
+        } else if (activePointers.size === 0) {
+          resetGesture();
+        }
+      };
+
+      vp.addEventListener("pointerup", endPointer);
+      vp.addEventListener("pointercancel", endPointer);
+      vp.addEventListener("lostpointercapture", () => {
+        activePointers.clear();
+        resetGesture();
+      });
+
       vp.addEventListener("wheel", (e) => {
         e.preventDefault();
         const delta = e.deltaY < 0 ? 0.08 : -0.08;
         state.zoom = Math.min(1.65, Math.max(0.4, Number((state.zoom + delta).toFixed(2))));
         apply();
       }, { passive: false });
+
+      vp.addEventListener("keydown", (e) => {
+        if (e.target !== vp) return;
+        const step = e.shiftKey ? 80 : 36;
+        if (e.key === "ArrowLeft") { e.preventDefault(); state.panX += step; apply(); }
+        else if (e.key === "ArrowRight") { e.preventDefault(); state.panX -= step; apply(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); state.panY += step; apply(); }
+        else if (e.key === "ArrowDown") { e.preventDefault(); state.panY -= step; apply(); }
+        else if (e.key === "+" || e.key === "=") { e.preventDefault(); state.zoom = Math.min(1.65, Number((state.zoom + 0.12).toFixed(2))); apply(); }
+        else if (e.key === "-") { e.preventDefault(); state.zoom = Math.max(0.4, Number((state.zoom - 0.12).toFixed(2))); apply(); }
+        else if (e.key === "0") { e.preventDefault(); state.fit(); }
+      });
 
       document.getElementById(prefix + "ZoomIn").addEventListener("click", () => {
         state.zoom = Math.min(1.65, Number((state.zoom + 0.12).toFixed(2)));
@@ -510,14 +779,6 @@ ${renderStudioStyles()}
         state.zoom = Math.max(0.4, Number((state.zoom - 0.12).toFixed(2)));
         apply();
       });
-      const resetBtn = document.getElementById(prefix + "ZoomReset");
-      if (resetBtn) {
-        resetBtn.addEventListener("click", () => {
-          state.panX = 0; state.panY = 0; state.zoom = 1;
-          apply();
-          requestAnimationFrame(() => redrawFn());
-        });
-      }
       document.getElementById(prefix + "ZoomFit").addEventListener("click", () => state.fit());
       document.getElementById(prefix + "AutoAlign").addEventListener("click", () => state.autoAlign());
     }
@@ -533,16 +794,29 @@ ${renderStudioStyles()}
         const pos = saved[id] || { x: 0, y: 0 };
         el.style.transform = "translate(" + pos.x + "px, " + pos.y + "px)";
 
-        el.addEventListener("mousedown", (e) => {
-          if (e.button !== 0 || e.target.closest("button, a, input, textarea")) return;
+        el.addEventListener("pointerdown", (e) => {
+          if ((e.pointerType === "mouse" && e.button !== 0) || e.target.closest("button, a, input, select, textarea")) return;
           e.stopPropagation();
+          const pid = e.pointerId;
           const curMap = loadJsonStore(posKey, {});
           const base = curMap[id] || { x: 0, y: 0 };
           const startX = e.clientX;
           const startY = e.clientY;
           let moved = false;
+          let dragRaf = 0;
+
+          try { el.setPointerCapture(pid); } catch {}
+
+          const scheduleRedraw = () => {
+            if (dragRaf) return;
+            dragRaf = requestAnimationFrame(() => {
+              dragRaf = 0;
+              redrawFn();
+            });
+          };
 
           const onMove = (ev) => {
+            if (ev.pointerId !== pid) return;
             const st = canvasStates[canvasName];
             const z = st ? st.zoom : 1;
             const dx = (ev.clientX - startX) / z;
@@ -554,22 +828,30 @@ ${renderStudioStyles()}
             const ny = Math.round(base.y + dy);
             el.style.transform = "translate(" + nx + "px, " + ny + "px)";
             curMap[id] = { x: nx, y: ny };
-            redrawFn();
+            scheduleRedraw();
           };
 
-          const onUp = () => {
-            window.removeEventListener("mousemove", onMove);
-            window.removeEventListener("mouseup", onUp);
+          const cleanup = (save) => {
+            el.removeEventListener("pointermove", onMove);
+            el.removeEventListener("pointerup", onUp);
+            el.removeEventListener("pointercancel", onCancel);
+            el.removeEventListener("lostpointercapture", onCancel);
+            if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
             el.classList.remove("node-dragging");
-            if (moved) {
+            if (save && moved) {
               saveJsonStore(posKey, curMap);
               suppressNextClickUntil = Date.now() + 240;
               redrawFn();
             }
           };
 
-          window.addEventListener("mousemove", onMove);
-          window.addEventListener("mouseup", onUp);
+          const onUp = (ev) => { if (ev.pointerId === pid) cleanup(true); };
+          const onCancel = (ev) => { if (!ev.pointerId || ev.pointerId === pid) cleanup(false); };
+
+          el.addEventListener("pointermove", onMove);
+          el.addEventListener("pointerup", onUp);
+          el.addEventListener("pointercancel", onCancel);
+          el.addEventListener("lostpointercapture", onCancel);
         });
       });
     }
@@ -666,14 +948,15 @@ ${renderStudioStyles()}
       svg.innerHTML = pathsHtml;
     }
 
-    function renderRoadmapPhaseBar(allFeatures, allPhases) {
+    function renderRoadmapPhaseBar(allFeatures, allPhases, q, matchCount) {
       const bar = document.getElementById("roadmapPhaseBar");
-      const phaseChips = ['<button type="button" class="phase-chip ' + (selectedPhaseFilter === "all" ? "active" : "") + '" data-phase="all">All Phases (' + allFeatures.length + ' features)</button>'];
+      const phaseChips = ['<button type="button" class="phase-chip ' + (selectedPhaseFilter === "all" ? "active" : "") + '" data-phase="all" aria-pressed="' + (selectedPhaseFilter === "all" ? "true" : "false") + '">All Phases (' + allFeatures.length + ')</button>'];
       for (const p of allPhases) {
         const pt = DATA.tasks.filter((t) => (Number(t.phase) || 1) === p);
         const st = featureStatus(pt);
         const done = pt.filter((t) => t.status === "done").length;
-        phaseChips.push('<button type="button" class="phase-chip ' + (String(p) === selectedPhaseFilter ? "active" : "") + '" data-phase="' + p + '">Phase ' + p + ' <span class="gate-tag ' + st.cls + '">' + done + '/' + pt.length + '</span></button>');
+        const isAct = String(p) === selectedPhaseFilter;
+        phaseChips.push('<button type="button" class="phase-chip ' + (isAct ? "active" : "") + '" data-phase="' + p + '" aria-pressed="' + (isAct ? "true" : "false") + '">Phase ' + p + ' <span class="gate-tag ' + st.cls + '">' + done + '/' + pt.length + '</span></button>');
       }
       const statuses = [
         { id: "all", label: "All Status" },
@@ -683,10 +966,11 @@ ${renderStudioStyles()}
         { id: "todo", label: "Not Started" },
       ];
       const statusHtml = '<div class="rm-status-filters">' + statuses.map((s) =>
-        '<button type="button" class="phase-chip ' + (selectedRoadmapStatus === s.id ? "active" : "") + '" data-rm-status="' + s.id + '">' + esc(s.label) + '</button>'
+        '<button type="button" class="phase-chip ' + (selectedRoadmapStatus === s.id ? "active" : "") + '" data-rm-status="' + s.id + '" aria-pressed="' + (selectedRoadmapStatus === s.id ? "true" : "false") + '">' + esc(s.label) + '</button>'
       ).join("") + '</div>';
 
-      bar.innerHTML = '<div class="pill-row">' + phaseChips.join("") + '</div>' + statusHtml;
+      bar.innerHTML = searchBannerHtml(q, matchCount) + '<div class="pill-row">' + phaseChips.join("") + '</div>' + statusHtml;
+      bindSearchBannerClear(bar);
       bar.querySelectorAll("[data-phase]").forEach((b) => {
         b.addEventListener("click", () => {
           selectedPhaseFilter = b.dataset.phase;
@@ -702,13 +986,13 @@ ${renderStudioStyles()}
     }
 
     function renderRoadmap() {
-      const q = (document.getElementById("globalSearch").value || "").trim().toLowerCase();
+      const qRaw = (document.getElementById("globalSearch").value || "").trim();
+      const q = qRaw.toLowerCase();
       const allFeatures = buildFeaturesList();
       const allPhases = [...new Set([
         ...allFeatures.map((f) => Number(f.phase) || 1),
         ...DATA.tasks.map((t) => Number(t.phase) || 1),
       ])].sort((a, b) => a - b);
-      renderRoadmapPhaseBar(allFeatures, allPhases);
 
       const visiblePhases = selectedPhaseFilter === "all"
         ? allPhases
@@ -728,12 +1012,13 @@ ${renderStudioStyles()}
         if ((f.subFeatures || []).some((sf) => sf.toLowerCase().includes(q))) return true;
         return f.tasks.some((t) => t.title.toLowerCase().includes(q) || t.ref.toLowerCase().includes(q));
       });
+      renderRoadmapPhaseBar(allFeatures, allPhases, qRaw, features.length);
 
       const doneTotal = DATA.tasks.filter((t) => t.status === "done").length;
       const pct = DATA.tasks.length ? Math.round((doneTotal / DATA.tasks.length) * 100) : 0;
 
       const rootHtml = '<div class="root-node" id="rootNode" data-drag-id="root">' +
-        '<div class="title"><span class="dot ' + (pct === 100 && DATA.tasks.length ? "done" : "doing") + '"></span><span>' + esc(DATA.project) + '</span></div>' +
+        '<div class="title"><span class="dot ' + (pct === 100 && DATA.tasks.length ? "done" : "doing") + '" aria-hidden="true"></span><span>' + esc(DATA.project) + '</span></div>' +
         '<div class="sub">Feature &times; Phase Matrix · ' + doneTotal + '/' + DATA.tasks.length + ' tasks</div>' +
         '<div class="root-bar"><div style="width:' + pct + '%"></div></div>' +
       '</div>';
@@ -761,24 +1046,25 @@ ${renderStudioStyles()}
         const fDone = f.tasks.filter((t) => t.status === "done").length;
         const subItems = Array.isArray(f.subFeatures) ? f.subFeatures : [];
         const activePhases = [...new Set([Number(f.phase || 1), ...f.tasks.map((t) => Number(t.phase) || 1)])].sort((a, b) => a - b);
-        const spanText = activePhases.length > 1 ? ("Phases " + activePhases[0] + " -> " + activePhases[activePhases.length - 1]) : ("Phase " + activePhases[0]);
+        const spanText = activePhases.length > 1 ? ("Phases " + activePhases[0] + " to " + activePhases[activePhases.length - 1]) : ("Phase " + activePhases[0]);
         const isSel = selectedFeatureId === f.id;
         const isDim = Boolean(selectedFeatureId && !isSel);
         const noteTxt = notes["roadmap:" + f.id] ? notes["roadmap:" + f.id].text : "";
 
-        const featCardHtml = '<div class="node-card f-node ' + (isSel ? "selected" : "") + (isDim ? " dim" : "") + '" data-drag-id="f:' + esc(f.id) + '" data-select-feature="' + esc(f.id) + '">' +
+        const featCardHtml = '<article class="node-card f-node ' + (isSel ? "selected" : "") + (isDim ? " dim" : "") + '" data-drag-id="f:' + esc(f.id) + '" data-select-feature="' + esc(f.id) + '" aria-label="Feature: ' + esc(f.name) + '. Press Enter for details">' +
           '<div class="node-head"><span class="node-title">' + esc(f.name) + '</span><span class="phase-pill">' + esc(spanText) + '</span></div>' +
-          '<div class="status-line"><span class="dot ' + st.cls + '"></span><span>' + st.label + ' · ' + fDone + '/' + f.tasks.length + ' tasks</span></div>' +
+          '<div class="status-line"><span class="dot ' + st.cls + '" aria-hidden="true"></span><span>' + st.label + ' · ' + fDone + '/' + f.tasks.length + ' tasks</span></div>' +
           (f.description ? '<div class="comment-snippet">' + esc(f.description) + '</div>' : '') +
-          (subItems.length ? '<div style="margin-top:7px;font-size:11px;color:var(--muted);">' + subItems.length + ' sub-feature(s) defined</div>' : '') +
+          (subItems.length ? '<div style="margin-top:7px;font-size:12px;color:var(--muted);">' + subItems.length + ' sub-feature(s) defined</div>' : '') +
           (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 48)) + '</div>' : '') +
-        '</div>';
+          '<div style="margin-top:8px;"><button type="button" class="btn-sm node-inspect-btn" data-inspect-feature="' + esc(f.id) + '">Inspect &amp; Note</button></div>' +
+        '</article>';
 
         const phaseCellsHtml = visiblePhases.map((p) => {
           const cellTasks = f.tasks.filter((t) => (Number(t.phase) || 1) === p);
           const isInitialEmpty = cellTasks.length === 0 && f.tasks.length === 0 && Number(f.phase || 1) === p;
           if (cellTasks.length === 0 && !isInitialEmpty) {
-            return '<div class="rm-phase-cell"><div class="rm-cell-empty" title="No deliverables scheduled for ' + esc(f.name) + ' in Phase ' + p + '">&mdash;</div></div>';
+            return '<div class="rm-phase-cell"><div class="rm-cell-empty" title="No deliverables scheduled for ' + esc(f.name) + ' in Phase ' + p + '">No tasks</div></div>';
           }
           const cellSt = featureStatus(cellTasks);
           const cellDone = cellTasks.filter((t) => t.status === "done").length;
@@ -798,11 +1084,11 @@ ${renderStudioStyles()}
                 '<span class="gate-tag ' + cellSt.cls + '">' + cellDone + '/' + cellTasks.length + '</span>' +
               '</div>' +
               (cellSubs.length ? '<div class="mini-list">' + cellSubs.map((sf) =>
-                '<button type="button" class="mini-item" data-jump-feature="' + esc(f.id) + '"><span class="dot ' + cellSt.cls + '"></span><span class="lbl">' + esc(sf) + '</span></button>'
+                '<button type="button" class="mini-item" data-jump-feature="' + esc(f.id) + '" title="View tasks for ' + esc(sf) + ' in Kanban"><span class="dot ' + cellSt.cls + '" aria-hidden="true"></span><span class="lbl">' + esc(sf) + '</span><span class="dep-chip">Kanban</span></button>'
               ).join("") + '</div>' : '') +
               '<div class="mini-list">' +
                 (visibleTasks.length ? visibleTasks.map((t) =>
-                  '<button type="button" class="mini-item" data-open-task="' + esc(t.ref) + '"><span class="dot ' + esc(t.status) + '"></span><span class="lbl">' + esc(t.title) + '</span>' +
+                  '<button type="button" class="mini-item" data-open-task="' + esc(t.ref) + '"><span class="dot ' + esc(t.status) + '" aria-hidden="true"></span><span class="lbl">' + esc(t.title) + '</span>' +
                   (t.kind === "revision" ? '<span class="rev-chip">Rev</span>' : '') +
                   ((t.dependsOn && t.dependsOn.length) ? '<span class="dep-chip" title="Has dependencies">' + t.dependsOn.length + ' dep</span>' : '') + '</button>'
                 ).join("") : '<div class="brand-sub">No tasks in Phase ' + p + ' yet</div>') +
@@ -815,55 +1101,85 @@ ${renderStudioStyles()}
         return '<div class="rm-feature-row" data-feature-id="' + esc(f.id) + '" style="grid-template-columns:' + colTemplate + '">' + featCardHtml + phaseCellsHtml + '</div>';
       }).join("");
 
+      const emptyRoadmapHtml = allFeatures.length
+        ? '<div class="node-card">No features match the active phase, status, or search filter. <button type="button" class="btn-sm" id="resetRmFilterBtn" style="margin-left:8px;">Reset Filters</button></div>'
+        : renderEmptyGuideCard(
+            "No Roadmap Features Yet",
+            "Your product plan starts by defining core features and phases during Stage 1 Planning.",
+            "Please plan my application features, phases, and tasks for this project, then update .studio/tasks.json and run node studio.mjs roadmap."
+          );
+
       const matrixHtml = features.length
         ? '<div class="roadmap-matrix"><div class="rm-matrix-head" style="grid-template-columns:' + colTemplate + '">' + headColsHtml + '</div>' + rowsHtml + '</div>'
-        : '<div class="node-card">No matching features on this roadmap yet.</div>';
+        : emptyRoadmapHtml;
 
       const grid = document.getElementById("roadmapGrid");
       grid.innerHTML = rootHtml + matrixHtml;
 
+      const resetRmBtn = document.getElementById("resetRmFilterBtn");
+      if (resetRmBtn) {
+        resetRmBtn.addEventListener("click", () => {
+          selectedPhaseFilter = "all";
+          selectedRoadmapStatus = "all";
+          document.getElementById("globalSearch").value = "";
+          syncHeaderAndCounts();
+          renderRoadmap();
+        });
+      }
+
       setupDraggableNodes("roadmapStage", ROADMAP_POS_KEY, "roadmap", drawRoadmapWires);
+      bindKeyboardActivation(grid, "[data-select-feature]");
+
+      const openFeatDetails = (fid) => {
+        selectedFeatureId = fid;
+        renderRoadmap();
+        const feat = allFeatures.find((x) => x.id === fid);
+        if (feat) openGenericDrawer({
+          ref: "FEATURE · " + feat.id + " · Phase " + (feat.phase || 1),
+          title: feat.name,
+          comment: feat.description || "Core feature on the development roadmap.",
+          noteKey: "roadmap:" + feat.id,
+          noteLabel: "Roadmap Feature - " + feat.name,
+          extraHtml: '<div class="drawer-box"><strong>Sub-features (' + (feat.subFeatures || []).length + '):</strong>' +
+            ((feat.subFeatures && feat.subFeatures.length) ? '<ul style="margin:6px 0 0;padding-left:18px">' + feat.subFeatures.map((s) => '<li>' + esc(s) + '</li>').join("") + '</ul>' : '<p style="margin:6px 0 0">Not detailed yet.</p>') +
+          '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button type="button" class="btn-sm" id="drawerFeatKanban">Filter in Kanban</button>' +
+            '<button type="button" class="btn-sm" id="drawerFeatPrd">Open in PRD</button>' +
+          '</div>',
+          onMount: () => {
+            const b = document.getElementById("drawerFeatKanban");
+            if (b) b.addEventListener("click", () => {
+              closeDrawer();
+              document.getElementById("filterFeature").value = feat.id;
+              switchView("kanban");
+            });
+            const prdBtn = document.getElementById("drawerFeatPrd");
+            if (prdBtn) prdBtn.addEventListener("click", () => {
+              closeDrawer();
+              const searchBox = document.getElementById("globalSearch");
+              if (searchBox && DATA.prdMarkdown) {
+                searchBox.value = countPrdMatches(DATA.prdMarkdown, feat.name) > 0 ? feat.name : (countPrdMatches(DATA.prdMarkdown, feat.id) > 0 ? feat.id : "");
+                syncHeaderAndCounts();
+              }
+              switchView("prd");
+            });
+          }
+        });
+      };
 
       grid.querySelectorAll("[data-select-feature]").forEach((el) => {
         el.addEventListener("click", (e) => {
           if (Date.now() < suppressNextClickUntil) return;
+          if (e.target.closest("[data-inspect-feature]")) return;
           e.stopPropagation();
-          const fid = el.dataset.selectFeature;
-          selectedFeatureId = fid;
-          renderRoadmap();
-          const feat = allFeatures.find((x) => x.id === fid);
-          if (feat) openGenericDrawer({
-            ref: "FEATURE · " + feat.id + " · Phase " + (feat.phase || 1),
-            title: feat.name,
-            comment: feat.description || "Core feature on the development roadmap.",
-            noteKey: "roadmap:" + feat.id,
-            noteLabel: "Roadmap Feature - " + feat.name,
-            extraHtml: '<div class="drawer-box"><strong>Sub-features (' + (feat.subFeatures || []).length + '):</strong>' +
-              ((feat.subFeatures && feat.subFeatures.length) ? '<ul style="margin:6px 0 0;padding-left:18px">' + feat.subFeatures.map((s) => '<li>' + esc(s) + '</li>').join("") + '</ul>' : '<p style="margin:6px 0 0">Not detailed yet.</p>') +
-            '</div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-              '<button type="button" class="btn-sm" id="drawerFeatKanban">Filter in Kanban</button>' +
-              '<button type="button" class="btn-sm" id="drawerFeatPrd">Open in PRD</button>' +
-            '</div>',
-            onMount: () => {
-              const b = document.getElementById("drawerFeatKanban");
-              if (b) b.addEventListener("click", () => {
-                closeDrawer();
-                document.getElementById("filterFeature").value = feat.id;
-                switchView("kanban");
-              });
-              const prdBtn = document.getElementById("drawerFeatPrd");
-              if (prdBtn) prdBtn.addEventListener("click", () => {
-                closeDrawer();
-                const searchBox = document.getElementById("globalSearch");
-                if (searchBox && DATA.prdMarkdown) {
-                  searchBox.value = countPrdMatches(DATA.prdMarkdown, feat.name) > 0 ? feat.name : (countPrdMatches(DATA.prdMarkdown, feat.id) > 0 ? feat.id : "");
-                  syncHeaderAndCounts();
-                }
-                switchView("prd");
-              });
-            }
-          });
+          openFeatDetails(el.dataset.selectFeature);
+        });
+      });
+      grid.querySelectorAll("[data-inspect-feature]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openFeatDetails(btn.dataset.inspectFeature);
         });
       });
       grid.querySelectorAll("[data-jump-feature]").forEach((el) => {
@@ -905,10 +1221,28 @@ ${renderStudioStyles()}
       return total;
     }
 
-    /* ---------------- TECH STACK VIEW (ICONS + ANIMATED CONNECTIONS) ---------------- */
+    /* ---------------- TECH STACK VIEW (ARCHITECTURE FLOW + BRAND ICONS) ---------------- */
     function techIcon(key) {
       const icons = ${safeJsonEmbed(BRAND_ICONS)};
-      return icons[key] || icons.default;
+      const svg = icons[key] || icons.default;
+      return svg.replace("<svg ", '<svg aria-hidden="true" ');
+    }
+
+    function getTechLayerColorVar(layerId) {
+      const map = {
+        frontend: "var(--role-frontend)",
+        api: "var(--role-ai-ml)",
+        "api-auth": "var(--role-ai-ml)",
+        auth: "var(--role-bi)",
+        backend: "var(--role-fullstack)",
+        database: "var(--role-backend)",
+        "deploy-testing": "var(--role-deploy)",
+        deploy: "var(--role-deploy)",
+        "integration-testing": "var(--role-analytics)",
+        cache: "var(--role-mobile)",
+        storage: "var(--role-data-analyst)",
+      };
+      return map[layerId] || "var(--accent-fg)";
     }
 
     function drawTechStackWires() {
@@ -921,7 +1255,7 @@ ${renderStudioStyles()}
       const stageRect = stage.getBoundingClientRect();
       const inv = 1 / z;
       const portRect = (id) => {
-        const node = stage.querySelector('[data-ts-layer="' + id + '"]');
+        const node = stage.querySelector('[data-ts-layer="' + cssEscapeAttr(id) + '"]');
         if (!node) return null;
         const pIn = node.querySelector(".n8n-port.in");
         const pOut = node.querySelector(".n8n-port.out");
@@ -956,8 +1290,8 @@ ${renderStudioStyles()}
         if (c.label) {
           const lx = (x1 + x2) / 2;
           const ly = (y1 + y2) / 2 - 11;
-          const w = Math.max(54, c.label.length * 6.5 + 14);
-          html += '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 9) + '" width="' + w + '" height="18"></rect>';
+          const w = Math.max(60, c.label.length * 7.2 + 16);
+          html += '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 10) + '" width="' + w + '" height="20"></rect>';
           html += '<text class="wire-label-txt' + (active ? " active" : "") + '" x="' + lx + '" y="' + ly + '">' + esc(c.label) + '</text>';
         }
       }
@@ -969,18 +1303,27 @@ ${renderStudioStyles()}
       const colsEl = document.getElementById("techStackCols");
       const ts = DATA.techStack || { summary: "", layers: [], connections: [] };
       const layers = ts.layers || [];
-      const q = (document.getElementById("globalSearch").value || "").trim().toLowerCase();
+      const qRaw = (document.getElementById("globalSearch").value || "").trim();
+      const q = qRaw.toLowerCase();
       const notes = loadNotes();
 
+      const filtered = layers.filter((l) => {
+        if (!q) return true;
+        if ((l.title + " " + (l.subtitle || "") + " " + (l.description || "")).toLowerCase().includes(q)) return true;
+        return (l.items || []).some((it) => (it.name + " " + (it.role || "")).toLowerCase().includes(q));
+      });
+
       const srcLabel = (ts.source === "auto-detected" ? "Auto-detected" : "Custom techstack.json") + (ts.topology ? " · " + ts.topology : "");
-      bar.innerHTML = '<div class="pill-row">' +
-        '<span class="gate-tag done">' + layers.length + ' nodes · ' + (ts.connections || []).length + ' active connections</span>' +
+      bar.innerHTML = searchBannerHtml(qRaw, filtered.length) +
+      '<div class="pill-row">' +
+        '<span class="gate-tag done">' + layers.length + ' layers · ' + (ts.connections || []).length + ' connections</span>' +
         '<span class="ts-source-badge">' + esc(srcLabel) + '</span>' +
-        '<span class="brand-sub">' + esc(ts.summary || "Click a node for technology details and its relationships.") + '</span>' +
+        '<span class="brand-sub">' + esc(ts.summary || "Click any architecture layer for technology details and relationships.") + '</span>' +
       '</div>' +
       '<div class="pill-row">' +
         (selectedTechLayerId ? '<button type="button" class="btn-sm" id="tsResetSel">Show All</button>' : '') +
       '</div>';
+      bindSearchBannerClear(bar);
 
       const resetBtn = document.getElementById("tsResetSel");
       if (resetBtn) resetBtn.addEventListener("click", () => { selectedTechLayerId = null; renderTechStackView(); });
@@ -994,27 +1337,17 @@ ${renderStudioStyles()}
         }
       }
 
-      const filtered = layers.filter((l) => {
-        if (!q) return true;
-        if ((l.title + " " + (l.subtitle || "") + " " + (l.description || "")).toLowerCase().includes(q)) return true;
-        return (l.items || []).some((it) => (it.name + " " + (it.role || "")).toLowerCase().includes(q));
-      });
-
-      const accentFallback = {
-        frontend: "#38bdf8",
-        api: "#a855f7",
-        "api-auth": "#a855f7",
-        auth: "#f59e0b",
-        backend: "#6366f1",
-        database: "#10b981",
-        "deploy-testing": "#f43f5e",
-        deploy: "#f43f5e",
-        "integration-testing": "#14b8a6",
-      };
-
       const colNums = [...new Set(filtered.map((l) => l.col || 1))].sort((a, b) => a - b);
       const minCol = colNums.length ? colNums[0] : 1;
       const maxCol = colNums.length ? colNums[colNums.length - 1] : 1;
+
+      const emptyTsHtml = layers.length
+        ? '<div class="node-card">No tech stack layers match the current search.</div>'
+        : renderEmptyGuideCard(
+            "No Architecture Layers Detected Yet",
+            "Tech Stack automatically detects packages from package.json, pyproject.toml, go.mod, or reads .studio/techstack.json.",
+            "Please inspect my project requirements and sync the architecture tech stack using node studio.mjs techstack --sync."
+          );
 
       colsEl.innerHTML = colNums.map((cNum) => {
         const colLayers = filtered.filter((l) => (l.col || 1) === cNum).sort((a, b) => (a.row || 1) - (b.row || 1));
@@ -1022,27 +1355,28 @@ ${renderStudioStyles()}
           const isSel = selectedTechLayerId === l.id;
           const isDim = Boolean(selectedTechLayerId && !connected.has(l.id));
           const noteTxt = notes["techstack:" + l.id] ? notes["techstack:" + l.id].text : "";
-          const nc = l.accent || accentFallback[l.id] || "#3b82f6";
+          const nc = getTechLayerColorVar(l.id);
           const leadIcon = (l.items && l.items[0] && l.items[0].icon) ? l.items[0].icon : "default";
           const pillsHtml = (l.items || []).map((it) =>
             '<span class="n8n-pill" title="' + esc(it.role || "") + '">' + techIcon(it.icon) + '<span>' + esc(it.name) + '</span></span>'
           ).join("");
 
-          return '<article class="n8n-node' + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '" style="--nc:' + esc(nc) + ';" data-drag-id="ts:' + esc(l.id) + '" data-ts-layer="' + esc(l.id) + '">' +
-            (cNum > minCol ? '<span class="n8n-port in"></span>' : '') +
-            (cNum < maxCol ? '<span class="n8n-port out"></span>' : '') +
+          return '<article class="n8n-node' + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '" style="--nc:' + esc(nc) + ';" data-drag-id="ts:' + esc(l.id) + '" data-ts-layer="' + esc(l.id) + '" aria-label="Tech stack layer: ' + esc(l.title) + '. Press Enter for details">' +
+            (cNum > minCol ? '<span class="n8n-port in" aria-hidden="true"></span>' : '') +
+            (cNum < maxCol ? '<span class="n8n-port out" aria-hidden="true"></span>' : '') +
             '<div class="n8n-top">' +
               '<div class="n8n-icon-box">' + techIcon(leadIcon) + '</div>' +
-              '<div><div class="n8n-sub">' + esc(l.subtitle || "Node") + '</div><div class="n8n-title">' + esc(l.title) + '</div></div>' +
+              '<div><div class="n8n-sub">' + esc(l.subtitle || "Architecture Layer") + '</div><div class="n8n-title">' + esc(l.title) + '</div></div>' +
             '</div>' +
             '<div class="n8n-pills">' + pillsHtml + '</div>' +
             (l.description ? '<div class="n8n-explain">' + esc(l.description) + '</div>' : '') +
             (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 44)) + '</div>' : '') +
           '</article>';
         }).join("") + '</div>';
-      }).join("") || '<div class="node-card">No matching tech stack nodes.</div>';
+      }).join("") || emptyTsHtml;
 
       setupDraggableNodes("techStackStage", TECHSTACK_POS_KEY, "techstack", drawTechStackWires);
+      bindKeyboardActivation(colsEl, "[data-ts-layer]");
 
       colsEl.querySelectorAll("[data-ts-layer]").forEach((el) => {
         el.addEventListener("click", (e) => {
@@ -1055,9 +1389,9 @@ ${renderStudioStyles()}
           if (!layer) return;
           const rels = (ts.connections || []).filter((c) => c.from === lid || c.to === lid);
           openGenericDrawer({
-            ref: "TECH STACK NODE · " + (layer.subtitle || layer.id).toUpperCase(),
+            ref: "TECH STACK · " + (layer.subtitle || layer.id).toUpperCase(),
             title: layer.title,
-            comment: layer.description || "Application architecture node.",
+            comment: layer.description || "Application architecture layer.",
             noteKey: "techstack:" + layer.id,
             noteLabel: "Tech Stack - " + layer.title,
             extraHtml:
@@ -1066,7 +1400,7 @@ ${renderStudioStyles()}
                   (layer.items || []).map((it) => '<div class="ts-item"><div class="ts-icon">' + techIcon(it.icon) + '</div><div><div class="ts-item-name">' + esc(it.name) + '</div><div class="ts-item-role">' + esc(it.role || "") + '</div></div></div>').join("") +
                 '</div>' +
               '</div>' +
-              '<div class="drawer-box"><strong>Node Relationships (' + rels.length + '):</strong>' +
+              '<div class="drawer-box"><strong>Layer Relationships (' + rels.length + '):</strong>' +
                 (rels.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + rels.map((c) =>
                   '<li><strong>' + esc(c.from) + ' &rarr; ' + esc(c.to) + '</strong> (' + esc(c.label) + ')' +
                   (c.description ? '<div style="font-size:12px;color:var(--muted)">' + esc(c.description) + '</div>' : '') + '</li>'
@@ -1094,7 +1428,14 @@ ${renderStudioStyles()}
     }
 
     function computeErdClusters(tables, relations) {
-      const palette = ["#38bdf8", "#10b981", "#a855f7", "#f59e0b", "#ec4899", "#6366f1"];
+      const palette = [
+        "var(--erd-c-0)",
+        "var(--erd-c-1)",
+        "var(--erd-c-2)",
+        "var(--erd-c-3)",
+        "var(--erd-c-4)",
+        "var(--erd-c-5)",
+      ];
       const adj = new Map();
       for (const t of tables) adj.set(t.id, new Set());
       for (const r of relations) {
@@ -1141,7 +1482,7 @@ ${renderStudioStyles()}
       const stageRect = stage.getBoundingClientRect();
       const inv = 1 / z;
       const tblRect = (id) => {
-        const el = stage.querySelector('[data-erd-table="' + id + '"]');
+        const el = stage.querySelector('[data-erd-table="' + cssEscapeAttr(id) + '"]');
         if (!el) return null;
         const r = el.getBoundingClientRect();
         return {
@@ -1169,10 +1510,10 @@ ${renderStudioStyles()}
           if (!a || !b) return;
           const active = selectedErdTableId && (rel.from === selectedErdTableId || rel.to === selectedErdTableId);
           const dim = selectedErdTableId && !active;
-          const relColor = clusterColors.get(rel.from) || clusterColors.get(rel.to) || "var(--accent)";
+          const relColor = clusterColors.get(rel.from) || clusterColors.get(rel.to) || "var(--accent-fg)";
           const marker = active ? "url(#erdArrowActive)" : "url(#erdArrow)";
           const tag = (rel.cardinality || "1:N") + (rel.label ? " · " + rel.label : "");
-          const w = Math.max(48, tag.length * 6.3 + 14);
+          const w = Math.max(54, tag.length * 7.2 + 16);
 
           if (rel.from === rel.to) {
             const loopSpread = 42 + idx * 28;
@@ -1186,7 +1527,7 @@ ${renderStudioStyles()}
             html += '<circle class="erd-port-dot" style="stroke:' + esc(relColor) + '" cx="' + x1 + '" cy="' + y1 + '" r="4"></circle>';
             const lx = x1 + loopSpread * 0.78;
             const ly = (y1 + y2) / 2;
-            html += '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 9) + '" width="' + w + '" height="18"></rect>';
+            html += '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 10) + '" width="' + w + '" height="20"></rect>';
             html += '<text class="wire-label-txt' + (active ? " active" : "") + '" x="' + lx + '" y="' + ly + '">' + esc(tag) + '</text>';
             return;
           }
@@ -1207,7 +1548,7 @@ ${renderStudioStyles()}
           html += '<circle class="erd-port-dot" style="stroke:' + esc(relColor) + '" cx="' + x1 + '" cy="' + y1 + '" r="4"></circle>';
           const lx = (x1 + x2) / 2;
           const ly = (y1 + y2) / 2 + spread * 0.45 - 11;
-          html += '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 9) + '" width="' + w + '" height="18"></rect>';
+          html += '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 10) + '" width="' + w + '" height="20"></rect>';
           html += '<text class="wire-label-txt' + (active ? " active" : "") + '" x="' + lx + '" y="' + ly + '">' + esc(tag) + '</text>';
         });
       }
@@ -1283,7 +1624,7 @@ ${renderStudioStyles()}
 
       openGenericDrawer({
         ref: "ERD TABLE · " + (erd.engine || "RDBMS"),
-        title: tbl.name + (tbl.label ? " — " + tbl.label : ""),
+        title: tbl.name + (tbl.label ? ": " + tbl.label : ""),
         comment: tbl.comment || "No table description yet.",
         noteKey: "erd:" + tbl.id,
         noteLabel: "ERD Table - " + tbl.name,
@@ -1311,27 +1652,44 @@ ${renderStudioStyles()}
       const tables = erd.tables || [];
       const errCnt = (chk.errors || []).length;
       const warnCnt = (chk.warnings || []).length;
+      const qRaw = (document.getElementById("globalSearch").value || "").trim();
+      const q = qRaw.toLowerCase();
 
-      bar.innerHTML = '<div class="pill-row">' +
-        '<span class="gate-tag done">RDBMS: ' + esc(erd.engine || "Not selected") + '</span>' +
+      const clusterColors = computeErdClusters(tables, erd.relations || []);
+      const filteredTables = tables.filter((t) => {
+        const hasCluster = Boolean(clusterColors.get(t.id));
+        if (selectedErdFilter === "connected" && !hasCluster) return false;
+        if (selectedErdFilter === "isolated" && hasCluster) return false;
+        if (!q) return true;
+        if ((t.name + " " + (t.label || "") + " " + (t.comment || "")).toLowerCase().includes(q)) return true;
+        return (t.columns || []).some((c) => (c.name + " " + (c.type || "") + " " + (c.comment || "")).toLowerCase().includes(q));
+      });
+
+      const isTech = detailLens === "technical";
+
+      bar.innerHTML = searchBannerHtml(qRaw, filteredTables.length) +
+      '<div class="pill-row">' +
+        '<span class="gate-tag done">Database: ' + esc(erd.engine || "Not selected") + '</span>' +
         (erd.engineReason ? '<button type="button" class="erd-reason-chip" id="erdReasonBtn" title="' + esc(erd.engineReason) + '">' + esc(erd.engineReason) + '</button>' : '') +
-        '<span class="gate-tag ' + (errCnt > 0 ? "failed" : warnCnt > 0 ? "doing" : "done") + '" style="cursor:pointer;" id="erdCheckPill">' +
+        '<button type="button" class="gate-tag ' + (errCnt > 0 ? "failed" : warnCnt > 0 ? "doing" : "done") + '" id="erdCheckPill" style="border:1px solid var(--control-border);">' +
           (errCnt > 0 ? errCnt + " schema error(s)" : warnCnt > 0 ? warnCnt + " warning(s)" : "ERD Valid") +
-        '</span>' +
-        '<span class="erd-legend-chip"><span class="key-badge key-pk">PK</span> Primary Key</span>' +
-        '<span class="erd-legend-chip"><span class="key-badge key-fk">FK</span> Table Link</span>' +
-        '<span class="erd-legend-chip"><span class="key-badge key-uq">UQ</span> Unique</span>' +
+        '</button>' +
+        '<span class="erd-legend-chip" title="Primary Key: Unique ID for each row"><span class="key-badge key-pk">PK</span> Primary Key</span>' +
+        '<span class="erd-legend-chip" title="Foreign Key: Links to another table"><span class="key-badge key-fk">FK</span> Table Link</span>' +
+        '<span class="erd-legend-chip" title="Unique value constraint"><span class="key-badge key-uq">UQ</span> Unique</span>' +
       '</div>' +
       '<div class="pill-row">' +
         '<div class="erd-filter-row" id="erdFilterBar">' +
           ["all", "connected", "isolated"].map((f) => {
             const label = f === "all" ? "All (" + tables.length + ")" : f === "connected" ? "Connected" : "Isolated";
-            return '<button type="button" class="btn-sm ' + (selectedErdFilter === f ? "primary" : "") + '" data-erd-filter="' + f + '">' + label + '</button>';
+            const act = selectedErdFilter === f;
+            return '<button type="button" class="btn-sm ' + (act ? "primary" : "") + '" data-erd-filter="' + f + '" aria-pressed="' + (act ? "true" : "false") + '">' + label + '</button>';
           }).join("") +
         '</div>' +
         '<button type="button" class="btn-sm primary" id="erdSqlBtn">View SQL DDL</button>' +
         (selectedErdTableId ? '<button type="button" class="btn-sm" id="erdResetSel">All Tables</button>' : '') +
       '</div>';
+      bindSearchBannerClear(bar);
 
       const erdReset = document.getElementById("erdResetSel");
       if (erdReset) erdReset.addEventListener("click", () => { selectedErdTableId = null; renderErdView(); });
@@ -1349,12 +1707,15 @@ ${renderStudioStyles()}
       });
 
       if (!tables.length) {
-        colsEl.innerHTML = '<div class="node-card">No tables in .studio/erd.json yet. Design the RDBMS tables in Stage 1/3.</div>';
+        colsEl.innerHTML = renderEmptyGuideCard(
+          "No Database Tables Defined Yet",
+          "Relational tables and relationships are designed during Planning before backend coding starts.",
+          "Please design our relational database schema in .studio/erd.json based on the PRD, then run node studio.mjs erd --check --strict."
+        );
         drawErdWires();
         return;
       }
 
-      const q = (document.getElementById("globalSearch").value || "").trim().toLowerCase();
       const notes = loadNotes();
       const related = new Set();
       if (selectedErdTableId) {
@@ -1365,23 +1726,13 @@ ${renderStudioStyles()}
         }
       }
 
-      const clusterColors = computeErdClusters(tables, erd.relations || []);
-      const filteredTables = tables.filter((t) => {
-        const hasCluster = Boolean(clusterColors.get(t.id));
-        if (selectedErdFilter === "connected" && !hasCluster) return false;
-        if (selectedErdFilter === "isolated" && hasCluster) return false;
-        if (!q) return true;
-        if ((t.name + " " + (t.label || "") + " " + (t.comment || "")).toLowerCase().includes(q)) return true;
-        return (t.columns || []).some((c) => (c.name + " " + (c.type || "") + " " + (c.comment || "")).toLowerCase().includes(q));
-      });
-
       if (!filteredTables.length) {
         colsEl.innerHTML = '<div class="node-card">No tables match the current ERD filter or search query.</div>';
         drawErdWires();
         return;
       }
 
-      const tableIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 10h18M9 10v10"/></svg>';
+      const tableIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 10h18M9 10v10"/></svg>';
 
       const colNums = [...new Set(filteredTables.map((t) => t.col || 1))].sort((a, b) => a - b);
       colsEl.innerHTML = colNums.map((cNum) => {
@@ -1392,30 +1743,33 @@ ${renderStudioStyles()}
           const isSel = selectedErdTableId === t.id;
           const isDim = Boolean(selectedErdTableId && !related.has(t.id));
           const hasNote = Boolean(notes["erd:" + t.id] && notes["erd:" + t.id].text);
+          const plainSummary = t.label || (t.comment ? String(t.comment).split(".")[0] : "");
           const rowsHtml = (t.columns || []).map((c) => {
             const badge = c.pk ? '<span class="key-badge key-pk">PK</span>'
               : c.fk ? '<span class="key-badge key-fk">FK</span>'
               : c.unique ? '<span class="key-badge key-uq">UQ</span>' : '';
             return '<div class="erd-row" title="' + esc(c.comment || "") + '">' +
               '<div class="erd-col-left">' + badge + '<span class="erd-col-name">' + formatMdInline(c.name + (c.nullable ? '?' : ''), q) + '</span></div>' +
-              '<span class="erd-type-pill">' + esc(c.type) + '</span>' +
+              (isTech ? '<span class="erd-type-pill">' + esc(c.type) + '</span>' : (c.comment ? '<span class="brand-sub" style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(c.comment) + '</span>' : '<span class="erd-type-pill">' + esc(c.type) + '</span>')) +
             '</div>';
           }).join("");
 
-          return '<article class="erd-table' + (isIso ? " isolated" : "") + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '"' + (tc ? ' style="--tc:' + esc(tc) + ';"' : '') + ' data-drag-id="erd:' + esc(t.id) + '" data-erd-table="' + esc(t.id) + '">' +
+          return '<article class="erd-table' + (isIso ? " isolated" : "") + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '"' + (tc ? ' style="--tc:' + esc(tc) + ';"' : '') + ' data-drag-id="erd:' + esc(t.id) + '" data-erd-table="' + esc(t.id) + '" aria-label="Database table: ' + esc(t.name) + '. Press Enter for details">' +
             '<div class="erd-head">' +
               '<div class="erd-head-left"><div class="erd-tbl-ico">' + tableIconSvg + '</div><div class="erd-name">' + formatMdInline(t.name, q) + '</div></div>' +
               '<div style="display:flex;align-items:center;gap:4px;">' +
-                (hasNote ? '<span class="gate-tag note" title="You have a note">!</span>' : '') +
+                (hasNote ? '<span class="gate-tag note" title="You have a note">Note</span>' : '') +
                 '<span class="gate-tag">' + (t.columns || []).length + '</span>' +
               '</div>' +
             '</div>' +
+            (!isTech && plainSummary ? '<div class="erd-plain-label">' + esc(plainSummary) + '</div>' : '') +
             '<div class="erd-rows">' + rowsHtml + '</div>' +
           '</article>';
         }).join("") + '</div>';
       }).join("");
 
       setupDraggableNodes("erdStage", ERD_POS_KEY, "erd", drawErdWires);
+      bindKeyboardActivation(colsEl, "[data-erd-table]");
 
       colsEl.querySelectorAll("[data-erd-table]").forEach((el) => {
         el.addEventListener("click", (e) => {
@@ -1431,28 +1785,29 @@ ${renderStudioStyles()}
       requestAnimationFrame(drawErdWires);
     }
 
-    /* ---------------- KANBAN VIEW (ANIMATED STUDIO CREW ARENA + 12 SPECIALIST CHARACTERS) ---------------- */
+    /* ---------------- KANBAN VIEW (STUDIO CREW STAGE + 12 SPECIALIST EMBLEMS) ---------------- */
     const DEFAULT_COORDINATOR = {
       id: "coordinator",
       label: "Studio Coordinator",
       shortLabel: "Coordinator",
-      color: "#38bdf8",
+      color: "#7dd3fc",
+      lightColor: "#0369a1",
       description: "Splits work into independent atomic tasks, guards file locks, and delegates to specialist engineers.",
     };
 
     const DEFAULT_SPECIALISTS = [
-      { id: "frontend", label: "Frontend Engineer", shortLabel: "Frontend", color: "#38bdf8", description: "Develops user-facing layouts, components, and client interactions on web or app interfaces." },
-      { id: "backend", label: "Backend Engineer", shortLabel: "Backend", color: "#10b981", description: "Builds business logic, APIs, server workflows, and database management behind the scenes." },
-      { id: "fullstack", label: "Full-Stack Engineer", shortLabel: "Full-Stack", color: "#6366f1", description: "Delivers end-to-end features across frontend interfaces, backend APIs, and live data integration." },
-      { id: "mobile", label: "Mobile Engineer", shortLabel: "Mobile", color: "#f97316", description: "Builds native and cross-platform applications for Android and iOS devices." },
-      { id: "devops", label: "DevOps / Cloud Engineer", shortLabel: "DevOps", color: "#8b5cf6", description: "Manages infrastructure, automated CI/CD pipelines, containers, and cloud deployments." },
-      { id: "qa", label: "QA / Test Engineer", shortLabel: "QA / Test", color: "#ec4899", description: "Designs and runs automated verification suites to guarantee product quality and catch bugs early." },
-      { id: "ai-ml", label: "AI & Machine Learning Engineer", shortLabel: "AI / ML", color: "#a855f7", description: "Builds large-scale AI workflows, machine learning models, embeddings, and inference pipelines." },
-      { id: "game", label: "Game Engineer", shortLabel: "Game", color: "#ef4444", description: "Develops gameplay loops, physics, rendering, and interactive systems using a game engine." },
-      { id: "data-analyst", label: "Data Analyst", shortLabel: "Data Analyst", color: "#06b6d4", description: "Explores datasets, uncovers business insights, and builds analytical summaries and reports." },
-      { id: "analytics", label: "Analytics Engineer", shortLabel: "Analytics", color: "#14b8a6", description: "Builds SQL and dbt transformation pipelines, models clean data warehouses, and enforces Git and testing discipline." },
-      { id: "bi", label: "BI Developer / Engineer", shortLabel: "BI Dev", color: "#f59e0b", description: "Architects executive dashboards, automated reporting, and data models for real-time stakeholder metrics." },
-      { id: "data", label: "Data Engineer", shortLabel: "Data Eng", color: "#3b82f6", description: "Builds and maintains end-to-end data infrastructure (ETL/ELT, data lakes, warehouses, streaming) in Python, Scala, or Go." },
+      { id: "frontend", label: "Frontend Engineer", shortLabel: "Frontend", color: "#7dd3fc", lightColor: "#0369a1", description: "Develops user-facing layouts, components, and client interactions on web or app interfaces." },
+      { id: "backend", label: "Backend Engineer", shortLabel: "Backend", color: "#6ee7b7", lightColor: "#047857", description: "Builds business logic, APIs, server workflows, and database management behind the scenes." },
+      { id: "fullstack", label: "Full-Stack Engineer", shortLabel: "Full-Stack", color: "#a5b4fc", lightColor: "#3730a3", description: "Delivers end-to-end features across frontend interfaces, backend APIs, and live data integration." },
+      { id: "mobile", label: "Mobile Engineer", shortLabel: "Mobile", color: "#fdba74", lightColor: "#9a3412", description: "Builds native and cross-platform applications for Android and iOS devices." },
+      { id: "devops", label: "DevOps / Cloud Engineer", shortLabel: "DevOps", color: "#c4b5fd", lightColor: "#5b21b6", description: "Manages infrastructure, automated CI/CD pipelines, containers, and cloud deployments." },
+      { id: "qa", label: "QA / Test Engineer", shortLabel: "QA / Test", color: "#f9a8d4", lightColor: "#9d174d", description: "Designs and runs automated verification suites to guarantee product quality and catch bugs early." },
+      { id: "ai-ml", label: "AI & Machine Learning Engineer", shortLabel: "AI / ML", color: "#d8b4fe", lightColor: "#6b21a8", description: "Builds large-scale AI workflows, machine learning models, embeddings, and inference pipelines." },
+      { id: "game", label: "Game Engineer", shortLabel: "Game", color: "#fca5a5", lightColor: "#991b1b", description: "Develops gameplay loops, physics, rendering, and interactive systems using a game engine." },
+      { id: "data-analyst", label: "Data Analyst", shortLabel: "Data Analyst", color: "#67e8f9", lightColor: "#0e7490", description: "Explores datasets, uncovers business insights, and builds analytical summaries and reports." },
+      { id: "analytics", label: "Analytics Engineer", shortLabel: "Analytics", color: "#5eead4", lightColor: "#0f766e", description: "Builds SQL and dbt transformation pipelines, models clean data warehouses, and enforces Git and testing discipline." },
+      { id: "bi", label: "BI Developer / Engineer", shortLabel: "BI Dev", color: "#fcd34d", lightColor: "#92400e", description: "Architects executive dashboards, automated reporting, and data models for real-time stakeholder metrics." },
+      { id: "data", label: "Data Engineer", shortLabel: "Data Eng", color: "#93c5fd", lightColor: "#1d4ed8", description: "Builds and maintains end-to-end data infrastructure (ETL/ELT, data lakes, warehouses, streaming) in Python, Scala, or Go." },
     ];
 
     function getCrewCatalog() {
@@ -1461,6 +1816,11 @@ ${renderStudioStyles()}
         coordinator: (cat && cat.coordinator) || DEFAULT_COORDINATOR,
         roles: (cat && Array.isArray(cat.roles) && cat.roles.length) ? cat.roles : DEFAULT_SPECIALISTS,
       };
+    }
+
+    function getRoleCssVar(roleId) {
+      const valid = ["coordinator", "frontend", "backend", "fullstack", "mobile", "devops", "qa", "ai-ml", "game", "data-analyst", "analytics", "bi", "data"];
+      return valid.includes(roleId) ? "var(--role-" + roleId + ")" : "var(--role-fullstack)";
     }
 
     function inferClientRole(task) {
@@ -1494,58 +1854,39 @@ ${renderStudioStyles()}
     }
 
     function renderCrewCharacterSvg(roleId, status) {
-      const meta = getClientSpecialistMeta(roleId);
-      const col = meta.color || "#38bdf8";
-      const isFailed = status === "failed";
-      const isStale = status === "stale";
-      const visorBg = isFailed ? "#450a0a" : "#0f172a";
-      const eyes = isFailed
-        ? '<path d="M21 26l4 4m0-4l-4 4M39 26l4 4m0-4l-4 4" stroke="#fca5a5" stroke-width="2.4" stroke-linecap="round"/>'
-        : '<g class="crew-eye"><circle cx="24" cy="28" r="3" fill="' + col + '"/><circle cx="40" cy="28" r="3" fill="' + col + '"/><circle cx="25" cy="27" r="1" fill="#fff"/><circle cx="41" cy="27" r="1" fill="#fff"/></g>';
-
-      let crest = "";
+      const tone = status === "failed" ? "var(--failed)" : status === "stale" ? "var(--stale)" : getRoleCssVar(roleId);
+      let glyph = "";
       if (roleId === "coordinator") {
-        crest = '<path d="M22 14l4-6 6 4 6-4 4 6" stroke="' + col + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="32" cy="8" r="2.2" fill="' + col + '"/>';
+        glyph = '<circle cx="16" cy="16" r="11" stroke="' + tone + '" stroke-width="2"/><path d="M16 9v14M9 16h14" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="16" r="3" fill="' + tone + '"/>';
       } else if (roleId === "frontend") {
-        crest = '<path d="M23 47l-5 4 5 4M41 47l5 4-5 4M34 45l-4 12" stroke="' + col + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';
+        glyph = '<rect x="4" y="6" width="24" height="20" rx="4" stroke="' + tone + '" stroke-width="2"/><path d="M12 13l-3 3 3 3M20 13l3 3-3 3M17 12l-2 8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
       } else if (roleId === "backend") {
-        crest = '<rect x="21" y="45" width="22" height="5" rx="2" fill="' + col + '" opacity="0.85"/><rect x="21" y="52" width="22" height="5" rx="2" fill="' + col + '" opacity="0.55"/>';
+        glyph = '<rect x="6" y="6" width="20" height="7" rx="2.5" stroke="' + tone + '" stroke-width="2"/><rect x="6" y="19" width="20" height="7" rx="2.5" stroke="' + tone + '" stroke-width="2"/><path d="M10 9.5h4M10 22.5h4" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>';
       } else if (roleId === "fullstack") {
-        crest = '<path d="M32 43l9 4.5-9 4.5-9-4.5z" fill="' + col + '"/><path d="M23 52l9 4.5 9-4.5" stroke="' + col + '" stroke-width="2.3" stroke-linecap="round" fill="none"/>';
+        glyph = '<path d="M16 5l11 5.5-11 5.5-11-5.5z" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/><path d="M5 16l11 5.5L27 16M5 21.5L16 27l11-5.5" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
       } else if (roleId === "mobile") {
-        crest = '<rect x="26" y="44" width="12" height="15" rx="2.5" stroke="' + col + '" stroke-width="2.2" fill="none"/><circle cx="32" cy="56" r="1.2" fill="' + col + '"/>';
+        glyph = '<rect x="9" y="4" width="14" height="24" rx="3.5" stroke="' + tone + '" stroke-width="2"/><path d="M14 23.5h4" stroke="' + tone + '" stroke-width="2.2" stroke-linecap="round"/>';
       } else if (roleId === "devops") {
-        crest = '<path d="M23 55h18a4.5 4.5 0 0 0 .5-9A6 6 0 0 0 21 47.5 4 4 0 0 0 23 55z" fill="' + col + '" opacity="0.85"/>';
+        glyph = '<path d="M9 23h14.5a4.5 4.5 0 0 0 .5-9A6 6 0 0 0 9.5 15.5 4 4 0 0 0 9 23z" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/>';
       } else if (roleId === "qa") {
-        crest = '<path d="M23 45h18v6c0 4.5-9 7.5-9 7.5s-9-3-9-7.5z" fill="' + col + '" opacity="0.25" stroke="' + col + '" stroke-width="2"/><path d="M28 50l3 3 5-5" stroke="' + col + '" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';
+        glyph = '<path d="M16 5l9 3.5v7c0 5.5-9 10.5-9 10.5s-9-5-9-10.5v-7L16 5z" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/><path d="M12 16l3 3 5-5.5" stroke="' + tone + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
       } else if (roleId === "ai-ml") {
-        crest = '<path d="M24 14L20 7M40 14L44 7" stroke="' + col + '" stroke-width="2.2" stroke-linecap="round"/><circle cx="20" cy="6.5" r="2.5" fill="' + col + '"/><circle cx="44" cy="6.5" r="2.5" fill="' + col + '"/><circle cx="32" cy="51" r="4" stroke="' + col + '" stroke-width="2" fill="none"/><circle cx="32" cy="51" r="1.6" fill="' + col + '"/>';
+        glyph = '<circle cx="16" cy="16" r="5" stroke="' + tone + '" stroke-width="2"/><path d="M16 5v4M16 23v4M5 16h4M23 16h4M8.5 8.5l2.8 2.8M20.7 20.7l2.8 2.8M23.5 8.5l-2.8 2.8M11.3 20.7l-2.8 2.8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>';
       } else if (roleId === "game") {
-        crest = '<rect x="20" y="45" width="24" height="12" rx="5" stroke="' + col + '" stroke-width="2.1" fill="none"/><path d="M26 49v4M24 51h4" stroke="' + col + '" stroke-width="2" stroke-linecap="round"/><circle cx="38" cy="50" r="1.4" fill="' + col + '"/><circle cx="41" cy="52.5" r="1.4" fill="' + col + '"/>';
+        glyph = '<rect x="4" y="9" width="24" height="14" rx="6" stroke="' + tone + '" stroke-width="2"/><path d="M10 13.5v5M7.5 16h5" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="14.5" r="1.4" fill="' + tone + '"/><circle cx="24" cy="17.5" r="1.4" fill="' + tone + '"/>';
       } else if (roleId === "data-analyst") {
-        crest = '<rect x="22" y="51" width="4" height="6" rx="1" fill="' + col + '"/><rect x="30" y="47" width="4" height="10" rx="1" fill="' + col + '"/><rect x="38" y="44" width="4" height="13" rx="1" fill="' + col + '"/>';
+        glyph = '<path d="M6 25h20M8 21v-5M14 21V11M20 21v-8M26 21V7" stroke="' + tone + '" stroke-width="2.3" stroke-linecap="round"/>';
       } else if (roleId === "analytics") {
-        crest = '<path d="M24 46l8 5-8 5M32 46l8 5-8 5" stroke="' + col + '" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';
+        glyph = '<path d="M6 10l6 6-6 6M15 10l6 6-6 6M22 22h5" stroke="' + tone + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
       } else if (roleId === "bi") {
-        crest = '<circle cx="32" cy="51" r="6.5" stroke="' + col + '" stroke-width="2" fill="none"/><path d="M32 51l4-4M32 51V45" stroke="' + col + '" stroke-width="2" stroke-linecap="round"/>';
+        glyph = '<circle cx="16" cy="16" r="10" stroke="' + tone + '" stroke-width="2"/><path d="M16 6v10l7 7" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
       } else {
-        crest = '<ellipse cx="32" cy="46" rx="9" ry="3" stroke="' + col + '" stroke-width="2" fill="none"/><path d="M23 46v8c0 1.6 4 3 9 3s9-1.4 9-3v-8" stroke="' + col + '" stroke-width="2" fill="none"/>';
+        glyph = '<ellipse cx="16" cy="9" rx="9" ry="3.5" stroke="' + tone + '" stroke-width="2"/><path d="M7 9v14c0 1.9 4 3.5 9 3.5s9-1.6 9-3.5V9M7 16c0 1.9 4 3.5 9 3.5s9-1.6 9-3.5" stroke="' + tone + '" stroke-width="2"/>';
       }
-
-      const antenna = (roleId === "coordinator" || roleId === "ai-ml")
-        ? ""
-        : '<line x1="32" y1="14" x2="32" y2="8" stroke="' + col + '" stroke-width="2.2" stroke-linecap="round"/><circle cx="32" cy="6.5" r="2.5" fill="' + (isStale ? "#f59e0b" : col) + '"/>';
-
-      return '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">' +
-        antenna +
-        '<rect x="11" y="24" width="4" height="10" rx="2" fill="' + col + '" opacity="0.75"/>' +
-        '<rect x="49" y="24" width="4" height="10" rx="2" fill="' + col + '" opacity="0.75"/>' +
-        '<rect x="14" y="14" width="36" height="26" rx="11" fill="#1e293b" stroke="' + (isStale ? "#f59e0b" : col) + '" stroke-width="2"/>' +
-        '<rect x="18" y="20" width="28" height="15" rx="6.5" fill="' + visorBg + '"/>' +
-        eyes +
-        '<path d="M22 42h20a6 6 0 0 1 6 6v10a2 2 0 0 1-2 2H18a2 2 0 0 1-2-2V48a6 6 0 0 1 6-6z" fill="#1e293b" stroke="' + col + '" stroke-opacity="0.6" stroke-width="1.6"/>' +
-        crest +
-      '</svg>';
+      if (status === "failed") {
+        glyph += '<circle cx="26" cy="6" r="4" fill="var(--failed)"/><path d="M24.5 4.5l3 3m0-3l-3 3" stroke="var(--bg)" stroke-width="1.6" stroke-linecap="round"/>';
+      }
+      return '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true">' + glyph + '</svg>';
     }
 
     function formatElapsed(iso) {
@@ -1566,6 +1907,7 @@ ${renderStudioStyles()}
     }
 
     function tickWorkerTimers() {
+      if (currentView !== "kanban" || document.hidden) return;
       document.querySelectorAll(".worker-timer[data-started-at]").forEach((el) => {
         const started = el.dataset.startedAt;
         el.textContent = formatElapsed(started);
@@ -1596,7 +1938,7 @@ ${renderStudioStyles()}
         const cr = c.getBoundingClientRect();
         const x2 = cr.left - sr.left;
         const y2 = (cr.top + cr.bottom) / 2 - sr.top;
-        const color = c.dataset.roleColor || "#38bdf8";
+        const color = c.dataset.roleColor || "var(--accent-fg)";
         const dx = Math.max(24, Math.abs(x2 - x1) * 0.48);
         const d = "M " + x1 + " " + y1 + " C " + (x1 + dx) + " " + y1 + ", " + (x2 - dx) + " " + y2 + ", " + x2 + " " + y2;
         html += '<path class="crew-beam-base" d="' + d + '" />';
@@ -1614,55 +1956,84 @@ ${renderStudioStyles()}
       const failed = DATA.tasks.filter((t) => t.status === "failed");
       const staleCount = doing.filter((t) => isElapsedStale(t.startedAt)).length;
       const cat = getCrewCatalog();
+      const isTech = detailLens === "technical";
+      const showFullArena = crewArenaExpanded || doing.length > 0 || failed.length > 0 || crewRosterOpen;
+
+      if (!showFullArena) {
+        box.innerHTML =
+          '<div class="crew-compact-bar">' +
+            '<div class="crew-head-left">' +
+              '<span class="crew-head-title">Studio Crew</span>' +
+              '<span class="gate-tag done">Standby · 12 Specialists Ready</span>' +
+              '<span class="brand-sub">' + (isLiveHttp ? "Live Watch active for automatic task handoffs." : "No specialists running right now.") + '</span>' +
+            '</div>' +
+            '<div class="crew-head-actions">' +
+              '<button type="button" class="btn-sm" id="expandCrewArenaBtn" aria-expanded="false">Show Crew Stage</button>' +
+              '<button type="button" class="btn-sm" id="toggleCrewRosterBtn" aria-expanded="false">12 Specialists</button>' +
+            '</div>' +
+          '</div>';
+        document.getElementById("expandCrewArenaBtn").addEventListener("click", () => {
+          crewArenaExpanded = true;
+          renderSubagentMonitor();
+        });
+        document.getElementById("toggleCrewRosterBtn").addEventListener("click", () => {
+          crewArenaExpanded = true;
+          crewRosterOpen = true;
+          renderSubagentMonitor();
+        });
+        return;
+      }
 
       const headerHtml =
         '<div class="crew-head">' +
           '<div class="crew-head-left">' +
-            '<span class="crew-head-title">Studio Crew &amp; Live Subagent Arena</span>' +
+            '<span class="crew-head-title">Studio Crew &amp; Subagent Arena</span>' +
             '<span class="gate-tag ' + (doing.length ? "doing" : "done") + '">' + doing.length + ' active ' + (doing.length === 1 ? "specialist" : "specialists") + '</span>' +
             (staleCount > 0 ? '<span class="crew-stale-badge">' + staleCount + ' stale &gt;20m</span>' : '') +
             (failed.length > 0 ? '<span class="gate-tag failed">' + failed.length + ' failed</span>' : '') +
           '</div>' +
           '<div class="crew-head-actions">' +
-            '<button type="button" class="btn-sm ' + (crewRosterOpen ? "active" : "") + '" id="toggleCrewRosterBtn">' +
+            (doing.length === 0 && failed.length === 0 ? '<button type="button" class="btn-sm" id="collapseCrewArenaBtn" aria-expanded="true">Minimize</button>' : '') +
+            '<button type="button" class="btn-sm ' + (crewRosterOpen ? "active" : "") + '" id="toggleCrewRosterBtn" aria-expanded="' + (crewRosterOpen ? "true" : "false") + '">' +
               (crewRosterOpen ? "Hide" : "Show") + ' 12 Specialists' +
             '</button>' +
-            '<span class="gate-tag ' + (isLiveHttp ? "done" : "") + '">' + (isLiveHttp ? "Real-Time SSE Ready" : "Static File Mode") + '</span>' +
+            '<span class="gate-tag ' + (isLiveHttp ? "done" : "") + '">' + (isLiveHttp ? "Live Sync Ready" : "Local Snapshot") + '</span>' +
           '</div>' +
         '</div>';
 
       const coordCardHtml =
         '<article class="crew-coordinator" id="crewCoordinator">' +
-          (doing.length ? '<div class="crew-port out"></div>' : '') +
+          (doing.length ? '<div class="crew-port out" aria-hidden="true"></div>' : '') +
           '<div class="crew-coord-top">' +
-            '<div class="crew-avatar' + (doing.length ? "" : " idle") + '" style="--rc:#38bdf8;">' + renderCrewCharacterSvg("coordinator", doing.length ? "doing" : "idle") + '</div>' +
+            '<div class="crew-avatar' + (doing.length ? "" : " idle") + '" style="--rc:var(--role-coordinator);">' + renderCrewCharacterSvg("coordinator", doing.length ? "doing" : "idle") + '</div>' +
             '<div>' +
-              '<span class="crew-role-pill" style="--rc:#38bdf8;">Studio Coordinator</span>' +
+              '<span class="crew-role-pill" style="--rc:var(--role-coordinator);">Studio Coordinator</span>' +
               '<div style="font-weight:700;font-size:13px;margin-top:4px;">' +
-                (doing.length ? "Delegating " + doing.length + " parallel stream(s)" : "Standby — Ready to Dispatch") +
+                (doing.length ? "Delegating " + doing.length + " parallel stream(s)" : "Standby: Ready to Dispatch") +
               '</div>' +
             '</div>' +
           '</div>' +
-          '<div style="font-size:11.5px;color:var(--muted);line-height:1.4;">' + esc(cat.coordinator.description) + '</div>' +
-          '<button type="button" class="btn-sm" id="copyParallelDispatchBtn">Copy Next Parallel Command</button>' +
+          '<div style="font-size:12px;color:var(--muted);line-height:1.4;">' + esc(cat.coordinator.description) + '</div>' +
+          '<button type="button" class="btn-sm" id="copyParallelDispatchBtn">' + (isTech ? "Copy next --parallel CLI" : "Copy Next Parallel Prompt") + '</button>' +
         '</article>';
 
       const workersHtml = doing.length
         ? doing.map((t) => {
             const worker = t.assignedTo || "Main Agent";
             const rMeta = getClientSpecialistMeta(t);
+            const rcVar = getRoleCssVar(rMeta.id);
             const stale = isElapsedStale(t.startedAt);
             const files = Array.isArray(t.files) ? t.files : [];
-            return '<article class="crew-card' + (stale ? " stale" : "") + '" style="--rc:' + esc(rMeta.color) + '" data-role-color="' + esc(rMeta.color) + '" data-open-task="' + esc(t.ref) + '">' +
-              '<div class="crew-port in" style="border-color:' + esc(rMeta.color) + '"></div>' +
+            return '<article class="crew-card' + (stale ? " stale" : "") + '" style="--rc:' + rcVar + '" data-role-color="' + rcVar + '" data-open-task="' + esc(t.ref) + '" aria-label="Active specialist ' + esc(rMeta.shortLabel) + ' working on ' + esc(t.title) + '. Press Enter to inspect">' +
+              '<div class="crew-port in" style="border-color:' + rcVar + '" aria-hidden="true"></div>' +
               '<div class="crew-card-top">' +
-                '<div class="crew-avatar sm" style="--rc:' + esc(rMeta.color) + '">' + renderCrewCharacterSvg(rMeta.id, stale ? "stale" : "doing") + '</div>' +
+                '<div class="crew-avatar sm" style="--rc:' + rcVar + '">' + renderCrewCharacterSvg(rMeta.id, stale ? "stale" : "doing") + '</div>' +
                 '<div style="flex:1;min-width:0;">' +
                   '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
-                    '<span class="crew-role-pill" style="--rc:' + esc(rMeta.color) + '">' + esc(rMeta.shortLabel) + '</span>' +
+                    '<span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.shortLabel) + '</span>' +
                     '<span class="worker-timer" data-started-at="' + esc(t.startedAt || "") + '">' + formatElapsed(t.startedAt) + '</span>' +
                   '</div>' +
-                  '<div style="font-size:11.5px;font-weight:700;margin-top:3px;color:var(--text);">' + esc(worker) + (stale ? ' <span class="crew-stale-badge">Stale</span>' : '') + '</div>' +
+                  '<div style="font-size:12px;font-weight:700;margin-top:3px;color:var(--text);">' + esc(worker) + (stale ? ' <span class="crew-stale-badge">Stale</span>' : '') + '</div>' +
                 '</div>' +
               '</div>' +
               '<div class="worker-task-title">' + esc(t.title) + '</div>' +
@@ -1670,29 +2041,34 @@ ${renderStudioStyles()}
               '<div class="crew-files-row">' +
                 (files.length
                   ? files.slice(0, 3).map((f) => '<span class="crew-file-chip">' + esc(f) + '</span>').join("") + (files.length > 3 ? '<span class="crew-file-chip">+' + (files.length - 3) + ' more</span>' : '')
-                  : '<span class="crew-file-chip warn">No files[] lock</span>') +
+                  : '<span class="crew-file-chip warn">No file lock listed</span>') +
               '</div>' +
             '</article>';
           }).join("")
         : '<div class="crew-standby">' +
-            '<span>No specialists active right now. Coordinator runs <code>node studio.mjs next --parallel</code> to assign non-overlapping files to your 12-role engineering crew.</span>' +
+            '<span>' + (isTech ? 'No specialists active. Run <code>node studio.mjs next --parallel</code> to assign non-overlapping files.' : 'No specialists active right now. When parallel work starts, each assigned role appears here with live elapsed time.') + '</span>' +
             '<span class="gate-tag done">File-Lock Guard Ready</span>' +
           '</div>';
 
+      const visibleFailed = crewShowAllFailed ? failed : failed.slice(0, 3);
       const failedHtml = failed.length
         ? '<div class="crew-failed-strip">' +
-            '<div style="font-size:12px;font-weight:700;color:var(--failed);">Failed Tasks Awaiting Recovery (' + failed.length + ')</div>' +
-            failed.slice(0, 3).map((t) => {
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<div style="font-size:12.5px;font-weight:700;color:var(--failed);">Failed Tasks Awaiting Recovery (' + failed.length + ')</div>' +
+              (failed.length > 3 ? '<button type="button" class="btn-sm" id="toggleAllFailedBtn">' + (crewShowAllFailed ? "Show top 3" : "Show all " + failed.length + " failed") + '</button>' : '') +
+            '</div>' +
+            visibleFailed.map((t) => {
               const rMeta = getClientSpecialistMeta(t);
+              const rcVar = getRoleCssVar(rMeta.id);
               const lastFail = (t.log || []).slice().reverse().find((l) => l.action === "fail");
-              return '<div class="crew-failed-card" data-open-task="' + esc(t.ref) + '">' +
-                '<div style="display:flex;align-items:center;gap:9px;">' +
-                  '<div class="crew-avatar sm" style="--rc:#ef4444">' + renderCrewCharacterSvg(rMeta.id, "failed") + '</div>' +
-                  '<div><strong>' + esc(t.ref) + '</strong> <span class="crew-role-pill" style="--rc:' + esc(rMeta.color) + '">' + esc(rMeta.shortLabel) + '</span>' +
-                  '<div style="font-size:11.5px;color:var(--failed);">' + esc(lastFail ? lastFail.note : "Task stalled — click to copy retry prompt") + '</div></div>' +
-                '</div>' +
+              return '<button type="button" class="crew-failed-card" data-open-task="' + esc(t.ref) + '">' +
+                '<span style="display:flex;align-items:center;gap:9px;min-width:0;">' +
+                  '<span class="crew-avatar sm" style="--rc:var(--failed)">' + renderCrewCharacterSvg(rMeta.id, "failed") + '</span>' +
+                  '<span style="min-width:0;"><strong>' + esc(t.ref) + '</strong> <span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.shortLabel) + '</span>' +
+                  '<span style="display:block;font-size:12px;color:var(--failed);margin-top:2px;">' + esc(lastFail ? lastFail.note : "Task stalled: inspect to copy retry prompt") + '</span></span>' +
+                '</span>' +
                 '<span class="btn-sm primary">Inspect &amp; Retry</span>' +
-              '</div>';
+              '</button>';
             }).join("") +
           '</div>'
         : "";
@@ -1700,8 +2076,9 @@ ${renderStudioStyles()}
       const rosterHtml = crewRosterOpen
         ? '<div class="crew-roster-grid">' + cat.roles.map((r) => {
             const busyCount = doing.filter((t) => getClientSpecialistMeta(t).id === r.id).length;
-            return '<div class="crew-roster-card" style="--rc:' + esc(r.color) + '">' +
-              '<div class="crew-avatar sm' + (busyCount ? "" : " idle") + '" style="--rc:' + esc(r.color) + '">' + renderCrewCharacterSvg(r.id, busyCount ? "doing" : "idle") + '</div>' +
+            const rcVar = getRoleCssVar(r.id);
+            return '<div class="crew-roster-card" style="--rc:' + rcVar + '">' +
+              '<div class="crew-avatar sm' + (busyCount ? "" : " idle") + '" style="--rc:' + rcVar + '">' + renderCrewCharacterSvg(r.id, busyCount ? "doing" : "idle") + '</div>' +
               '<div>' +
                 '<div class="crew-roster-title">' + esc(r.label) + (busyCount ? ' <span class="gate-tag doing">' + busyCount + ' busy</span>' : '') + '</div>' +
                 '<div class="crew-roster-desc">' + esc(r.description) + '</div>' +
@@ -1712,13 +2089,21 @@ ${renderStudioStyles()}
 
       box.innerHTML = headerHtml +
         '<div class="crew-stage" id="crewStage">' +
-          '<svg class="crew-beam-svg" id="crewBeamSvg"></svg>' +
+          '<svg class="crew-beam-svg" id="crewBeamSvg" aria-hidden="true"></svg>' +
           coordCardHtml +
           '<div class="crew-workers">' + workersHtml + '</div>' +
         '</div>' +
         failedHtml +
         rosterHtml;
 
+      const collapseBtn = document.getElementById("collapseCrewArenaBtn");
+      if (collapseBtn) {
+        collapseBtn.addEventListener("click", () => {
+          crewArenaExpanded = false;
+          crewRosterOpen = false;
+          renderSubagentMonitor();
+        });
+      }
       const rosterBtn = document.getElementById("toggleCrewRosterBtn");
       if (rosterBtn) {
         rosterBtn.addEventListener("click", () => {
@@ -1726,10 +2111,19 @@ ${renderStudioStyles()}
           renderSubagentMonitor();
         });
       }
+      const allFailedBtn = document.getElementById("toggleAllFailedBtn");
+      if (allFailedBtn) {
+        allFailedBtn.addEventListener("click", () => {
+          crewShowAllFailed = !crewShowAllFailed;
+          renderSubagentMonitor();
+        });
+      }
       const dispatchBtn = document.getElementById("copyParallelDispatchBtn");
       if (dispatchBtn) {
-        dispatchBtn.addEventListener("click", (e) => copyText("node studio.mjs next --parallel", e.target));
+        const dispatchCmd = isTech ? "node studio.mjs next --parallel" : "Please run node studio.mjs next --parallel to start the next safe batch of non-overlapping tasks.";
+        dispatchBtn.addEventListener("click", (e) => copyText(dispatchCmd, e.target));
       }
+      bindKeyboardActivation(box, "article[data-open-task]");
       box.querySelectorAll("[data-open-task]").forEach((el) => {
         el.addEventListener("click", () => openTaskDrawer(el.dataset.openTask));
       });
@@ -1774,7 +2168,8 @@ ${renderStudioStyles()}
 
     function renderKanban() {
       renderSubagentMonitor();
-      const q = (document.getElementById("globalSearch").value || "").trim().toLowerCase();
+      const qRaw = (document.getElementById("globalSearch").value || "").trim();
+      const q = qRaw.toLowerCase();
       const pVal = document.getElementById("filterPhase").value;
       const lVal = document.getElementById("filterLayer").value;
       const fVal = document.getElementById("filterFeature").value;
@@ -1785,7 +2180,7 @@ ${renderStudioStyles()}
       const prevMap = loadJsonStore(KANBAN_STATE_KEY, {});
       const nextMap = {};
 
-      const filtered = DATA.tasks.filter((t) => {
+      const baseFiltered = DATA.tasks.filter((t) => {
         if (pVal !== "all" && String(t.phase || 1) !== pVal) return false;
         if (lVal !== "all" && t.layer !== lVal) return false;
         if (fVal !== "all" && t.feature !== fVal) return false;
@@ -1799,35 +2194,89 @@ ${renderStudioStyles()}
         return true;
       });
 
-      const counts = {
-        todo: filtered.filter((t) => t.status === "todo").length,
-        doing: filtered.filter((t) => t.status === "doing").length,
-        done: filtered.filter((t) => t.status === "done").length,
-        failed: filtered.filter((t) => t.status === "failed").length,
-      };
-      const pct = filtered.length ? Math.round((counts.done / filtered.length) * 100) : 0;
+      const filtered = selectedKanbanStatus === "all"
+        ? baseFiltered
+        : baseFiltered.filter((t) => t.status === selectedKanbanStatus);
 
-      document.getElementById("kanbanStats").innerHTML =
-        '<div class="stat-card"><strong style="color:var(--todo)">' + counts.todo + '</strong><span>Task Created</span></div>' +
-        '<div class="stat-card"><strong style="color:var(--doing)">' + counts.doing + '</strong><span>In Progress</span></div>' +
-        '<div class="stat-card"><strong style="color:var(--done)">' + counts.done + '</strong><span>Task Done</span></div>' +
-        '<div class="stat-card"><strong style="color:var(--failed)">' + counts.failed + '</strong><span>Task Failed</span></div>';
+      const bannerEl = document.getElementById("kanbanSearchBanner");
+      if (bannerEl) {
+        bannerEl.innerHTML = searchBannerHtml(qRaw, baseFiltered.length);
+        bindSearchBannerClear(bannerEl);
+      }
+
+      const extraBtn = document.getElementById("toggleExtraFiltersBtn");
+      const extraGroup = document.getElementById("extraFilterGroup");
+      if (extraBtn && extraGroup) {
+        const extraActiveCount = [lVal, wVal, kVal].filter((v) => v !== "all").length;
+        const showExtra = extraFiltersOpen || extraActiveCount > 0;
+        extraGroup.style.display = showExtra ? "inline-flex" : "none";
+        extraBtn.setAttribute("aria-expanded", showExtra ? "true" : "false");
+        extraBtn.classList.toggle("active", showExtra);
+        extraBtn.textContent = extraActiveCount > 0 ? "More Filters (" + extraActiveCount + ")" : (showExtra ? "Fewer Filters" : "More Filters");
+      }
+
+      const counts = {
+        todo: baseFiltered.filter((t) => t.status === "todo").length,
+        doing: baseFiltered.filter((t) => t.status === "doing").length,
+        done: baseFiltered.filter((t) => t.status === "done").length,
+        failed: baseFiltered.filter((t) => t.status === "failed").length,
+      };
+      const pct = baseFiltered.length ? Math.round((counts.done / baseFiltered.length) * 100) : 0;
+
+      const statsEl = document.getElementById("kanbanStats");
+      const statDefs = [
+        { id: "todo", label: "Task Created", varName: "--todo", val: counts.todo },
+        { id: "doing", label: "In Progress", varName: "--doing", val: counts.doing },
+        { id: "done", label: "Task Done", varName: "--done", val: counts.done },
+        { id: "failed", label: "Task Failed", varName: "--failed", val: counts.failed },
+      ];
+      statsEl.innerHTML = statDefs.map((s) => {
+        const active = selectedKanbanStatus === s.id;
+        return '<button type="button" class="stat-card ' + (active ? "active" : "") + '" data-stat-status="' + s.id + '" aria-pressed="' + (active ? "true" : "false") + '">' +
+          '<strong style="color:var(' + s.varName + ')">' + s.val + '</strong>' +
+          '<span>' + s.label + (active ? ' (Filtered)' : '') + '</span>' +
+        '</button>';
+      }).join("");
+      statsEl.querySelectorAll("[data-stat-status]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const st = b.dataset.statStatus;
+          selectedKanbanStatus = selectedKanbanStatus === st ? "all" : st;
+          renderKanban();
+        });
+      });
 
       document.getElementById("kanbanProgress").innerHTML =
-        '<div class="progress-meta"><span>Completion Progress</span><span>' + counts.done + '/' + filtered.length + ' done</span></div>' +
+        '<div class="progress-meta"><span>Completion Progress</span><span>' + counts.done + '/' + baseFiltered.length + ' done</span></div>' +
         '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%"></div></div>';
 
-      const cols = [
+      const colsEl = document.getElementById("kanbanCols");
+      if (DATA.tasks.length === 0) {
+        colsEl.innerHTML = renderEmptyGuideCard(
+          "No Implementation Tasks Yet",
+          "Tasks appear automatically after Stage 1 Planning creates atomic work items in .studio/tasks.json.",
+          "Please break our approved PRD features into atomic non-overlapping tasks in .studio/tasks.json, then run node studio.mjs board."
+        );
+        return;
+      }
+
+      if (filtered.length === 0) {
+        colsEl.innerHTML = '<div class="node-card" style="grid-column:1/-1;">No tasks match the active filters or search query. <button type="button" class="btn-sm" id="kanbanClearInlineBtn" style="margin-left:8px;">Reset Filters</button></div>';
+        const clr = document.getElementById("kanbanClearInlineBtn");
+        if (clr) clr.addEventListener("click", () => document.getElementById("resetFilters").click());
+        return;
+      }
+
+      const allCols = [
         { key: "todo", title: "Task Created", cls: "k-col-todo" },
         { key: "doing", title: "In Progress", cls: "k-col-doing" },
         { key: "done", title: "Task Done", cls: "k-col-done" },
         { key: "failed", title: "Task Failed", cls: "k-col-failed" },
       ];
+      const visibleCols = selectedKanbanStatus === "all" ? allCols : allCols.filter((c) => c.key === selectedKanbanStatus);
 
       DATA.tasks.forEach((t) => { nextMap[t.ref] = t.status; });
 
-      const colsEl = document.getElementById("kanbanCols");
-      colsEl.innerHTML = cols.map((c) => {
+      colsEl.innerHTML = visibleCols.map((c) => {
         const list = filtered.filter((t) => t.status === c.key);
         return '<div class="k-col ' + c.cls + '">' +
           '<div class="k-col-head"><span>' + c.title + '</span><span>' + list.length + '</span></div>' +
@@ -1836,26 +2285,28 @@ ${renderStudioStyles()}
             const moved = prevMap[t.ref] && prevMap[t.ref] !== t.status;
             const lastFail = (t.log || []).slice().reverse().find((l) => l.action === "fail");
             const rMeta = getClientSpecialistMeta(t);
+            const rcVar = getRoleCssVar(rMeta.id);
             const fileCnt = Array.isArray(t.files) ? t.files.length : 0;
-            return '<article class="k-card ' + esc(t.status) + (moved ? " just-moved" : "") + '" data-open-task="' + esc(t.ref) + '">' +
+            return '<article class="k-card ' + esc(t.status) + (moved ? " just-moved" : "") + '" data-open-task="' + esc(t.ref) + '" aria-label="Task: ' + esc(t.title) + ', ' + esc(c.title) + '. Press Enter for details">' +
               '<div class="k-card-top"><span class="ref-txt">' + esc(t.ref) + '</span><span class="layer-tag">' + esc(t.layer) + '</span></div>' +
               '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:6px;">' +
-                '<span class="crew-role-pill" style="--rc:' + esc(rMeta.color) + '">' + esc(rMeta.shortLabel) + '</span>' +
+                '<span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.shortLabel) + '</span>' +
                 (t.kind === "revision" ? '<span class="rev-chip">Revision</span>' : '') +
-                (t.assignedTo ? '<span class="worker-badge" style="margin:0;"><span class="dot ' + esc(t.status) + '"></span><span>' + esc(t.assignedTo) + '</span></span>' : '') +
+                (t.assignedTo ? '<span class="worker-pill"><span class="dot ' + esc(t.status) + '" aria-hidden="true"></span><span>' + esc(t.assignedTo) + '</span></span>' : '') +
                 (t.exclusive ? '<span class="rev-chip">Exclusive Lock</span>' : '') +
               '</div>' +
-              '<h4>' + formatMdInline(t.title, q) + '</h4>' +
-              (t.status === "failed" ? '<div class="k-fail-banner">' + esc(lastFail ? lastFail.note : "Stalled — needs a fix & retry to In Progress") + '</div>' : '') +
+              '<h3>' + formatMdInline(t.title, q) + '</h3>' +
+              (t.status === "failed" ? '<div class="k-fail-banner">' + esc(lastFail ? lastFail.note : "Stalled: needs a fix & retry to In Progress") + '</div>' : '') +
               (hasNote ? '<div class="user-note-pill" style="margin:0 0 6px;">Your note attached</div>' : '') +
               '<div class="k-card-foot"><span>Phase ' + esc(t.phase) + ' · ' + esc(featMap.get(t.feature) || t.feature) + '</span><span>' + (fileCnt > 0 ? fileCnt + ' file(s) · ' : '') + (t.acceptanceCriteria?.length || 0) + ' checks</span></div>' +
             '</article>';
-          }).join("") : '<div class="brand-sub">No tasks.</div>') +
+          }).join("") : '<div class="brand-sub">No tasks in ' + esc(c.title) + '.</div>') +
         '</div>';
       }).join("");
 
       saveJsonStore(KANBAN_STATE_KEY, nextMap);
 
+      bindKeyboardActivation(colsEl, "[data-open-task]");
       colsEl.querySelectorAll("[data-open-task]").forEach((el) => {
         el.addEventListener("click", () => openTaskDrawer(el.dataset.openTask));
       });
@@ -1883,21 +2334,24 @@ ${renderStudioStyles()}
       }
       const key = "design:screen-" + page.id;
       const label = "Stitch Screen: " + (page.title || page.id) + " (" + (page.deviceType || "SCREEN") + ")";
-      const savedVal = getNoteText(key);
+      const savedNotes = loadNotes();
+      const hasSaved = Boolean(savedNotes[key]);
+      const val = getNoteText(key);
       bar.style.display = "block";
       bar.innerHTML =
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-          '<strong>Revision Note — ' + esc(label) + '</strong>' +
-          '<span class="gate-tag note">' + (savedVal ? "Saved" : "Draft") + '</span>' +
+          '<strong>Revision Note: ' + esc(label) + '</strong>' +
+          '<span class="gate-tag note">' + (hasSaved ? "Saved" : "Draft") + '</span>' +
         '</div>' +
-        '<textarea class="prd-note-input" id="designModalNoteInput" placeholder="Describe layout, copy, or component fixes for this Stitch screen...">' + esc(savedVal) + '</textarea>' +
+        '<textarea class="prd-note-input" id="designModalNoteInput" aria-label="Revision note for ' + esc(label) + '" placeholder="Describe layout, copy, or component fixes for this Stitch screen...">' + esc(val) + '</textarea>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
           '<button type="button" class="btn-sm primary" id="designModalSaveNoteBtn">Save Note</button>' +
           '<button type="button" class="btn-sm" id="designModalCopyNoteBtn">Copy Correction for AI</button>' +
-          (savedVal ? '<button type="button" class="btn-sm" id="designModalDelNoteBtn">Delete</button>' : '') +
+          (hasSaved ? '<button type="button" class="btn-sm" id="designModalDelNoteBtn">Delete</button>' : '') +
         '</div>';
 
       const inp = document.getElementById("designModalNoteInput");
+      if (inp) inp.addEventListener("input", () => draftNotesMap.set(key, inp.value));
       document.getElementById("designModalSaveNoteBtn").addEventListener("click", () => {
         saveNote(key, label, inp ? inp.value : "");
         renderDesignModalNotePanel(page);
@@ -1950,23 +2404,35 @@ ${renderStudioStyles()}
       const body = document.getElementById("designModalBody");
       body.innerHTML = "";
       if (curPage.html) {
+        const w = curPage.deviceType === "MOBILE" ? Math.min(430, (Number(curPage.width) || 390) + 24) : Math.min(1180, Number(curPage.width) || 1280);
+        const h = Number(curPage.height) || 844;
         const frame = document.createElement("iframe");
         frame.className = "design-modal-iframe";
         frame.setAttribute("sandbox", "allow-scripts");
-        frame.style.width = (curPage.deviceType === "MOBILE" ? Math.min(430, curPage.width + 24) : Math.min(1180, curPage.width)) + "px";
+        frame.setAttribute("title", (curPage.title || curPage.id || "Design") + " prototype preview");
+        frame.setAttribute("width", String(w));
+        frame.setAttribute("height", String(h));
+        frame.style.width = "min(100%, " + w + "px)";
         frame.srcdoc = curPage.html;
         body.appendChild(frame);
       } else if (curPage.imagePath) {
         const img = document.createElement("img");
         img.src = curPage.imagePath;
         img.alt = curPage.title || "Design Preview";
+        img.setAttribute("width", String(Number(curPage.width) || 800));
+        img.setAttribute("height", String(Number(curPage.height) || 600));
         img.style.maxWidth = "100%";
-        img.style.borderRadius = "10px";
+        img.style.height = "auto";
+        img.style.borderRadius = "var(--r-md)";
         body.appendChild(img);
       } else {
         body.innerHTML = '<div class="drawer-box">Prototype HTML file is not available in .stitch/designs/.</div>';
       }
-      document.getElementById("designModalBackdrop").classList.add("open");
+      const backdrop = document.getElementById("designModalBackdrop");
+      backdrop.classList.add("open");
+      if (!activeDialogTrap || activeDialogTrap.backdrop !== backdrop) {
+        activateDialogTrap(backdrop, closeDesignModal);
+      }
     }
 
     function stepDesignModal(delta) {
@@ -1982,6 +2448,21 @@ ${renderStudioStyles()}
       document.getElementById("designModalBody").innerHTML = "";
       const bar = document.getElementById("designModalNoteBar");
       if (bar) { bar.style.display = "none"; bar.innerHTML = ""; }
+      releaseDialogTrap();
+    }
+
+    function rescaleDesignCardIframes() {
+      const container = document.getElementById("designContainer");
+      if (!container) return;
+      container.querySelectorAll("iframe.design-iframe-scaler[data-design-width]").forEach((iframe) => {
+        const slot = iframe.parentElement;
+        if (!slot) return;
+        const w = Number(iframe.dataset.designWidth) || 390;
+        const dev = iframe.dataset.deviceType || "MOBILE";
+        const availW = Math.max(240, (slot.clientWidth || 300) - 16);
+        const scale = dev === "DESKTOP" ? Math.min(0.32, availW / w) : Math.min(0.78, availW / w);
+        iframe.style.transform = "scale(" + scale.toFixed(3) + ")";
+      });
     }
 
     function renderDesignView() {
@@ -2007,13 +2488,13 @@ ${renderStudioStyles()}
       const headerHtml =
         '<div class="hero-card">' +
           '<div>' +
-            '<h2 style="margin:0;font-size:18px;">Stitch Design Prototype — ' + esc(DATA.project) + '</h2>' +
+            '<h2 style="margin:0;font-size:18px;">Stitch Design Prototype: ' + esc(DATA.project) + '</h2>' +
             '<div style="font-size:13px;color:var(--muted);margin-top:4px;">All design pages generated in Stage 2A are loaded automatically from the .stitch/designs/ folder.</div>' +
           '</div>' +
           '<div class="pill-row">' +
             '<div class="segmented" role="group" aria-label="Design subtabs">' +
-              '<button type="button" data-design-tab="screens" class="' + (designSubTab === "screens" ? "active" : "") + '">All Pages (' + pages.length + ')</button>' +
-              '<button type="button" data-design-tab="system" class="' + (designSubTab === "system" ? "active" : "") + '">Design System</button>' +
+              '<button type="button" data-design-tab="screens" class="' + (designSubTab === "screens" ? "active" : "") + '" aria-pressed="' + (designSubTab === "screens" ? "true" : "false") + '">All Pages (' + pages.length + ')</button>' +
+              '<button type="button" data-design-tab="system" class="' + (designSubTab === "system" ? "active" : "") + '" aria-pressed="' + (designSubTab === "system" ? "true" : "false") + '">Design System</button>' +
             '</div>' +
             stitchLink +
           '</div>' +
@@ -2062,7 +2543,7 @@ ${renderStudioStyles()}
           const ccTotal = (dc.contrastChecks || []).length;
           const ccPass = (dc.contrastChecks || []).filter((c) => c.passesAA).length;
           const issuesHtml = allIssues.length
-            ? '<details><summary style="cursor:pointer;font-size:12.5px;font-weight:600;">View ' + allIssues.length + ' design finding(s)</summary>' +
+            ? '<details><summary style="font-size:12.5px;font-weight:600;">View ' + allIssues.length + ' design finding(s)</summary>' +
                 '<ul class="prd-check-issues">' + allIssues.map((it) => '<li>' + esc(it) + '</li>').join("") + '</ul></details>'
             : '';
           dcBanner = '<div class="prd-check-banner ' + (dc.ready ? "ready" : dc.ok ? "warn" : "error") + '" style="margin-bottom:14px;">' +
@@ -2092,7 +2573,7 @@ ${renderStudioStyles()}
                 '<div class="design-swatch-color" style="background:' + esc(sw.hex) + '"></div>' +
                 '<div class="design-swatch-meta">' +
                   '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong>' + esc(sw.name) + '</strong><code>' + esc(sw.hex) + '</code></div>' +
-                  (sw.role ? '<div style="color:var(--muted);font-size:11.5px;">' + esc(sw.role) + '</div>' : '') +
+                  (sw.role ? '<div style="color:var(--muted);font-size:12px;">' + esc(sw.role) + '</div>' : '') +
                   badgeHtml +
                 '</div>' +
               '</div>';
@@ -2100,7 +2581,11 @@ ${renderStudioStyles()}
           : '';
 
         if (!DATA.designMd) {
-          container.innerHTML = headerHtml + syncBannerHtml + dcBanner + '<article class="doc-box"><p>No DESIGN.md file found yet. Run <code>node studio.mjs design --init</code> in Stage 1.6.</p></article>';
+          container.innerHTML = headerHtml + syncBannerHtml + dcBanner + renderEmptyGuideCard(
+            "No DESIGN.md Found Yet",
+            "Create a brand and UI direction guide before generating Stitch prototype screens.",
+            "Please create DESIGN.md for this project using node studio.mjs design --init and fill all 8 anti-slop sections."
+          );
         } else {
           const parsedDesign = parsePrdSectionsClient(DATA.designMd);
           const dSections = parsedDesign.sections;
@@ -2118,7 +2603,7 @@ ${renderStudioStyles()}
               '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(sec.rawTitle) + '</span>' +
               '<span class="prd-toc-badges">' +
                 (hits > 0 ? '<span class="gate-tag note">' + hits + '</span>' : '') +
-                (hasNote ? '<span class="prd-dot-note" title="Has your revision note"></span>' : '') +
+                (hasNote ? '<span class="prd-dot-note" title="Has your revision note" aria-label="Has note"></span>' : '') +
               '</span>' +
             '</button>';
           }).join("");
@@ -2168,9 +2653,9 @@ ${renderStudioStyles()}
 
           const dRevs = Array.isArray(DATA.designRevisions) ? DATA.designRevisions : [];
           const dRevHtml = dRevs.length
-            ? '<details class="prd-history-box"><summary style="cursor:pointer;font-weight:700;">DESIGN.md Revision Log (' + dRevs.length + ')</summary>' +
+            ? '<details class="prd-history-box"><summary style="font-weight:700;">DESIGN.md Revision Log (' + dRevs.length + ')</summary>' +
                 '<ul style="margin:8px 0 0;padding-left:18px;color:var(--muted);">' +
-                  dRevs.slice(-15).reverse().map((r) => '<li><strong>' + esc(r.target) + '</strong> (' + esc(r.action) + ') — ' + esc(r.note || r.at) + '</li>').join("") +
+                  dRevs.slice(-15).reverse().map((r) => '<li><strong>' + esc(r.target) + '</strong> (' + esc(r.action) + '): ' + esc(r.note || r.at) + '</li>').join("") +
                 '</ul></details>'
             : '';
 
@@ -2212,11 +2697,12 @@ ${renderStudioStyles()}
         });
         const filterButtonsHtml = pages.length
           ? '<div class="design-filter-bar">' +
-              ["ALL", "DESKTOP", "MOBILE", "TABLET"].filter((d) => d === "ALL" || devCounts[d] > 0).map((d) =>
-                '<button type="button" class="design-filter-btn ' + (selectedDesignDevice === d ? "active" : "") + '" data-design-device="' + d + '">' +
+              ["ALL", "DESKTOP", "MOBILE", "TABLET"].filter((d) => d === "ALL" || devCounts[d] > 0).map((d) => {
+                const act = selectedDesignDevice === d;
+                return '<button type="button" class="design-filter-btn ' + (act ? "active" : "") + '" data-design-device="' + d + '" aria-pressed="' + (act ? "true" : "false") + '">' +
                   esc(d + " (" + devCounts[d] + ")") +
-                '</button>'
-              ).join("") +
+                '</button>';
+              }).join("") +
             '</div>'
           : '';
 
@@ -2243,7 +2729,13 @@ ${renderStudioStyles()}
                 '</div>' +
               '</article>';
             }).join("") + '</div>'
-          : '<div class="drawer-box">' + (pages.length ? 'No Stitch screens match the active filter.' : 'No design pages in .stitch/designs/ yet. When Stage 2A runs, the AI automatically downloads all screens from Stitch MCP so they appear here right away.') + '</div>';
+          : (pages.length
+              ? '<div class="drawer-box">No Stitch screens match the active filter.</div>'
+              : renderEmptyGuideCard(
+                  "No Design Pages in .stitch/designs/ Yet",
+                  "When Stage 2A runs, the AI sends DESIGN.md to Stitch MCP and downloads interactive prototype screens here.",
+                  "Please verify DESIGN.md and generate all Stitch prototype screens in Stage 2A, download them to .stitch/designs/, and run node studio.mjs board."
+                ));
 
         container.innerHTML = headerHtml + syncBannerHtml + filterButtonsHtml + cardsHtml;
 
@@ -2252,14 +2744,21 @@ ${renderStudioStyles()}
           if (!slot) return;
           if (p.html) {
             const w = Number(p.width) || 390;
-            const availW = Math.max(260, (slot.clientWidth || 300) - 16);
-            const scale = p.deviceType === "DESKTOP" ? Math.min(0.32, availW / w) : Math.min(0.78, availW / w);
+            const h = Math.max(820, Number(p.height) || 900);
+            const availW = Math.max(240, (slot.clientWidth || 300) - 16);
+            const dev = p.deviceType || "MOBILE";
+            const scale = dev === "DESKTOP" ? Math.min(0.32, availW / w) : Math.min(0.78, availW / w);
             const iframe = document.createElement("iframe");
             iframe.className = "design-iframe-scaler";
             iframe.setAttribute("sandbox", "allow-scripts");
             iframe.setAttribute("loading", "lazy");
+            iframe.setAttribute("title", (p.title || p.id || "Screen") + " thumbnail preview");
+            iframe.setAttribute("width", String(w));
+            iframe.setAttribute("height", String(h));
+            iframe.dataset.designWidth = String(w);
+            iframe.dataset.deviceType = dev;
             iframe.style.width = w + "px";
-            iframe.style.height = Math.max(820, Number(p.height) || 900) + "px";
+            iframe.style.height = h + "px";
             iframe.style.transform = "scale(" + scale.toFixed(3) + ")";
             iframe.srcdoc = p.html;
             slot.appendChild(iframe);
@@ -2267,7 +2766,9 @@ ${renderStudioStyles()}
             const img = document.createElement("img");
             img.className = "design-preview-img";
             img.src = p.imagePath;
-            img.alt = p.title || "Screen";
+            img.alt = p.title || "Screen preview";
+            img.setAttribute("width", String(Number(p.width) || 390));
+            img.setAttribute("height", String(Number(p.height) || 340));
             slot.appendChild(img);
           } else {
             slot.innerHTML = '<div class="design-empty-preview"><strong>' + esc(p.title) + '</strong><span>Prototype HTML has not been downloaded to .stitch/designs/ yet.</span></div>';
@@ -2397,7 +2898,7 @@ ${renderStudioStyles()}
           closeList();
           closeQuote();
           const headers = parseTableCells(raw);
-          out.push("<table><thead><tr>" + headers.map((h) => "<th>" + formatMdInline(h, hq) + "</th>").join("") + "</tr></thead><tbody>");
+          out.push('<div class="table-scroll"><table><thead><tr>' + headers.map((h) => "<th>" + formatMdInline(h, hq) + "</th>").join("") + "</tr></thead><tbody>");
           i += 2;
           while (i < lines.length && lines[i].trim().startsWith("|")) {
             const cells = parseTableCells(lines[i]);
@@ -2405,7 +2906,7 @@ ${renderStudioStyles()}
             i++;
           }
           i--;
-          out.push("</tbody></table>");
+          out.push("</tbody></table></div>");
           continue;
         }
 
@@ -2424,7 +2925,7 @@ ${renderStudioStyles()}
         const h1 = /^#\\s+(.+)$/.exec(raw);
         if (h1 || h2 || h3 || h4) {
           closeList();
-          const tag = h1 ? "h1" : h2 ? "h2" : h3 ? "h3" : "h4";
+          const tag = h1 ? "h2" : h2 ? "h2" : h3 ? "h3" : "h4";
           const txt = (h1 || h2 || h3 || h4)[1];
           out.push("<" + tag + ">" + formatMdInline(txt, hq) + "</" + tag + ">");
           continue;
@@ -2433,8 +2934,8 @@ ${renderStudioStyles()}
         const taskMatch = /^\\s*[-*]\\s+\\[([ xX])\\]\\s+(.+)$/.exec(raw);
         if (taskMatch) {
           if (listMode !== "task") { closeList(); out.push('<ul class="task-list">'); listMode = "task"; }
-          const checked = taskMatch[1].toLowerCase() === "x" ? " checked" : "";
-          out.push('<li class="task-item"><input type="checkbox" disabled' + checked + ' /><span>' + formatMdInline(taskMatch[2], hq) + '</span></li>');
+          const checked = taskMatch[1].toLowerCase() === "x";
+          out.push('<li class="task-item"><span class="md-check' + (checked ? ' checked' : '') + '" aria-label="' + (checked ? 'Completed' : 'Pending') + '">' + (checked ? '&#10003;' : '&nbsp;') + '</span><span>' + formatMdInline(taskMatch[2], hq) + '</span></li>');
           continue;
         }
 
@@ -2520,23 +3021,25 @@ ${renderStudioStyles()}
     }
 
     function renderInlineNoteBlock(noteKey, noteLabel, openSet, placeholder) {
-      const savedVal = getNoteText(noteKey);
+      const savedNotes = loadNotes();
+      const hasSaved = Boolean(savedNotes[noteKey]);
+      const val = getNoteText(noteKey);
       const isOpen = openSet.has(noteKey);
       let html = "";
-      if (savedVal && !isOpen) {
-        html += '<div class="prd-saved-note"><strong>Revision Note:</strong> ' + esc(savedVal) + '</div>';
+      if (hasSaved && !isOpen) {
+        html += '<div class="prd-saved-note"><strong>Revision Note:</strong> ' + esc(savedNotes[noteKey].text) + '</div>';
       }
       if (isOpen) {
         html += '<div class="prd-inline-note-editor" data-inline-editor="' + esc(noteKey) + '">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-            '<strong>Revision Note — ' + esc(noteLabel) + '</strong>' +
-            '<span class="gate-tag note">' + (savedVal ? "Saved" : "Draft") + '</span>' +
+            '<strong>Revision Note: ' + esc(noteLabel) + '</strong>' +
+            '<span class="gate-tag note">' + (hasSaved ? "Saved" : "Draft") + '</span>' +
           '</div>' +
-          '<textarea class="prd-note-input" data-inline-input="' + esc(noteKey) + '" placeholder="' + esc(placeholder || "Write your revision instructions for AI...") + '">' + esc(savedVal) + '</textarea>' +
+          '<textarea class="prd-note-input" data-inline-input="' + esc(noteKey) + '" aria-label="Revision note for ' + esc(noteLabel) + '" placeholder="' + esc(placeholder || "Write your revision instructions for AI...") + '">' + esc(val) + '</textarea>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
             '<button type="button" class="btn-sm primary" data-inline-save="' + esc(noteKey) + '" data-inline-label="' + esc(noteLabel) + '">Save Note</button>' +
             '<button type="button" class="btn-sm" data-inline-copy="' + esc(noteKey) + '" data-inline-label="' + esc(noteLabel) + '">Copy Revision for AI</button>' +
-            (savedVal ? '<button type="button" class="btn-sm" data-inline-del="' + esc(noteKey) + '" data-inline-label="' + esc(noteLabel) + '">Delete</button>' : '') +
+            (hasSaved ? '<button type="button" class="btn-sm" data-inline-del="' + esc(noteKey) + '" data-inline-label="' + esc(noteLabel) + '">Delete</button>' : '') +
             '<button type="button" class="btn-sm" data-inline-close="' + esc(noteKey) + '">Close</button>' +
           '</div>' +
         '</div>';
@@ -2545,13 +3048,18 @@ ${renderStudioStyles()}
     }
 
     function bindInlineNoteActions(rootEl, openSet, rerenderFn, defaultCopyMsg) {
+      rootEl.querySelectorAll("[data-inline-input]").forEach((inp) => {
+        inp.addEventListener("input", () => {
+          draftNotesMap.set(inp.dataset.inlineInput, inp.value);
+        });
+      });
       rootEl.querySelectorAll("[data-inline-toggle]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const key = btn.dataset.inlineToggle;
           if (openSet.has(key)) openSet.delete(key);
           else openSet.add(key);
           rerenderFn();
-          const inp = rootEl.querySelector('[data-inline-input="' + key + '"]');
+          const inp = rootEl.querySelector('[data-inline-input="' + cssEscapeAttr(key) + '"]');
           if (inp) inp.focus();
         });
       });
@@ -2559,7 +3067,7 @@ ${renderStudioStyles()}
         btn.addEventListener("click", () => {
           const key = btn.dataset.inlineSave;
           const label = btn.dataset.inlineLabel;
-          const inp = rootEl.querySelector('[data-inline-input="' + key + '"]');
+          const inp = rootEl.querySelector('[data-inline-input="' + cssEscapeAttr(key) + '"]');
           saveNote(key, label, inp ? inp.value : "");
           openSet.delete(key);
           rerenderFn();
@@ -2569,7 +3077,7 @@ ${renderStudioStyles()}
         btn.addEventListener("click", () => {
           const key = btn.dataset.inlineCopy;
           const label = btn.dataset.inlineLabel;
-          const inp = rootEl.querySelector('[data-inline-input="' + key + '"]');
+          const inp = rootEl.querySelector('[data-inline-input="' + cssEscapeAttr(key) + '"]');
           const text = inp ? inp.value : "";
           saveNote(key, label, text);
           const msg = "[Correction " + label + "]: " + (text.trim() || defaultCopyMsg || "(Please revise this item)");
@@ -2617,7 +3125,7 @@ ${renderStudioStyles()}
           const allIssues = [].concat(chk.errors || []).concat(chk.warnings || []);
           const placeholderCount = (chk.placeholders || []).length;
           const issuesHtml = allIssues.length
-            ? '<details><summary style="cursor:pointer;font-size:12.5px;font-weight:600;">View ' + allIssues.length + ' completeness finding(s)</summary>' +
+            ? '<details><summary style="font-size:12.5px;font-weight:600;">View ' + allIssues.length + ' completeness finding(s)</summary>' +
                 '<ul class="prd-check-issues">' + allIssues.map((it) => '<li>' + esc(it) + '</li>').join("") + '</ul></details>'
             : '';
           bannerHtml = '<div class="prd-check-banner ' + statusCls + '">' +
@@ -2634,7 +3142,11 @@ ${renderStudioStyles()}
         }
 
         if (!DATA.prdMarkdown) {
-          bodyEl.innerHTML = bannerHtml + '<article class="doc-box"><p>No PRD.md document is available yet. Run <code>node studio.mjs init</code>.</p></article>';
+          bodyEl.innerHTML = bannerHtml + renderEmptyGuideCard(
+            "No PRD.md Document Found Yet",
+            "A 7-chapter Product Requirements Document captures business goals, scope, non-goals, and tech decisions before building.",
+            "Please initialize .studio/PRD.md using node studio.mjs init and interview me chapter by chapter."
+          );
           return;
         }
 
@@ -2658,8 +3170,8 @@ ${renderStudioStyles()}
             '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(sec.rawTitle) + '</span>' +
             '<span class="prd-toc-badges">' +
               (hits > 0 ? '<span class="gate-tag note">' + hits + '</span>' : '') +
-              (hasWarn ? '<span class="prd-dot-warn" title="Contains unresolved placeholders"></span>' : '') +
-              (hasNote ? '<span class="prd-dot-note" title="Has your revision note"></span>' : '') +
+              (hasWarn ? '<span class="prd-dot-warn" title="Contains unresolved placeholders" aria-label="Contains placeholders"></span>' : '') +
+              (hasNote ? '<span class="prd-dot-note" title="Has your revision note" aria-label="Has note"></span>' : '') +
             '</span>' +
           '</button>';
         }).join("");
@@ -2711,9 +3223,9 @@ ${renderStudioStyles()}
 
         const revs = Array.isArray(DATA.prdRevisions) ? DATA.prdRevisions : [];
         const revHtml = revs.length
-          ? '<details class="prd-history-box"><summary style="cursor:pointer;font-weight:700;">PRD Revision Log (' + revs.length + ')</summary>' +
+          ? '<details class="prd-history-box"><summary style="font-weight:700;">PRD Revision Log (' + revs.length + ')</summary>' +
               '<ul style="margin:8px 0 0;padding-left:18px;color:var(--muted);">' +
-                revs.slice(-15).reverse().map((r) => '<li><strong>' + esc(r.target) + '</strong> (' + esc(r.action) + ') — ' + esc(r.note || r.at) + '</li>').join("") +
+                revs.slice(-15).reverse().map((r) => '<li><strong>' + esc(r.target) + '</strong> (' + esc(r.action) + '): ' + esc(r.note || r.at) + '</li>').join("") +
               '</ul></details>'
           : '';
 
@@ -2748,7 +3260,11 @@ ${renderStudioStyles()}
       } else if (mode === "wiki") {
         bodyEl.className = "doc-box";
         if (!DATA.wikiPages.length) {
-          bodyEl.innerHTML = "<p>No wiki pages in .studio/wiki/ yet.</p>";
+          bodyEl.innerHTML = renderEmptyGuideCard(
+            "No Codebase Wiki Pages Yet",
+            "Codebase Wiki explains the architecture, modules, and flows in .studio/wiki/ so both founders and engineers share context.",
+            "Please scan this codebase and write overview architecture pages inside .studio/wiki/, then run node studio.mjs board."
+          );
           return;
         }
         if (activeWikiIndex >= DATA.wikiPages.length) activeWikiIndex = 0;
@@ -2769,16 +3285,48 @@ ${renderStudioStyles()}
       document.getElementById("drawerBody").innerHTML =
         '<div class="drawer-box"><strong>Plain-Language Explanation:</strong><p style="margin:6px 0 0">' + esc(opts.comment || "-") + '</p></div>' +
         (opts.extraHtml || "") +
-        noteEditorHtml(opts.noteKey, opts.noteLabel);
-      bindNoteEditor(opts.noteKey, opts.noteLabel);
+        (opts.hideNote ? "" : noteEditorHtml(opts.noteKey, opts.noteLabel));
+      if (!opts.hideNote) bindNoteEditor(opts.noteKey, opts.noteLabel);
       if (opts.onMount) opts.onMount();
-      document.getElementById("drawerBackdrop").classList.add("open");
+      const backdrop = document.getElementById("drawerBackdrop");
+      backdrop.classList.add("open");
+      if (!activeDialogTrap || activeDialogTrap.backdrop !== backdrop) {
+        activateDialogTrap(backdrop, closeDrawer);
+      }
+    }
+
+    function openHelpDrawer() {
+      openGenericDrawer({
+        ref: "FULLSTACK STUDIO GUIDE",
+        title: "Glossary & Keyboard Shortcuts",
+        comment: "Fullstack Studio organizes every build step visually. Switch between Plain View and Tech Details anytime in the top bar.",
+        hideNote: true,
+        extraHtml:
+          '<div class="drawer-box"><strong>Plain-Language Glossary:</strong>' +
+            '<ul style="margin:6px 0 0;padding-left:18px;display:grid;gap:6px;">' +
+              '<li><strong>PRD:</strong> The written blueprint describing business goals, features, and boundaries.</li>' +
+              '<li><strong>Roadmap:</strong> Feature-by-Phase matrix showing what gets built or revised in each phase.</li>' +
+              '<li><strong>Tech Stack:</strong> Connected map of frontend, server, database, and hosting choices.</li>' +
+              '<li><strong>ERD:</strong> Visual database map showing tables, columns, and table links (PK = unique ID, FK = link).</li>' +
+              '<li><strong>Kanban:</strong> Task board tracking To Do, In Progress, Done, and Failed recovery tasks.</li>' +
+              '<li><strong>Design:</strong> Interactive UI prototype screens synced from Stitch MCP plus design tokens.</li>' +
+            '</ul>' +
+          '</div>' +
+          '<div class="drawer-box"><strong>Keyboard Shortcuts:</strong>' +
+            '<div class="cli-row"><span>1 to 7</span><span>Switch views (PRD, Roadmap, Tech Stack, ERD, Kanban, Design, Wiki)</span></div>' +
+            '<div class="cli-row"><span>/</span><span>Focus project search</span></div>' +
+            '<div class="cli-row"><span>] or Ctrl+B</span><span>Show or hide right panel</span></div>' +
+            '<div class="cli-row"><span>Arrows / + / - / 0</span><span>Pan, zoom, or fit focused canvas</span></div>' +
+            '<div class="cli-row"><span>Escape</span><span>Close active drawer, modal, or mobile menu</span></div>' +
+          '</div>'
+      });
     }
 
     function openTaskDrawer(ref) {
       const t = DATA.tasks.find((x) => x.ref === ref);
       if (!t) return;
       const rMeta = getClientSpecialistMeta(t);
+      const rcVar = getRoleCssVar(rMeta.id);
       const files = Array.isArray(t.files) ? t.files : [];
       const logs = Array.isArray(t.log) ? t.log : [];
       const studioCmd = t.status === "todo"
@@ -2798,10 +3346,10 @@ ${renderStudioStyles()}
         noteLabel: "Task (" + t.ref + ") - " + t.title,
         extraHtml:
           '<div class="drawer-box" style="display:flex;align-items:center;gap:11px;">' +
-            '<div class="crew-avatar sm" style="--rc:' + esc(rMeta.color) + '">' + renderCrewCharacterSvg(rMeta.id, t.status) + '</div>' +
+            '<div class="crew-avatar sm" style="--rc:' + rcVar + '">' + renderCrewCharacterSvg(rMeta.id, t.status) + '</div>' +
             '<div style="flex:1;min-width:0;">' +
               '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-                '<span class="crew-role-pill" style="--rc:' + esc(rMeta.color) + '">' + esc(rMeta.label) + '</span>' +
+                '<span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.label) + '</span>' +
                 '<span class="gate-tag ' + esc(t.status) + '">' + esc(t.status.toUpperCase()) + '</span>' +
                 (t.kind === "revision" ? '<span class="rev-chip">Revision</span>' : '<span class="layer-tag">New Feature</span>') +
                 (t.exclusive ? '<span class="rev-chip">Exclusive Lock</span>' : '') +
@@ -2812,34 +3360,39 @@ ${renderStudioStyles()}
               '</div>' +
             '</div>' +
           '</div>' +
-          '<div class="drawer-box"><strong>Locked / Target Files (' + files.length + '):</strong>' +
-            (files.length
-              ? '<div class="task-files-list">' + files.map((f) => '<span class="crew-file-chip">' + esc(f) + '</span>').join("") + '</div>'
-              : '<p style="margin:6px 0 0;color:var(--doing);font-size:12px;">No files[] declared. Add files[] in tasks.json so parallel subagents never collide on this task.</p>') +
-          '</div>' +
           ((t.status === "failed") ? '<div class="drawer-box" style="border-color:var(--failed)"><strong>Automatic Recovery:</strong><p style="margin:6px 0 8px;color:var(--muted);font-size:12.5px;">Copy this instruction so the AI immediately analyzes the failure, moves the status back to In Progress, and fixes it.</p><button type="button" class="btn-sm primary" id="copyRetryPromptBtn">Copy Retry &amp; Fix Command</button></div>' : '') +
-          ((t.dependsOn && t.dependsOn.length) ? '<div class="drawer-box"><strong>Dependencies:</strong> ' + esc(t.dependsOn.join(", ")) + '</div>' : '') +
           '<div class="drawer-box"><strong>Acceptance Criteria:</strong>' +
             ((t.acceptanceCriteria && t.acceptanceCriteria.length)
               ? '<ul style="margin:6px 0 0;padding-left:18px">' + t.acceptanceCriteria.map((c) => '<li>' + esc(c) + '</li>').join("") + '</ul>'
               : '<p style="margin:6px 0 0">None.</p>') +
           '</div>' +
-          (logs.length
-            ? '<div class="drawer-box"><strong>Activity Log (' + logs.length + '):</strong><div class="task-log-list">' +
-                logs.slice().reverse().slice(0, 12).map((l) =>
-                  '<div class="task-log-item"><strong>[' + esc(l.action || "log") + ']</strong> ' +
-                  (l.agent ? '(' + esc(l.agent) + ') ' : '') + esc(l.note || "") +
-                  '<div style="font-size:10.5px;color:var(--muted);">' + esc(l.at || "") + '</div></div>'
-                ).join("") +
-              '</div></div>'
-            : '') +
-          '<div class="drawer-box"><strong>CLI Command:</strong><div class="cli-row"><span>' + esc(studioCmd) + '</span><button type="button" class="btn-sm" id="copyCliBtn">Copy</button></div></div>' +
+          '<details class="drawer-box"><summary style="font-weight:700;">Technical Details (Files, History &amp; CLI)</summary>' +
+            '<div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">' +
+              '<div><strong>Locked / Target Files (' + files.length + '):</strong>' +
+                (files.length
+                  ? '<div class="task-files-list">' + files.map((f) => '<span class="crew-file-chip">' + esc(f) + '</span>').join("") + '</div>'
+                  : '<p style="margin:6px 0 0;color:var(--doing);font-size:12px;">No files[] declared. Add files[] in tasks.json so parallel subagents never collide on this task.</p>') +
+              '</div>' +
+              ((t.dependsOn && t.dependsOn.length) ? '<div><strong>Dependencies:</strong> ' + esc(t.dependsOn.join(", ")) + '</div>' : '') +
+              (logs.length
+                ? '<div><strong>Activity Log (' + logs.length + '):</strong><div class="task-log-list">' +
+                    logs.slice().reverse().slice(0, 12).map((l) =>
+                      '<div class="task-log-item"><strong>[' + esc(l.action || "log") + ']</strong> ' +
+                      (l.agent ? '(' + esc(l.agent) + ') ' : '') + esc(l.note || "") +
+                      '<div style="font-size:12px;color:var(--muted);">' + esc(l.at || "") + '</div></div>'
+                    ).join("") +
+                  '</div></div>'
+                : '') +
+              '<div><strong>CLI Command:</strong><div class="cli-row"><span>' + esc(studioCmd) + '</span><button type="button" class="btn-sm" id="copyCliBtn">Copy</button></div></div>' +
+            '</div>' +
+          '</details>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
             '<button type="button" class="btn-sm" id="jumpKanbanBtn">Open in Kanban</button>' +
             '<button type="button" class="btn-sm" id="jumpRoadmapBtn">Highlight in Roadmap</button>' +
           '</div>',
         onMount: () => {
-          document.getElementById("copyCliBtn").addEventListener("click", (e) => copyText(studioCmd, e.target));
+          const cliBtn = document.getElementById("copyCliBtn");
+          if (cliBtn) cliBtn.addEventListener("click", (e) => copyText(studioCmd, e.target));
           const rBtn = document.getElementById("copyRetryPromptBtn");
           if (rBtn) rBtn.addEventListener("click", (e) => copyText(retryPrompt, e.target));
           document.getElementById("jumpKanbanBtn").addEventListener("click", () => {
@@ -2858,17 +3411,58 @@ ${renderStudioStyles()}
 
     function closeDrawer() {
       document.getElementById("drawerBackdrop").classList.remove("open");
+      releaseDialogTrap();
+    }
+
+    function captureActiveInlineDrafts() {
+      const focused = document.activeElement;
+      const focusedKey = focused && focused.dataset ? focused.dataset.inlineInput : null;
+      const selStart = focused && typeof focused.selectionStart === "number" ? focused.selectionStart : null;
+      const selEnd = focused && typeof focused.selectionEnd === "number" ? focused.selectionEnd : null;
+      document.querySelectorAll("[data-inline-input]").forEach((inp) => {
+        if (inp.dataset.inlineInput) draftNotesMap.set(inp.dataset.inlineInput, inp.value);
+      });
+      return { focusedKey: focusedKey, selStart: selStart, selEnd: selEnd };
+    }
+
+    function restoreFocusedDraft(snap) {
+      if (!snap || !snap.focusedKey) return;
+      const inp = document.querySelector('[data-inline-input="' + cssEscapeAttr(snap.focusedKey) + '"]');
+      if (inp) {
+        inp.focus();
+        if (snap.selStart !== null && snap.selEnd !== null) {
+          try { inp.setSelectionRange(snap.selStart, snap.selEnd); } catch {}
+        }
+      }
     }
 
     function rerenderCurrentView() {
+      const draftSnap = captureActiveInlineDrafts();
       switchView(currentView);
+      restoreFocusedDraft(draftSnap);
     }
 
     function switchView(target) {
+      const prevScrolls = {
+        kanban: document.querySelector("#view-kanban .kanban-scroll")?.scrollTop || 0,
+        design: document.querySelector("#view-design .page-scroll")?.scrollTop || 0,
+        doc: document.querySelector("#view-doc .doc-scroll")?.scrollTop || 0,
+      };
+      const sameView = currentView === target;
       currentView = target;
       try { localStorage.setItem(VIEW_KEY, target); } catch {}
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.nav === target));
-      document.querySelectorAll("#mainSwitch button").forEach((b) => b.classList.toggle("active", b.dataset.view === target));
+      document.querySelectorAll(".nav-btn").forEach((b) => {
+        const act = b.dataset.nav === target;
+        b.classList.toggle("active", act);
+        if (act) b.setAttribute("aria-current", "page");
+        else b.removeAttribute("aria-current");
+      });
+      document.querySelectorAll("#mainSwitch button").forEach((b) => {
+        const act = b.dataset.view === target;
+        b.classList.toggle("active", act);
+        if (act) b.setAttribute("aria-current", "page");
+        else b.removeAttribute("aria-current");
+      });
       document.querySelectorAll(".view-area").forEach((v) => v.classList.remove("active"));
       if (target === "roadmap") {
         document.getElementById("view-roadmap").classList.add("active");
@@ -2882,13 +3476,26 @@ ${renderStudioStyles()}
       } else if (target === "kanban") {
         document.getElementById("view-kanban").classList.add("active");
         renderKanban();
+        if (sameView) {
+          const ks = document.querySelector("#view-kanban .kanban-scroll");
+          if (ks) ks.scrollTop = prevScrolls.kanban;
+        }
       } else if (target === "design") {
         document.getElementById("view-design").classList.add("active");
         renderDesignView();
+        if (sameView) {
+          const ps = document.querySelector("#view-design .page-scroll");
+          if (ps) ps.scrollTop = prevScrolls.design;
+        }
       } else {
         document.getElementById("view-doc").classList.add("active");
         renderDocView(target);
+        if (sameView) {
+          const ds = document.querySelector("#view-doc .doc-scroll");
+          if (ds) ds.scrollTop = prevScrolls.doc;
+        }
       }
+      if (window.innerWidth <= 960 && !sameView) applySidebar(true);
     }
 
     function syncHeaderAndCounts() {
@@ -2959,6 +3566,21 @@ ${renderStudioStyles()}
       document.getElementById("sidebarFoot").textContent = "Synced locally from " + DATA.dirName + "/ · " + (isHttp ? "Live Watch" : "Offline");
     }
 
+    function setSseErrorBanner(visible, message, onRetry) {
+      const banner = document.getElementById("sseErrorBanner");
+      if (!banner) return;
+      if (!visible) {
+        banner.style.display = "none";
+        banner.innerHTML = "";
+        return;
+      }
+      banner.style.display = "flex";
+      banner.innerHTML = '<span><strong>Live Watch Paused:</strong> ' + esc(message) + '</span>' +
+        '<button type="button" class="btn-sm primary" id="sseRetrySyncBtn">Sync Now</button>';
+      const retryBtn = document.getElementById("sseRetrySyncBtn");
+      if (retryBtn && onRetry) retryBtn.addEventListener("click", onRetry);
+    }
+
     function initLiveSync() {
       const btn = document.getElementById("liveStatusBtn");
       const txt = document.getElementById("liveStatusText");
@@ -2972,7 +3594,29 @@ ${renderStudioStyles()}
       if (isHttp && typeof EventSource !== "undefined") {
         setPill("reconnecting", "Connecting...", "Connecting to local watch server...");
         const es = new EventSource("/api/events");
-        const markConnected = () => setPill("connected", "Live", "Connected to local watch server — real-time auto-update active (Click to sync now)");
+        const markConnected = () => {
+          setPill("connected", "Live", "Connected to local watch server: real-time auto-update active (Click to sync now)");
+          setSseErrorBanner(false);
+        };
+        const syncStateNow = () => {
+          setPill("reconnecting", "Syncing...", "Fetching latest workspace state...");
+          fetch("/api/state", { cache: "no-store" })
+            .then((r) => {
+              if (!r.ok) throw new Error("HTTP " + r.status);
+              return r.json();
+            })
+            .then((next) => {
+              DATA = next;
+              syncHeaderAndCounts();
+              rerenderCurrentView();
+              markConnected();
+              announce("Workspace synced.");
+            })
+            .catch((err) => {
+              setPill("reconnecting", "Offline", "Could not reach watch server: " + String(err.message || err));
+              setSseErrorBanner(true, "Watch server did not respond. Your unsaved notes stay safe in this tab.", syncStateNow);
+            });
+        };
         es.addEventListener("connected", markConnected);
         es.onopen = markConnected;
         es.addEventListener("state", (ev) => {
@@ -2984,26 +3628,29 @@ ${renderStudioStyles()}
           } catch {}
         });
         es.onerror = () => {
-          setPill("reconnecting", "Reconnecting...", "Watch server paused or restarting — retrying...");
+          setPill("reconnecting", "Reconnecting...", "Watch server paused or restarting: retrying...");
+          setSseErrorBanner(true, "Connection dropped while server restarts. Unsaved notes stay safe in memory.", syncStateNow);
         };
-        btn.addEventListener("click", () => {
-          fetch("/api/state", { cache: "no-store" })
-            .then((r) => r.json())
-            .then((next) => {
-              DATA = next;
-              syncHeaderAndCounts();
-              rerenderCurrentView();
-              markConnected();
-            })
-            .catch(() => {});
-        });
+        btn.addEventListener("click", syncStateNow);
       } else {
         let autoTimer = null;
+        const hasOpenDraft = () => {
+          if (draftNotesMap.size > 0) return true;
+          const dOpen = document.getElementById("drawerBackdrop")?.classList.contains("open");
+          const mOpen = document.getElementById("designModalBackdrop")?.classList.contains("open");
+          return Boolean(dOpen || mOpen);
+        };
         const applyAuto = (enabled) => {
           if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
           try { localStorage.setItem(AUTO_RELOAD_KEY, enabled ? "1" : "0"); } catch {}
           if (enabled) {
-            autoTimer = setInterval(() => { window.location.reload(); }, 5000);
+            autoTimer = setInterval(() => {
+              if (hasOpenDraft()) {
+                setPill("auto-on", "Auto Paused", "Auto-reload paused while a note draft or dialog is open.");
+                return;
+              }
+              window.location.reload();
+            }, 5000);
             setPill("auto-on", "Auto 5s", "Auto-reload every 5s is ON (Run node studio.mjs watch for flicker-free SSE updates)");
           } else {
             setPill("", "Offline · Auto", "Click to toggle 5s auto-reload, or run node studio.mjs watch for real-time updates");
@@ -3022,7 +3669,9 @@ ${renderStudioStyles()}
 
     function boot() {
       initTheme();
-      initSidebarToggle();
+      initLens();
+      initMotionToggle();
+      const toggleSidebar = initSidebarToggle();
       updateNoteCountUI();
       syncHeaderAndCounts();
 
@@ -3037,9 +3686,22 @@ ${renderStudioStyles()}
       document.querySelectorAll("#mainSwitch button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
 
       document.getElementById("globalSearch").addEventListener("input", () => {
-        syncHeaderAndCounts();
-        rerenderCurrentView();
+        if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(() => {
+          searchDebounceTimer = 0;
+          syncHeaderAndCounts();
+          rerenderCurrentView();
+        }, 180);
       });
+
+      const extraBtn = document.getElementById("toggleExtraFiltersBtn");
+      if (extraBtn) {
+        extraBtn.addEventListener("click", () => {
+          extraFiltersOpen = !extraFiltersOpen;
+          renderKanban();
+        });
+      }
+
       ["filterPhase", "filterLayer", "filterFeature", "filterWorker", "filterKind"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.addEventListener("change", renderKanban);
@@ -3052,6 +3714,7 @@ ${renderStudioStyles()}
         const fk = document.getElementById("filterKind");
         if (fw) fw.value = "all";
         if (fk) fk.value = "all";
+        selectedKanbanStatus = "all";
         document.getElementById("globalSearch").value = "";
         syncHeaderAndCounts();
         rerenderCurrentView();
@@ -3062,7 +3725,7 @@ ${renderStudioStyles()}
         openGenericDrawer({
           ref: "FULLSTACK STUDIO · LOCAL & OFFLINE",
           title: DATA.project || "Project",
-          comment: "A visual workspace to track your project's Roadmap, Tech Stack, ERD, Kanban, and Stitch Design prototypes.",
+          comment: "A visual workspace to track your project's PRD, Roadmap, Tech Stack, ERD, Kanban, and Stitch Design prototypes.",
           noteKey: "studio:project",
           noteLabel: "General Project Note",
           extraHtml:
@@ -3074,9 +3737,16 @@ ${renderStudioStyles()}
                 '<li>Stitch Design Pages: ' + ((DATA.designPages || []).length) + ' screens</li>' +
               '</ul>' +
             '</div>' +
-            '<div class="drawer-box"><strong>Keyboard Shortcuts:</strong><div class="cli-row"><span>] or Ctrl+B</span><span>Show / hide right panel</span></div></div>'
+            '<div class="drawer-box"><button type="button" class="btn-sm" id="openHelpFromBrandBtn">Open Glossary &amp; Shortcuts (?)</button></div>',
+          onMount: () => {
+            const hb = document.getElementById("openHelpFromBrandBtn");
+            if (hb) hb.addEventListener("click", openHelpDrawer);
+          }
         });
       });
+
+      const helpBtn = document.getElementById("helpBtn");
+      if (helpBtn) helpBtn.addEventListener("click", openHelpDrawer);
 
       document.getElementById("copyAllNotesBtn").addEventListener("click", (e) => copyAllNotesHandler(e.target));
       document.getElementById("drawerClose").addEventListener("click", closeDrawer);
@@ -3102,14 +3772,78 @@ ${renderStudioStyles()}
       document.getElementById("designModalBackdrop").addEventListener("click", (e) => {
         if (e.target.id === "designModalBackdrop") closeDesignModal();
       });
+
       document.addEventListener("keydown", (e) => {
-        const backdrop = document.getElementById("designModalBackdrop");
-        if (!backdrop || !backdrop.classList.contains("open")) return;
-        if (e.key === "Escape") closeDesignModal();
-        else if (e.key === "ArrowLeft" && document.activeElement?.tagName !== "TEXTAREA") stepDesignModal(-1);
-        else if (e.key === "ArrowRight" && document.activeElement?.tagName !== "TEXTAREA") stepDesignModal(1);
+        if (activeDialogTrap) {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            activeDialogTrap.closeFn();
+            return;
+          }
+          if (e.key === "Tab") {
+            const focusables = getFocusableElements(activeDialogTrap.dialog);
+            if (focusables.length) {
+              const first = focusables[0];
+              const last = focusables[focusables.length - 1];
+              if (e.shiftKey && document.activeElement === first) {
+                e.preventDefault();
+                last.focus();
+              } else if (!e.shiftKey && document.activeElement === last) {
+                e.preventDefault();
+                first.focus();
+              }
+            }
+            return;
+          }
+          if (activeDialogTrap.backdrop.id === "designModalBackdrop" && document.activeElement?.tagName !== "TEXTAREA") {
+            if (e.key === "ArrowLeft") { e.preventDefault(); stepDesignModal(-1); return; }
+            if (e.key === "ArrowRight") { e.preventDefault(); stepDesignModal(1); return; }
+          }
+          return;
+        }
+
+        if (e.key === "Escape" && window.innerWidth <= 960 && !document.getElementById("appShell").classList.contains("sidebar-collapsed")) {
+          applySidebar(true);
+          return;
+        }
+
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "textarea" || tag === "select") return;
+
+        if (e.key === "]" || (e.key.toLowerCase() === "b" && (e.ctrlKey || e.metaKey))) {
+          e.preventDefault();
+          toggleSidebar();
+          return;
+        }
+        if (e.key === "/" && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          if (document.getElementById("appShell").classList.contains("sidebar-collapsed")) applySidebar(false);
+          const sb = document.getElementById("globalSearch");
+          if (sb) { sb.focus(); sb.select(); }
+          return;
+        }
+        if (e.key === "?" && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          openHelpDrawer();
+          return;
+        }
+        const viewOrder = ["prd", "roadmap", "techstack", "erd", "kanban", "design", "wiki"];
+        const num = Number(e.key);
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && num >= 1 && num <= 7) {
+          e.preventDefault();
+          switchView(viewOrder[num - 1]);
+        }
       });
-      window.addEventListener("resize", redrawActiveCanvas);
+
+      let resizeTimer = 0;
+      window.addEventListener("resize", () => {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          resizeTimer = 0;
+          redrawActiveCanvas();
+          if (currentView === "design") rescaleDesignCardIframes();
+        }, 120);
+      });
 
       let savedSub = "screens";
       try { savedSub = localStorage.getItem(DESIGN_SUBTAB_KEY) === "system" ? "system" : "screens"; } catch {}

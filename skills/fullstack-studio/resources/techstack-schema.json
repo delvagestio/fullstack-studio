@@ -1,6 +1,6 @@
 {
   "updatedAt": "2026-01-01T00:00:00.000Z",
-  "summary": "An n8n-style Tech Stack architecture flow that explains the function and relationships between Frontend, API Layer, Auth, Backend, Database, and Testing and Deploy.",
+  "summary": "An interactive Tech Stack architecture flow that explains the role and relationships between Frontend, API Layer, Auth, Backend, Database, and Testing and Deploy.",
   "layers": [
     {
       "id": "frontend",

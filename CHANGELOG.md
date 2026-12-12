@@ -2,6 +2,15 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.3.3] - 2026-12-12
+
+### Changed
+- **WCAG AA Dual-Theme Contrast & Palette Overhaul (`render-studio-styles.mjs`, `lib/agents.mjs`):** Calibrated dark and light foreground, pill, status, role (`color` + `lightColor`), non-text control border (`--control-border`), and wire tokens across `System`, `Dark`, and `Light` themes to eliminate contrast failures while replacing hardcoded dark SVG fills and glow halos.
+- **Full Keyboard Accessibility & Semantic Landmarks (`render-studio-ui.mjs`, `render-studio-styles.mjs`):** Added skip link, `<main>`, `<h1>`, unified 7-view `<nav>` (`PRD`, `Roadmap`, `Tech Stack`, `ERD`, `Kanban`, `Design`, `Wiki`), `aria-live="polite"` announcements, global high-contrast `:focus-visible` outlines, focus-trap + `Escape` support across drawers and modals, accessible control labels, native buttons for interactive checks/stats/failed cards, and keyboard shortcuts (`1`–`7`, `/`, `?`, `]`, Arrow/zoom keys on canvases).
+- **Mobile & Touch Canvas Support:** Closed the mobile drawer by default under `960px` with a dismissible scrim backdrop, migrated canvas pan/zoom/node dragging from mouse-only events to Pointer Events (`touch-action: none` + two-finger pinch zoom) throttled with `requestAnimationFrame`, added horizontal `.table-scroll` wrappers, fixed viewport height to `100dvh`, and enforced 44px touch targets on coarse/narrow screens.
+- **Anti-Slop Visual Restraint & Founder Plain-Language Lens:** Removed em-dash characters from UI chrome, raised minimum font sizes to `>= 12px`, removed endless loop animations and decorative left card stripes, replaced generic robot SVGs with geometric specialist emblems, added `Plain View` / `Tech Details` toggle (showing plain-language ERD table summaries by default and moving raw CLI/file locks into collapsible Technical Details), compact Kanban Crew standby bar, `Pause Motion` toggle, interactive Kanban stat filters, and `?` Glossary & Shortcuts drawer.
+- **Draft-Safe Live Sync & Honest Clipboard Feedback:** Preserved live inline/drawer note drafts across SSE state updates and offline Auto-5s pauses, added visible SSE pause/recovery banner, debounced global search with dismissible active-filter banners, and verified clipboard copy status with a selectable manual fallback box when blocked.
+
 ## [1.3.2] - 2026-12-12
 
 ### Added
