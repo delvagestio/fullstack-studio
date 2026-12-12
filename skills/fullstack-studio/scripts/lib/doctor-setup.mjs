@@ -18,7 +18,7 @@ function checkTomlHasStitch(filePath) {
   if (!existsSync(filePath)) return false;
   try {
     const raw = readFileSync(filePath, "utf8");
-    return /stitch\.googleapis\.com|\[mcp_servers\.(?:stitch|stitchmcp)\b/i.test(raw);
+    return /stitch\.googleapis\.com|\[mcp_servers\.(?:"?stitch"?|"?stitchmcp"?)\b/i.test(raw);
   } catch {
     return false;
   }
@@ -39,8 +39,34 @@ function checkJsonHasStitch(filePath) {
   return false;
 }
 
+function checkTomlHasSupermemory(filePath) {
+  if (!existsSync(filePath)) return false;
+  try {
+    const raw = readFileSync(filePath, "utf8");
+    return /supermemory|\[mcp_servers\.[^/\]]*supermemory/i.test(raw);
+  } catch {
+    return false;
+  }
+}
+
+function checkJsonHasSupermemory(filePath) {
+  const data = readJsonObjectSafe(filePath);
+  const servers = data && data.mcpServers && typeof data.mcpServers === "object" ? data.mcpServers : null;
+  if (!servers) return false;
+  for (const [serverName, cfg] of Object.entries(servers)) {
+    const lowerName = serverName.toLowerCase();
+    const urlText = String(cfg?.serverUrl || cfg?.url || "").toLowerCase();
+    const argsText = Array.isArray(cfg?.args) ? cfg.args.join(" ").toLowerCase() : "";
+    if (lowerName.includes("supermemory") || urlText.includes("supermemory") || argsText.includes("supermemory")) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function inspectDependencies(options = {}) {
   const home = options.home || homedir();
+  const cwd = options.cwd || process.cwd();
   const mcpTargets = Array.isArray(options.mcpFiles) && options.mcpFiles.length > 0
     ? options.mcpFiles.map((p, idx) => ({
         label: p.toLowerCase().endsWith(".toml") ? `custom-toml-${idx + 1}` : `custom-${idx + 1}`,
@@ -55,26 +81,37 @@ export function inspectDependencies(options = {}) {
       ];
 
   const stitchSources = [];
+  const supermemorySources = [];
   for (const target of mcpTargets) {
     const found = target.kind === "toml" ? checkTomlHasStitch(target.path) : checkJsonHasStitch(target.path);
     if (found && !stitchSources.includes(target.label)) {
       stitchSources.push(target.label);
     }
+    const foundMemory = target.kind === "toml" ? checkTomlHasSupermemory(target.path) : checkJsonHasSupermemory(target.path);
+    if (foundMemory && !supermemorySources.includes(target.label)) {
+      supermemorySources.push(target.label);
+    }
   }
   const envKeyPresent = Boolean((process.env.STITCH_API_KEY || "").trim());
 
+  const defaultSkillRoots = [
+    join(home, ".gemini", "config", "skills"),
+    join(home, ".agents", "skills"),
+    join(home, ".claude", "skills"),
+    join(home, ".codex", "skills"),
+    join(home, ".cursor", "skills"),
+    join(cwd, ".agents", "skills"),
+    join(cwd, ".claude", "skills"),
+    join(cwd, ".cursor", "skills"),
+    join(cwd, ".gemini", "skills"),
+  ];
   const skillRoots = Array.isArray(options.skillRoots) && options.skillRoots.length > 0
     ? options.skillRoots.map((p) => resolve(p))
-    : [
-        join(home, ".gemini", "config", "skills"),
-        join(home, ".agents", "skills"),
-        join(home, ".claude", "skills"),
-        join(home, ".codex", "skills"),
-        join(home, ".cursor", "skills"),
-      ];
+    : [...new Set(defaultSkillRoots.map((p) => resolve(p)))];
 
   const installedSet = new Set();
   const detectedRoots = [];
+  const impeccableRoots = [];
   for (const root of skillRoots) {
     if (!existsSync(root)) continue;
     let foundInRoot = false;
@@ -86,10 +123,17 @@ export function inspectDependencies(options = {}) {
       }
     }
     if (foundInRoot && !detectedRoots.includes(root)) detectedRoots.push(root);
+    const impeccableDir = join(root, "impeccable");
+    if ((existsSync(join(impeccableDir, "SKILL.md")) || existsSync(impeccableDir)) && !impeccableRoots.includes(root)) {
+      impeccableRoots.push(root);
+    }
   }
 
   const installedSkills = ANTI_SLOP_SKILLS.filter((s) => installedSet.has(s));
   const missingSkills = ANTI_SLOP_SKILLS.filter((s) => !installedSet.has(s));
+  const oneCommandStitch = process.platform === "win32"
+    ? '$env:STITCH_API_KEY="your_key"; npx --yes github:delvagestio/fullstack-studio'
+    : 'STITCH_API_KEY="your_key" npx --yes github:delvagestio/fullstack-studio';
 
   const stitchMcp = {
     id: "stitch-mcp",
@@ -101,7 +145,7 @@ export function inspectDependencies(options = {}) {
     sources: stitchSources,
     portalUrl: "https://stitch.withgoogle.com",
     endpoint: "https://stitch.googleapis.com/mcp",
-    installCommand: "STITCH_API_KEY=your_key node studio.mjs setup --with-stitch",
+    installCommand: oneCommandStitch,
   };
 
   const antiSlop = {
@@ -117,8 +161,23 @@ export function inspectDependencies(options = {}) {
     missingSkills,
     detectedRoots,
     repository: "https://github.com/miqdadbadjuber/anti-slop",
-    installCommand: "npx skills add miqdadbadjuber/anti-slop",
+    installCommand: "npx --yes skills add miqdadbadjuber/anti-slop -g -y",
     setupCommand: "node studio.mjs setup --with-antislop",
+  };
+
+  const optionalCompanions = {
+    impeccable: {
+      id: "impeccable",
+      name: "impeccable UI Review Skill (Optional)",
+      installed: impeccableRoots.length > 0,
+      detectedRoots: impeccableRoots,
+    },
+    supermemory: {
+      id: "supermemory",
+      name: "Supermemory MCP (Optional)",
+      configured: supermemorySources.length > 0,
+      sources: supermemorySources,
+    },
   };
 
   const recommendations = [];
@@ -128,7 +187,7 @@ export function inspectDependencies(options = {}) {
       priority: "required",
       message: envKeyPresent
         ? "STITCH_API_KEY is set in env, but no Stitch MCP server entry was found in editor config. Run setup --with-stitch."
-        : "Get an API key at https://stitch.withgoogle.com, set STITCH_API_KEY, and run setup --with-stitch.",
+        : "Get an API key at https://stitch.withgoogle.com, set STITCH_API_KEY, and run the 1-command installer or setup --with-stitch.",
       command: stitchMcp.installCommand,
     });
   }
@@ -146,6 +205,7 @@ export function inspectDependencies(options = {}) {
     catalogPath: join(RESOURCES_DIR, "dependencies.json"),
     stitchMcp,
     antiSlop,
+    optionalCompanions,
     recommendations,
   };
 }
@@ -162,10 +222,17 @@ export function cmdDoctor(flags) {
     : (report.stitchMcp.envKeyPresent
         ? "Missing in MCP config (STITCH_API_KEY env var detected; run setup --with-stitch)"
         : "Missing (Required for Stage 2A)");
+  const optList = [];
+  if (report.optionalCompanions.impeccable.installed) optList.push("impeccable (OK)");
+  if (report.optionalCompanions.supermemory.configured) {
+    optList.push(`Supermemory (${report.optionalCompanions.supermemory.sources.join(", ")})`);
+  }
+  const optionalLabel = optList.length > 0 ? optList.join(", ") : "None detected (optional)";
   const lines = [
     `Node.js     : v${report.nodeVersion} (OK)`,
     `Stitch MCP  : ${stitchLabel}`,
     `anti-slop   : ${report.antiSlop.installedCount}/${report.antiSlop.totalCount} skills installed${report.antiSlop.configured ? " (OK)" : " (Recommended for Stage 1.6+)"}`,
+    `Optional    : ${optionalLabel}`,
     `Catalog     : ${report.catalogPath}`,
   ];
   printVisualCard("DEPENDENCY DOCTOR", "Fullstack Studio Environment Check", lines);
@@ -180,19 +247,41 @@ export function cmdDoctor(flags) {
   }
 }
 
-function upsertCodexStitchToml(existingText, apiKey) {
-  const escapedKey = JSON.stringify(apiKey);
-  const blockLines = [
-    "[mcp_servers.stitch]",
-    'url = "https://stitch.googleapis.com/mcp"',
-    "",
-    "[mcp_servers.stitch.http_headers]",
-    `X-Goog-Api-Key = ${escapedKey}`,
-  ];
+function upsertCodexStitchToml(existingText, apiKey, useEnvRef = false) {
+  const blockLines = useEnvRef
+    ? [
+        "[mcp_servers.stitch]",
+        'url = "https://stitch.googleapis.com/mcp"',
+        "",
+        "[mcp_servers.stitch.env_http_headers]",
+        '"X-Goog-Api-Key" = "STITCH_API_KEY"',
+      ]
+    : [
+        "[mcp_servers.stitch]",
+        'url = "https://stitch.googleapis.com/mcp"',
+        "",
+        "[mcp_servers.stitch.http_headers]",
+        `"X-Goog-Api-Key" = ${JSON.stringify(apiKey)}`,
+      ];
   const block = blockLines.join("\n") + "\n";
   if (!existingText || !existingText.trim()) {
     return block;
   }
+
+  const stitchSections = new Set([
+    "mcp_servers.stitch",
+    'mcp_servers."stitch"',
+    "mcp_servers.stitchmcp",
+    'mcp_servers."stitchmcp"',
+    "mcp_servers.stitch.http_headers",
+    'mcp_servers."stitch".http_headers',
+    "mcp_servers.stitch.env_http_headers",
+    'mcp_servers."stitch".env_http_headers',
+    "mcp_servers.stitchmcp.http_headers",
+    'mcp_servers."stitchmcp".http_headers',
+    "mcp_servers.stitchmcp.env_http_headers",
+    'mcp_servers."stitchmcp".env_http_headers',
+  ]);
 
   const lines = existingText.split(/\r?\n/);
   const filtered = [];
@@ -202,7 +291,7 @@ function upsertCodexStitchToml(existingText, apiKey) {
     const sectionMatch = /^\[([^\]]+)\]$/.exec(trimmed);
     if (sectionMatch) {
       const secName = sectionMatch[1].trim().toLowerCase();
-      if (secName === "mcp_servers.stitch" || secName === "mcp_servers.stitch.http_headers" || secName === "mcp_servers.stitchmcp" || secName === "mcp_servers.stitchmcp.http_headers") {
+      if (stitchSections.has(secName)) {
         skippingStitchSection = true;
         continue;
       }
@@ -219,22 +308,25 @@ function upsertCodexStitchToml(existingText, apiKey) {
   return prefix + block;
 }
 
-export function installStitchMcpConfig(flags) {
-  const rawTarget = String(flags["stitch-target"] || "antigravity").trim().toLowerCase();
+export function installStitchMcpConfig(flags, options = {}) {
+  const home = options.home || homedir();
+  const rawTarget = String(flags["stitch-target"] || options.target || "antigravity").trim().toLowerCase();
   const targetKind = ["antigravity", "cursor", "claude", "codex"].includes(rawTarget) ? rawTarget : "antigravity";
+  const useEnvRef = Boolean(flags["use-env-ref"] || options.useEnvRef);
 
   const defaultMcpPaths = {
-    antigravity: join(homedir(), ".gemini", "config", "mcp_config.json"),
-    cursor: join(homedir(), ".cursor", "mcp.json"),
-    claude: join(homedir(), ".claude.json"),
-    codex: join(homedir(), ".codex", "config.toml"),
+    antigravity: join(home, ".gemini", "config", "mcp_config.json"),
+    cursor: join(home, ".cursor", "mcp.json"),
+    claude: join(home, ".claude.json"),
+    codex: join(home, ".codex", "config.toml"),
   };
   const mcpFile = typeof flags["mcp-file"] === "string"
     ? resolve(flags["mcp-file"])
     : defaultMcpPaths[targetKind];
 
   const apiKey = (process.env.STITCH_API_KEY || "").trim();
-  if (!apiKey) {
+  const isCodexTarget = targetKind === "codex" || mcpFile.toLowerCase().endsWith(".toml");
+  if (!apiKey && !(isCodexTarget && useEnvRef)) {
     return {
       status: "missing_api_key",
       target: targetKind,
@@ -244,10 +336,10 @@ export function installStitchMcpConfig(flags) {
     };
   }
 
-  if (targetKind === "codex" || mcpFile.toLowerCase().endsWith(".toml")) {
+  if (isCodexTarget) {
     const existingText = existsSync(mcpFile) ? readFileSync(mcpFile, "utf8").replace(/^\uFEFF/, "") : "";
-    const existed = /\[mcp_servers\.(?:stitch|stitchmcp)\b/i.test(existingText);
-    const updatedText = upsertCodexStitchToml(existingText, apiKey);
+    const existed = /\[mcp_servers\.(?:"?stitch"?|"?stitchmcp"?)\b/i.test(existingText);
+    const updatedText = upsertCodexStitchToml(existingText, apiKey, useEnvRef);
     mkdirSync(dirname(mcpFile), { recursive: true });
     writeFileSync(mcpFile, updatedText, "utf8");
     if (process.platform !== "win32") {
@@ -257,8 +349,11 @@ export function installStitchMcpConfig(flags) {
       status: existed ? "updated" : "installed",
       target: "codex",
       serverKey: "mcp_servers.stitch",
+      authMode: useEnvRef ? "env_http_headers:STITCH_API_KEY" : "http_headers",
       mcpFile,
-      message: "Restart Codex to activate Stitch MCP.",
+      message: useEnvRef
+        ? "Configured Codex Stitch MCP using STITCH_API_KEY env header. Restart Codex to activate."
+        : "Restart Codex to activate Stitch MCP.",
     };
   }
 
@@ -287,7 +382,6 @@ export function installStitchMcpConfig(flags) {
   const existed = Object.prototype.hasOwnProperty.call(rootObj.mcpServers, serverKey);
   if (targetKind === "cursor") {
     rootObj.mcpServers[serverKey] = {
-      type: "remote",
       url: "https://stitch.googleapis.com/mcp",
       headers: { "X-Goog-Api-Key": apiKey },
     };
@@ -321,10 +415,10 @@ export function installStitchMcpConfig(flags) {
 
 export function installAntiSlopCompanion(flags) {
   const npxBin = process.platform === "win32" ? "npx.cmd" : "npx";
-  const npxArgs = ["--yes", "skills", "add", "miqdadbadjuber/anti-slop"];
-  const displayCmd = "npx --yes skills add miqdadbadjuber/anti-slop";
+  const npxArgs = ["--yes", "skills", "add", "miqdadbadjuber/anti-slop", "-g", "-y"];
+  const displayCmd = "npx --yes skills add miqdadbadjuber/anti-slop -g -y";
 
-  if (process.env.FULLSTACK_STUDIO_DRY_RUN === "1") {
+  if (process.env.FULLSTACK_STUDIO_DRY_RUN === "1" || flags["dry-run"]) {
     return {
       status: "dry_run",
       command: displayCmd,
@@ -338,7 +432,16 @@ export function installAntiSlopCompanion(flags) {
     shell: process.platform === "win32",
   });
   if (res.status !== 0) {
-    failExit(`Failed to install miqdadbadjuber/anti-slop (exit ${res.status ?? "error"}). Run manually: npx skills add miqdadbadjuber/anti-slop`);
+    const errMsg = `Failed to install miqdadbadjuber/anti-slop (exit ${res.status ?? "error"}). Run manually: ${displayCmd}`;
+    if (flags.allowFailure) {
+      return {
+        status: "failed",
+        error: errMsg,
+        command: displayCmd,
+        repository: "https://github.com/miqdadbadjuber/anti-slop",
+      };
+    }
+    failExit(errMsg);
   }
   return {
     status: "installed",
@@ -347,18 +450,7 @@ export function installAntiSlopCompanion(flags) {
   };
 }
 
-export function setupAutoWatchHook(flags) {
-  const hookKey = "fullstack-studio-auto-watch";
-  const hooksFile = typeof flags["hooks-file"] === "string"
-    ? resolve(flags["hooks-file"])
-    : join(homedir(), ".gemini", "config", "hooks.json");
-  const hookScriptAbs = resolve(SCRIPT_DIR, "auto-watch-hook.mjs");
-  const rel = relative(dirname(hooksFile), hookScriptAbs);
-  const useRelative = Boolean(rel) && !rel.startsWith("..") && !isAbsolute(rel);
-  const command = useRelative
-    ? `node ./${rel.replace(/\\/g, "/")}`
-    : `node "${hookScriptAbs.replace(/\\/g, "/")}"`;
-
+function readHookJsonFile(hooksFile) {
   let hooksObj = {};
   if (existsSync(hooksFile)) {
     const raw = readFileSync(hooksFile, "utf8").replace(/^\uFEFF/, "").trim();
@@ -375,6 +467,113 @@ export function setupAutoWatchHook(flags) {
       hooksObj = parsed;
     }
   }
+  return hooksObj;
+}
+
+function isStudioHookCommand(cmdText) {
+  return typeof cmdText === "string" && cmdText.includes("auto-watch-hook.mjs");
+}
+
+export function setupAutoWatchHook(flags, options = {}) {
+  const home = options.home || homedir();
+  const rawTarget = String(flags["hook-target"] || options.hookTarget || "antigravity").trim().toLowerCase();
+  const hookTarget = ["antigravity", "claude", "cursor", "codex"].includes(rawTarget) ? rawTarget : "antigravity";
+
+  const defaultHookPaths = {
+    antigravity: join(home, ".gemini", "config", "hooks.json"),
+    claude: join(home, ".claude", "settings.json"),
+    cursor: join(home, ".cursor", "hooks.json"),
+    codex: join(home, ".codex", "hooks.json"),
+  };
+  const hooksFile = typeof flags["hooks-file"] === "string"
+    ? resolve(flags["hooks-file"])
+    : defaultHookPaths[hookTarget];
+  const hookScriptAbs = resolve(options.hookScriptPath || join(SCRIPT_DIR, "auto-watch-hook.mjs"));
+  const normalizedScriptAbs = hookScriptAbs.replace(/\\/g, "/");
+  const hooksObj = readHookJsonFile(hooksFile);
+
+  if (hookTarget === "claude" || hookTarget === "codex") {
+    const command = `node "${normalizedScriptAbs}" --platform ${hookTarget}`;
+    const matcher = hookTarget === "claude" ? "startup|resume" : "startup";
+    if (!hooksObj.hooks || typeof hooksObj.hooks !== "object" || Array.isArray(hooksObj.hooks)) {
+      hooksObj.hooks = {};
+    }
+    const existingList = Array.isArray(hooksObj.hooks.SessionStart) ? hooksObj.hooks.SessionStart : [];
+    const filteredList = existingList.filter((entry) => {
+      if (!entry || typeof entry !== "object") return true;
+      if (isStudioHookCommand(entry.command)) return false;
+      if (Array.isArray(entry.hooks) && entry.hooks.some((h) => isStudioHookCommand(h?.command))) {
+        return false;
+      }
+      return true;
+    });
+    const existed = filteredList.length !== existingList.length;
+
+    if (flags.remove) {
+      if (!existed) {
+        return { action: "not_found", target: hookTarget, hookKey: "SessionStart", hooksFile };
+      }
+      hooksObj.hooks.SessionStart = filteredList;
+      if (hooksObj.hooks.SessionStart.length === 0) delete hooksObj.hooks.SessionStart;
+      writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
+      return { action: "removed", target: hookTarget, hookKey: "SessionStart", hooksFile };
+    }
+
+    filteredList.push({
+      matcher,
+      hooks: [{ type: "command", command, timeout: 8 }],
+    });
+    hooksObj.hooks.SessionStart = filteredList;
+    mkdirSync(dirname(hooksFile), { recursive: true });
+    writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
+    return {
+      action: existed ? "updated" : "installed",
+      target: hookTarget,
+      hookKey: "SessionStart",
+      hooksFile,
+      command,
+    };
+  }
+
+  if (hookTarget === "cursor") {
+    const command = `node "${normalizedScriptAbs}" --platform cursor`;
+    if (typeof hooksObj.version !== "number") hooksObj.version = 1;
+    if (!hooksObj.hooks || typeof hooksObj.hooks !== "object" || Array.isArray(hooksObj.hooks)) {
+      hooksObj.hooks = {};
+    }
+    const existingList = Array.isArray(hooksObj.hooks.sessionStart) ? hooksObj.hooks.sessionStart : [];
+    const filteredList = existingList.filter((entry) => !(entry && typeof entry === "object" && isStudioHookCommand(entry.command)));
+    const existed = filteredList.length !== existingList.length;
+
+    if (flags.remove) {
+      if (!existed) {
+        return { action: "not_found", target: "cursor", hookKey: "sessionStart", hooksFile };
+      }
+      hooksObj.hooks.sessionStart = filteredList;
+      if (hooksObj.hooks.sessionStart.length === 0) delete hooksObj.hooks.sessionStart;
+      writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
+      return { action: "removed", target: "cursor", hookKey: "sessionStart", hooksFile };
+    }
+
+    filteredList.push({ command, timeout: 8, failClosed: false });
+    hooksObj.hooks.sessionStart = filteredList;
+    mkdirSync(dirname(hooksFile), { recursive: true });
+    writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
+    return {
+      action: existed ? "updated" : "installed",
+      target: "cursor",
+      hookKey: "sessionStart",
+      hooksFile,
+      command,
+    };
+  }
+
+  const hookKey = "fullstack-studio-auto-watch";
+  const rel = relative(dirname(hooksFile), hookScriptAbs);
+  const useRelative = Boolean(rel) && !rel.startsWith("..") && !isAbsolute(rel);
+  const command = useRelative
+    ? `node ./${rel.replace(/\\/g, "/")}`
+    : `node "${normalizedScriptAbs}"`;
 
   if (flags.remove) {
     const hadKey = Object.prototype.hasOwnProperty.call(hooksObj, hookKey);
@@ -384,7 +583,7 @@ export function setupAutoWatchHook(flags) {
       writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
       action = "removed";
     }
-    return { action, hookKey, hooksFile };
+    return { action, target: "antigravity", hookKey, hooksFile };
   }
 
   const existed = Object.prototype.hasOwnProperty.call(hooksObj, hookKey);
@@ -401,6 +600,7 @@ export function setupAutoWatchHook(flags) {
   writeFileSync(hooksFile, JSON.stringify(hooksObj, null, 2) + "\n", "utf8");
   return {
     action: existed ? "updated" : "installed",
+    target: "antigravity",
     hookKey,
     hooksFile,
     command,
@@ -408,7 +608,13 @@ export function setupAutoWatchHook(flags) {
 }
 
 export function cmdSetup(flags) {
-  const wantsHook = Boolean(flags.remove || flags["hooks-file"] || flags["with-hook"] || (!flags["with-stitch"] && !flags["with-antislop"]));
+  const wantsHook = Boolean(
+    flags.remove
+    || flags["hooks-file"]
+    || flags["hook-target"]
+    || flags["with-hook"]
+    || (!flags["with-stitch"] && !flags["with-antislop"]),
+  );
   const hookResult = wantsHook ? setupAutoWatchHook(flags) : null;
   const stitchResult = flags["with-stitch"] ? installStitchMcpConfig(flags) : null;
   const antiSlopResult = flags["with-antislop"] ? installAntiSlopCompanion(flags) : null;
@@ -445,9 +651,10 @@ export function cmdSetup(flags) {
 
   if (hookResult) {
     printVisualCard("AUTO-WATCH HOOK READY", hookResult.hooksFile, [
+      `Target  : ${hookResult.target}`,
       `Status  : ${hookResult.action === "updated" ? "Updated existing hook" : "Installed SessionStart hook"}`,
       `Command : ${hookResult.command}`,
-      `Note    : All existing entries in hooks.json were preserved.`,
+      `Note    : Existing hook entries and settings were preserved.`,
     ]);
   }
   if (stitchResult) {

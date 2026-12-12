@@ -1,0 +1,352 @@
+#!/usr/bin/env node
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseFlags, printVisualCard, sameResolvedPath } from "../skills/fullstack-studio/scripts/lib/common.mjs";
+import {
+  inspectDependencies,
+  installAntiSlopCompanion,
+  installStitchMcpConfig,
+  setupAutoWatchHook,
+} from "../skills/fullstack-studio/scripts/lib/doctor-setup.mjs";
+
+const INSTALL_DIR = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(INSTALL_DIR, "..");
+const VALID_AGENTS = ["antigravity", "claude", "codex", "cursor"];
+const COPY_SKIP_DIRS = new Set([".git", "node_modules", ".studio", ".kanban", ".stitch"]);
+
+function printHelp() {
+  console.log(`Fullstack Studio Universal 1-Command Installer
+
+Usage:
+  npx --yes github:delvagestio/fullstack-studio [options]
+  node scripts/install.mjs [options]
+
+Options:
+  --agent <list>     auto (default), all, or comma-separated: antigravity,claude,codex,cursor
+  --home <dir>       Override home directory (useful for isolated or CI installs)
+  --no-antislop      Skip automatic miqdadbadjuber/anti-slop companion installation
+  --no-stitch        Skip automatic Google Stitch MCP configuration even if STITCH_API_KEY is set
+  --use-env-ref      For OpenAI Codex, write env_http_headers referencing STITCH_API_KEY
+  --dry-run          Preview installation and skip running external npx anti-slop command
+  --json             Output structured JSON summary
+  --help             Show this help message
+`);
+}
+
+function copyTree(srcDir, destDir, rootCopy = false) {
+  const absSrc = resolve(srcDir);
+  const absDest = resolve(destDir);
+  if (sameResolvedPath(absSrc, absDest)) {
+    return { status: "already_in_place", path: absDest };
+  }
+  const existedBefore = existsSync(absDest);
+  mkdirSync(absDest, { recursive: true });
+  const entries = readdirSync(absSrc, { withFileTypes: true });
+  for (const entry of entries) {
+    if (COPY_SKIP_DIRS.has(entry.name)) continue;
+    const srcPath = join(absSrc, entry.name);
+    const destPath = join(absDest, entry.name);
+    if (entry.isDirectory()) {
+      copyTree(srcPath, destPath, false);
+    } else if (entry.isFile()) {
+      copyFileSync(srcPath, destPath);
+    }
+  }
+  if (rootCopy) {
+    const legacyClaudeHook = join(absDest, "hooks", "hooks.json");
+    if (existsSync(legacyClaudeHook) && !existsSync(join(absSrc, "hooks", "hooks.json"))) {
+      rmSync(legacyClaudeHook, { force: true });
+    }
+  }
+  return { status: existedBefore ? "updated" : "installed", path: absDest };
+}
+
+function detectAgents(home) {
+  const detected = [];
+  if (existsSync(join(home, ".gemini", "config")) || existsSync(join(home, ".gemini"))) {
+    detected.push("antigravity");
+  }
+  if (existsSync(join(home, ".claude")) || existsSync(join(home, ".claude.json"))) {
+    detected.push("claude");
+  }
+  if (existsSync(join(home, ".codex"))) {
+    detected.push("codex");
+  }
+  if (existsSync(join(home, ".cursor"))) {
+    detected.push("cursor");
+  }
+  return detected;
+}
+
+function resolveTargetAgents(agentFlag, home) {
+  const raw = typeof agentFlag === "string" ? agentFlag.trim().toLowerCase() : "auto";
+  if (!raw || raw === "auto") {
+    const detected = detectAgents(home);
+    if (detected.length > 0) {
+      return { targets: detected, fallbackUsed: false };
+    }
+    return { targets: ["antigravity"], fallbackUsed: true };
+  }
+  if (raw === "all") {
+    return { targets: [...VALID_AGENTS], fallbackUsed: false };
+  }
+  const parts = raw.split(",").map((s) => s.trim()).filter((s) => VALID_AGENTS.includes(s));
+  if (parts.length === 0) {
+    throw new Error(`Invalid --agent value "${raw}". Use auto, all, or comma-separated antigravity,claude,codex,cursor.`);
+  }
+  return { targets: [...new Set(parts)], fallbackUsed: false };
+}
+
+function upsertCodexMarketplace(home, pluginDest) {
+  const marketplaceFile = join(home, ".agents", "plugins", "marketplace.json");
+  let data = {
+    name: "local-dev-marketplace",
+    interface: { displayName: "Local Dev Plugins" },
+    plugins: [],
+  };
+  if (existsSync(marketplaceFile)) {
+    const raw = readFileSync(marketplaceFile, "utf8").replace(/^\uFEFF/, "").trim();
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        data = parsed;
+      }
+    }
+  }
+  if (!data.name) data.name = "local-dev-marketplace";
+  if (!data.interface || typeof data.interface !== "object") {
+    data.interface = { displayName: "Local Dev Plugins" };
+  }
+  if (!Array.isArray(data.plugins)) data.plugins = [];
+
+  const nextEntry = {
+    name: "fullstack-studio",
+    source: {
+      source: "local",
+      path: pluginDest,
+    },
+    policy: {
+      installation: "allowed",
+    },
+  };
+  const idx = data.plugins.findIndex((p) => p && p.name === "fullstack-studio");
+  const existed = idx !== -1;
+  if (existed) {
+    data.plugins[idx] = nextEntry;
+  } else {
+    data.plugins.push(nextEntry);
+  }
+  mkdirSync(dirname(marketplaceFile), { recursive: true });
+  writeFileSync(marketplaceFile, JSON.stringify(data, null, 2) + "\n", "utf8");
+  return { status: existed ? "updated" : "registered", marketplaceFile };
+}
+
+function installForAgent(agent, home, dryRun) {
+  const skillSrc = join(REPO_ROOT, "skills", "fullstack-studio");
+  if (agent === "antigravity") {
+    const pluginDest = join(home, ".gemini", "config", "plugins", "fullstack-studio");
+    const copyRes = dryRun ? { status: "dry_run", path: pluginDest } : copyTree(REPO_ROOT, pluginDest, true);
+    return {
+      agent,
+      pluginPath: pluginDest,
+      status: copyRes.status,
+      hookStatus: "bundled (plugin hooks.json)",
+    };
+  }
+  if (agent === "cursor") {
+    const pluginDest = join(home, ".cursor", "plugins", "local", "fullstack-studio");
+    const copyRes = dryRun ? { status: "dry_run", path: pluginDest } : copyTree(REPO_ROOT, pluginDest, true);
+    return {
+      agent,
+      pluginPath: pluginDest,
+      status: copyRes.status,
+      hookStatus: "bundled (hooks/cursor-hooks.json)",
+      nextAction: "Run 'Developer: Reload Window' in Cursor to activate plugin rules and hooks.",
+    };
+  }
+  if (agent === "codex") {
+    const pluginDest = join(home, ".codex", "plugins", "fullstack-studio");
+    const skillDest = join(home, ".agents", "skills", "fullstack-studio");
+    if (dryRun) {
+      return {
+        agent,
+        pluginPath: pluginDest,
+        skillPath: skillDest,
+        status: "dry_run",
+        hookStatus: "dry_run",
+      };
+    }
+    const copyRes = copyTree(REPO_ROOT, pluginDest, true);
+    const skillCopy = copyTree(skillSrc, skillDest, false);
+    const marketplaceRes = upsertCodexMarketplace(home, pluginDest);
+    const hookRes = setupAutoWatchHook(
+      { "hook-target": "codex" },
+      { home, hookScriptPath: join(pluginDest, "skills", "fullstack-studio", "scripts", "auto-watch-hook.mjs") },
+    );
+    return {
+      agent,
+      pluginPath: pluginDest,
+      skillPath: skillDest,
+      skillStatus: skillCopy.status,
+      marketplaceFile: marketplaceRes.marketplaceFile,
+      marketplaceStatus: marketplaceRes.status,
+      hooksFile: hookRes.hooksFile,
+      hookStatus: hookRes.action,
+      status: copyRes.status,
+      nextAction: "Open Codex /plugins to confirm trust approval for Fullstack Studio.",
+    };
+  }
+  if (agent === "claude") {
+    const pluginDest = join(home, ".claude", "plugins", "local", "fullstack-studio");
+    const skillDest = join(home, ".claude", "skills", "fullstack-studio");
+    if (dryRun) {
+      return {
+        agent,
+        pluginPath: pluginDest,
+        skillPath: skillDest,
+        status: "dry_run",
+        hookStatus: "dry_run",
+      };
+    }
+    const copyRes = copyTree(REPO_ROOT, pluginDest, true);
+    const skillCopy = copyTree(skillSrc, skillDest, false);
+    const hookRes = setupAutoWatchHook(
+      { "hook-target": "claude" },
+      { home, hookScriptPath: join(pluginDest, "skills", "fullstack-studio", "scripts", "auto-watch-hook.mjs") },
+    );
+    return {
+      agent,
+      pluginPath: pluginDest,
+      skillPath: skillDest,
+      skillStatus: skillCopy.status,
+      hooksFile: hookRes.hooksFile,
+      hookStatus: hookRes.action,
+      status: copyRes.status,
+    };
+  }
+  throw new Error(`Unsupported agent target: ${agent}`);
+}
+
+function main() {
+  const { flags } = parseFlags(process.argv.slice(2));
+  if (flags.help) {
+    printHelp();
+    return;
+  }
+
+  const home = typeof flags.home === "string" && flags.home.trim() ? resolve(flags.home) : homedir();
+  const dryRun = Boolean(flags["dry-run"] || process.env.FULLSTACK_STUDIO_DRY_RUN === "1");
+  const useEnvRef = Boolean(flags["use-env-ref"]);
+  const { targets, fallbackUsed } = resolveTargetAgents(flags.agent, home);
+
+  const installedAgents = targets.map((agent) => installForAgent(agent, home, dryRun));
+  let universalSkillFallback = null;
+  if (fallbackUsed && !targets.includes("codex")) {
+    const skillSrc = join(REPO_ROOT, "skills", "fullstack-studio");
+    const universalDest = join(home, ".agents", "skills", "fullstack-studio");
+    universalSkillFallback = dryRun
+      ? { status: "dry_run", path: universalDest }
+      : copyTree(skillSrc, universalDest, false);
+  }
+
+  const preDeps = inspectDependencies({ home, cwd: home });
+  let antiSlopResult;
+  if (flags["no-antislop"]) {
+    antiSlopResult = { status: "skipped" };
+  } else if (preDeps.antiSlop.installedCount === preDeps.antiSlop.totalCount && preDeps.antiSlop.totalCount > 0) {
+    antiSlopResult = {
+      status: "already_installed",
+      installedCount: preDeps.antiSlop.installedCount,
+      totalCount: preDeps.antiSlop.totalCount,
+      detectedRoots: preDeps.antiSlop.detectedRoots,
+    };
+  } else {
+    antiSlopResult = installAntiSlopCompanion({
+      json: Boolean(flags.json),
+      "dry-run": dryRun,
+      allowFailure: true,
+    });
+  }
+
+  const apiKey = (process.env.STITCH_API_KEY || "").trim();
+  const stitchResults = [];
+  if (flags["no-stitch"]) {
+    stitchResults.push({ status: "skipped" });
+  } else if (dryRun) {
+    stitchResults.push({
+      status: "dry_run",
+      configuredSources: preDeps.stitchMcp.sources,
+      targets,
+    });
+  } else if (apiKey || (useEnvRef && targets.includes("codex"))) {
+    for (const agent of targets) {
+      if (apiKey || (agent === "codex" && useEnvRef)) {
+        stitchResults.push(installStitchMcpConfig(
+          { "stitch-target": agent, "use-env-ref": useEnvRef },
+          { home, target: agent, useEnvRef },
+        ));
+      }
+    }
+  } else {
+    stitchResults.push({
+      status: preDeps.stitchMcp.configured ? "already_configured" : "needs_api_key",
+      configuredSources: preDeps.stitchMcp.sources,
+      portalUrl: "https://stitch.withgoogle.com",
+      command: preDeps.stitchMcp.installCommand,
+    });
+  }
+
+  const postDeps = inspectDependencies({ home, cwd: home });
+  const payload = {
+    version: "1.3.3",
+    home,
+    dryRun,
+    targets,
+    installedAgents,
+    universalSkillFallback,
+    antiSlop: antiSlopResult,
+    stitchMcp: stitchResults,
+    optionalCompanions: postDeps.optionalCompanions,
+  };
+
+  if (flags.json) {
+    console.log(JSON.stringify(payload, null, 2));
+    return;
+  }
+
+  const cardLines = [
+    `Agents     : ${installedAgents.map((a) => `${a.agent} (${a.status})`).join(", ")}`,
+    `anti-slop  : ${antiSlopResult.status}${antiSlopResult.installedCount ? ` (${antiSlopResult.installedCount}/${antiSlopResult.totalCount})` : ""}`,
+    `Stitch MCP : ${stitchResults.map((s) => s.target ? `${s.target}:${s.status}` : s.status).join(", ")}`,
+    `Optional   : impeccable=${postDeps.optionalCompanions.impeccable.installed ? "OK" : "optional"}, Supermemory=${postDeps.optionalCompanions.supermemory.configured ? "OK" : "optional"}`,
+  ];
+  printVisualCard("FULLSTACK STUDIO INSTALLED", `v1.3.3 -> ${home}`, cardLines);
+
+  const actionNotes = [];
+  for (const entry of installedAgents) {
+    if (entry.nextAction) actionNotes.push(`  - [${entry.agent}] ${entry.nextAction}`);
+  }
+  const needsKey = stitchResults.some((s) => s.status === "needs_api_key");
+  if (needsKey) {
+    actionNotes.push("  - [Required for Stage 2A Stitch] Create an API key at https://stitch.withgoogle.com, then run:");
+    actionNotes.push(`    ${postDeps.stitchMcp.installCommand}`);
+  }
+  if (antiSlopResult.status === "failed") {
+    actionNotes.push(`  - [Recommended anti-slop] ${antiSlopResult.command}`);
+  }
+  if (actionNotes.length > 0) {
+    console.log("Next Steps:");
+    for (const line of actionNotes) console.log(line);
+  } else {
+    console.log("Ready! Ask your AI agent to use /fullstack-studio in any project folder.");
+  }
+}
+
+try {
+  main();
+} catch (err) {
+  console.error(`Error: ${err.message}`);
+  process.exit(1);
+}

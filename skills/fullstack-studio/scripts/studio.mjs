@@ -1541,7 +1541,8 @@ Commands:
                                     Start/inspect/stop live localhost SSE watch server
   stop [--json]                     Stop the active watch server cleanly and clean up .watch.json
   doctor [--json]                   Check Node.js, Google Stitch MCP, and anti-slop skills
-  setup [--with-stitch] [--stitch-target antigravity|cursor|claude|codex]
+  setup [--hook-target antigravity|cursor|claude|codex] [--with-stitch]
+        [--stitch-target antigravity|cursor|claude|codex] [--use-env-ref]
         [--with-antislop] [--remove] [--hooks-file <path>] [--json]
                                     Configure SessionStart hook, Stitch MCP, or anti-slop skills
 `);

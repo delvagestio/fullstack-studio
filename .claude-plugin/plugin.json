@@ -9,6 +9,7 @@
   "homepage": "https://github.com/delvagestio/fullstack-studio",
   "repository": "https://github.com/delvagestio/fullstack-studio",
   "license": "MIT",
+  "hooks": "./hooks/claude-hooks.json",
   "keywords": [
     "fullstack",
     "workflow",

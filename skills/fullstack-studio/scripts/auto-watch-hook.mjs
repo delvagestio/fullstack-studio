@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isPidAlive, readJsonObjectSafe, verifyWatchHealth } from "./lib/common.mjs";
+import { isPidAlive, readJsonObjectSafe, sameResolvedPath, verifyWatchHealth } from "./lib/common.mjs";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const STUDIO_SCRIPT = join(SCRIPT_DIR, "studio.mjs");
@@ -13,6 +13,11 @@ async function readStdinJson() {
   return new Promise((done) => {
     let raw = "";
     const timer = setTimeout(() => {
+      try { process.stdin.pause(); } catch {}
+      try { process.stdin.removeAllListeners(); } catch {}
+      if (typeof process.stdin.unref === "function") {
+        try { process.stdin.unref(); } catch {}
+      }
       try { done(raw.trim() ? JSON.parse(raw) : {}); } catch { done({}); }
     }, 400);
     process.stdin.setEncoding("utf8");
@@ -60,7 +65,13 @@ function buildPlatformOutput(platform, url, resumed) {
     : `Fullstack Studio Live Watch started for this workspace at ${url} and opened in the browser. Keep .studio/tasks.json updated with studio.mjs.`;
 
   if (platform === "claude" || platform === "codex") {
-    return { systemMessage: statusText };
+    return {
+      systemMessage: statusText,
+      hookSpecificOutput: {
+        hookEventName: "SessionStart",
+        additionalContext: statusText,
+      },
+    };
   }
   if (platform === "cursor") {
     return { additional_context: statusText };
@@ -101,6 +112,13 @@ async function main() {
     if (typeof input.project_dir === "string" && input.project_dir.trim()) {
       candidates.push(resolve(input.project_dir));
     }
+    for (const envVar of ["CLAUDE_PROJECT_DIR", "CURSOR_PROJECT_DIR", "CODEX_PROJECT_DIR", "ANTIGRAVITY_WORKSPACE_DIR"]) {
+      const envVal = process.env[envVar];
+      if (typeof envVal === "string" && envVal.trim()) {
+        candidates.push(resolve(envVal));
+      }
+    }
+    candidates.push(resolve(process.cwd()));
 
     const uniqueRoots = [...new Set(candidates)];
     let targetRoot = null;
@@ -149,7 +167,7 @@ async function main() {
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 80));
       const info = readJsonObjectSafe(watchLockFile);
-      if (info && isPidAlive(info.pid) && info.url && (!info.root || resolve(info.root) === resolve(targetRoot))) {
+      if (info && isPidAlive(info.pid) && info.url && (!info.root || sameResolvedPath(info.root, targetRoot))) {
         const { alive } = await verifyWatchHealth(info, targetRoot, 250);
         if (alive) {
           liveUrl = info.url;

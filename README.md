@@ -96,27 +96,71 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
 
 ## Installation
 
-Choose the native plugin method for your AI coding tool:
+### Quick Install: 1 Command or 1 Prompt (Recommended)
 
-### Option 1: Antigravity Plugin (Zero-Config Auto-Watch)
+Use either **1 terminal command** or **1 prompt** inside your AI coding agent to install **Fullstack Studio**, configure multi-agent `SessionStart` auto-watch hooks, and install the recommended **`miqdadbadjuber/anti-slop`** companion skills in a single pass.
 
-Clone the repository directly into your Antigravity `plugins` directory:
+#### Option A: 1-Command Installer (Windows, macOS, Linux)
+
+```bash
+# Auto-detects Antigravity, Claude Code, OpenAI Codex, and Cursor,
+# installs Fullstack Studio + auto-watch hooks + miqdadbadjuber/anti-slop
+npx --yes github:delvagestio/fullstack-studio
+```
+
+If you already have a Google Stitch API key from [stitch.withgoogle.com](https://stitch.withgoogle.com), include it in the same command to wire Stitch MCP automatically too:
+
+```powershell
+# Windows PowerShell (Fullstack Studio + anti-slop + Stitch MCP in 1 command)
+$env:STITCH_API_KEY="YOUR_STITCH_API_KEY"; npx --yes github:delvagestio/fullstack-studio
+```
+
+```bash
+# macOS / Linux (Fullstack Studio + anti-slop + Stitch MCP in 1 command)
+STITCH_API_KEY="YOUR_STITCH_API_KEY" npx --yes github:delvagestio/fullstack-studio
+```
+
+Useful installer flags:
+- `--agent antigravity,claude,codex,cursor` or `--agent all` — target specific agents instead of auto-detection
+- `--use-env-ref` — for OpenAI Codex, store `[mcp_servers.stitch.env_http_headers]` pointing to `STITCH_API_KEY` instead of writing the literal key
+- `--no-antislop` / `--no-stitch` — skip companion skills or Stitch MCP auto-configuration
+- `--dry-run` — preview what would be installed without modifying files
+
+#### Option B: 1-Prompt Install (Paste into Any AI Agent)
+
+Open Antigravity, Claude Code, OpenAI Codex, or Cursor and send this single prompt:
+
+```text
+Install Fullstack Studio together with its recommended anti-slop companion skills in one step by running:
+npx --yes github:delvagestio/fullstack-studio
+Then run `studio.mjs doctor --json` from the newly installed plugin directory, tell me which AI agents and hooks are active, and if Google Stitch MCP is not configured yet, guide me through adding STITCH_API_KEY from https://stitch.withgoogle.com (plus mention optional polish tools like `impeccable` or Supermemory MCP).
+```
+
+---
+
+### Manual / Per-Agent Installation
+
+If you prefer installing manually for one specific tool:
+
+#### 1. Antigravity Plugin (Zero-Config Auto-Watch)
 
 ```powershell
 # Windows PowerShell
 git clone https://github.com/delvagestio/fullstack-studio "$env:USERPROFILE\.gemini\config\plugins\fullstack-studio"
+agy plugin validate --strict "$env:USERPROFILE\.gemini\config\plugins\fullstack-studio"
 ```
 
 ```bash
 # macOS / Linux
 git clone https://github.com/delvagestio/fullstack-studio "$HOME/.gemini/config/plugins/fullstack-studio"
+agy plugin validate --strict "$HOME/.gemini/config/plugins/fullstack-studio"
 ```
 
 Antigravity automatically loads `plugin.json`, `hooks.json` (`SessionStart` auto-watch), `rules/AGENTS.md`, and `skills/fullstack-studio/` together.
 
-### Option 2: Claude Code Plugin
+#### 2. Claude Code Plugin
 
-Install directly via Claude Code's plugin marketplace commands (powered by `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`, and `hooks/hooks.json`):
+Install directly via Claude Code's plugin marketplace commands (powered by `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`, and `hooks/claude-hooks.json`):
 
 ```text
 /plugin marketplace add delvagestio/fullstack-studio
@@ -129,18 +173,31 @@ Or load a local clone directly for testing:
 claude --plugin-dir ./fullstack-studio
 ```
 
-### Option 3: OpenAI Codex Plugin
+#### 3. OpenAI Codex Plugin
 
-Clone into your Codex plugins directory (powered by `.codex-plugin/plugin.json` and `hooks/codex-hooks.json`):
+Install via Codex CLI marketplace commands (powered by `.agents/plugins/marketplace.json`, `.codex-plugin/plugin.json`, and `hooks/codex-hooks.json`):
 
 ```bash
+codex plugin marketplace add delvagestio/fullstack-studio
+codex plugin add fullstack-studio@delvagestio-fullstack-studio
+```
+
+Or use the universal 1-command installer (`npx --yes github:delvagestio/fullstack-studio --agent codex`) so it clones into Codex's plugin directory, links `skills/fullstack-studio` into `~/.agents/skills/`, registers `~/.agents/plugins/marketplace.json`, and configures `~/.codex/hooks.json`:
+
+```powershell
+# Windows PowerShell (manual local clone fallback)
+git clone https://github.com/delvagestio/fullstack-studio "$env:USERPROFILE\.codex\plugins\fullstack-studio"
+```
+
+```bash
+# macOS / Linux (manual local clone fallback)
 git clone https://github.com/delvagestio/fullstack-studio "$HOME/.codex/plugins/fullstack-studio"
 ```
 
 > [!NOTE]
-> Codex desktop and CLI require explicit user trust approval before executing plugin lifecycle hooks (`hooks/codex-hooks.json`). Approve the plugin trust prompt when prompted so `SessionStart` auto-watch runs automatically.
+> Codex desktop and CLI require explicit user trust approval before executing plugin lifecycle hooks (`hooks/codex-hooks.json`). Open `/plugins` in Codex and approve the trust prompt when asked so `SessionStart` auto-watch runs automatically.
 
-### Option 4: Cursor Plugin
+#### 4. Cursor Plugin
 
 Clone into your local Cursor plugins folder (powered by `.cursor-plugin/plugin.json`, `cursor-rules/fullstack-studio.mdc`, and `hooks/cursor-hooks.json`):
 
@@ -154,49 +211,60 @@ git clone https://github.com/delvagestio/fullstack-studio "$env:USERPROFILE\.cur
 git clone https://github.com/delvagestio/fullstack-studio "$HOME/.cursor/plugins/local/fullstack-studio"
 ```
 
-Then open the Cursor command palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`Developer: Reload Window`**.
+Then open the Cursor command palette (`Ctrl+Shift+P` / `Cmd+Shift+P`), run **`Developer: Reload Window`**, and verify under **Customize / Plugins**.
 
-### Option 5: Standalone Skill (`npx skills`)
+#### 5. Standalone Skill (`npx skills`)
 
-If you prefer installing only the skill layer via `npx skills`:
+If you prefer installing only the skill layer globally via `npx skills`:
 
 ```bash
-npx skills add delvagestio/fullstack-studio
+npx skills add delvagestio/fullstack-studio -g
 ```
 
-Then run `setup` once to safely merge the Antigravity `SessionStart` auto-watch hook into `~/.gemini/config/hooks.json` without overwriting existing hooks (pass `--remove` to cleanly remove only this hook later):
+Then run `setup` once targeting your agent to safely merge the `SessionStart` auto-watch hook without overwriting existing config entries (`--hook-target` supports `antigravity`, `claude`, `cursor`, and `codex`; pass `--remove` to cleanly remove only this hook later):
 
 ```powershell
-# Windows PowerShell
-node "$env:USERPROFILE\.gemini\config\skills\fullstack-studio\scripts\studio.mjs" setup
+# Windows PowerShell (replace antigravity with claude, cursor, or codex as needed)
+node "$env:USERPROFILE\.agents\skills\fullstack-studio\scripts\studio.mjs" setup --hook-target antigravity
+```
+
+```bash
+# macOS / Linux (replace antigravity with claude, cursor, or codex as needed)
+node "$HOME/.agents/skills/fullstack-studio/scripts/studio.mjs" setup --hook-target antigravity
+```
+
+### Verify & Install Companion Resources (`doctor` and `setup`)
+
+Fullstack Studio declares Google Stitch MCP and `miqdadbadjuber/anti-slop` in [`skills/fullstack-studio/resources/dependencies.json`](./skills/fullstack-studio/resources/dependencies.json) (with a copyable MCP config at [`skills/fullstack-studio/resources/stitch-mcp-template.json`](./skills/fullstack-studio/resources/stitch-mcp-template.json)). Check what is already installed and configure missing pieces directly from the CLI:
+
+```powershell
+# Windows PowerShell (Antigravity plugin path; adjust root for Claude, Codex, Cursor, or standalone skills)
+$STUDIO = "$env:USERPROFILE\.gemini\config\plugins\fullstack-studio\skills\fullstack-studio\scripts\studio.mjs"
+
+# 1. Inspect Node.js, Google Stitch MCP, anti-slop, and optional companions
+node $STUDIO doctor
+
+# 2. Install miqdadbadjuber/anti-slop companion skills globally in one command
+node $STUDIO setup --with-antislop
+
+# 3. Safely merge Stitch MCP into editor config without overwriting existing servers
+# Supported --stitch-target values: antigravity (default), cursor, claude, codex
+$env:STITCH_API_KEY="YOUR_STITCH_API_KEY"
+node $STUDIO setup --with-stitch --stitch-target antigravity
 ```
 
 ```bash
 # macOS / Linux
-node "$HOME/.gemini/config/skills/fullstack-studio/scripts/studio.mjs" setup
-```
-
-### Recommended: Check & Install Dependencies (`doctor` and `setup`)
-
-Fullstack Studio declares Google Stitch MCP and `miqdadbadjuber/anti-slop` in [`skills/fullstack-studio/resources/dependencies.json`](./skills/fullstack-studio/resources/dependencies.json) (with a copyable MCP config at [`skills/fullstack-studio/resources/stitch-mcp-template.json`](./skills/fullstack-studio/resources/stitch-mcp-template.json)). Check what is already installed and configure missing pieces directly from the CLI:
-
-```bash
-# 1. Inspect Node.js, Google Stitch MCP, and anti-slop companion skills
-node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs doctor
-
-# 2. Install miqdadbadjuber/anti-slop companion skills in one command
-node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs setup --with-antislop
-
-# 3. Safely merge StitchMCP into editor config without overwriting existing servers
-# First export STITCH_API_KEY in your shell from https://stitch.withgoogle.com
-# Supported --stitch-target values: antigravity (default), cursor, claude, codex
-node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs setup --with-stitch --stitch-target antigravity
+STUDIO="$HOME/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs"
+node "$STUDIO" doctor
+node "$STUDIO" setup --with-antislop
+STITCH_API_KEY="YOUR_STITCH_API_KEY" node "$STUDIO" setup --with-stitch --stitch-target antigravity
 ```
 
 Or install `anti-slop` directly via `npx`:
 
 ```bash
-npx skills add miqdadbadjuber/anti-slop
+npx --yes skills add miqdadbadjuber/anti-slop -g -y
 # or via its interactive installer:
 npx antislop-ai
 ```
@@ -243,7 +311,6 @@ claude mcp add stitch --transport http https://stitch.googleapis.com/mcp --heade
 {
   "mcpServers": {
     "stitch": {
-      "type": "remote",
       "url": "https://stitch.googleapis.com/mcp",
       "headers": {
         "X-Goog-Api-Key": "YOUR_STITCH_API_KEY"
@@ -251,6 +318,16 @@ claude mcp add stitch --transport http https://stitch.googleapis.com/mcp --heade
     }
   }
 }
+```
+
+- **OpenAI Codex** (`~/.codex/config.toml` — supports reading `STITCH_API_KEY` from your shell via `env_http_headers`, or static `http_headers`):
+
+```toml
+[mcp_servers.stitch]
+url = "https://stitch.googleapis.com/mcp"
+
+[mcp_servers.stitch.env_http_headers]
+"X-Goog-Api-Key" = "STITCH_API_KEY"
 ```
 
 > [!CAUTION]
@@ -324,7 +401,7 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 | `watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]` | Start, inspect, or stop the live localhost SSE server |
 | `stop [--json]` | Stop the active watch server cleanly and remove `.watch.json` |
 | `doctor [--json]` | Check Node.js, Google Stitch MCP, and `anti-slop` companion skills |
-| `setup [--with-stitch] [--stitch-target antigravity\|cursor\|claude\|codex] [--with-antislop] [--remove] [--hooks-file <path>]` | Merge/remove `SessionStart` hook, configure Stitch MCP, or install `anti-slop` |
+| `setup [--hook-target antigravity\|cursor\|claude\|codex] [--with-stitch] [--stitch-target antigravity\|cursor\|claude\|codex] [--use-env-ref] [--with-antislop] [--remove] [--hooks-file <path>]` | Merge/remove `SessionStart` hook, configure Stitch MCP, or install `anti-slop` |
 | `validate` / `status [--json]` | Validate and summarize the project |
 | `next [--parallel] [--max 4] [--allow-unspecified-files] [--json]` / `get <ref>` | Pick the next task, a collision-safe parallel batch, or inspect details |
 | `workers [--roles] [--stale-minutes 20] [--json]` | Monitor active/stale/failed subagents or inspect the 12 specialist roles |
@@ -335,15 +412,17 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 ## Repository layout
 
 ```text
-package.json                             Zero-dependency check & test scripts
+package.json                             Zero-dependency bin, check, & test scripts
+scripts/install.mjs                      Universal 1-command multi-agent installer (`npx github:delvagestio/fullstack-studio`)
 CHANGELOG.md                             Release history
 plugin.json                              Antigravity plugin manifest
 hooks.json                               Antigravity SessionStart real-time watch hook
 rules/AGENTS.md                          Antigravity always-on rules while plugin is enabled
 .claude-plugin/plugin.json               Claude Code plugin manifest
 .claude-plugin/marketplace.json          Claude Code marketplace catalog entry
-hooks/hooks.json                         Claude Code SessionStart hook
+hooks/claude-hooks.json                  Claude Code SessionStart hook
 .codex-plugin/plugin.json                OpenAI Codex plugin manifest
+.agents/plugins/marketplace.json         OpenAI Codex local marketplace catalog entry
 hooks/codex-hooks.json                   OpenAI Codex SessionStart hook
 .cursor-plugin/plugin.json               Cursor plugin manifest
 hooks/cursor-hooks.json                  Cursor sessionStart hook (version 1)

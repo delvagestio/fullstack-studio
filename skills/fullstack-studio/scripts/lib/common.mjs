@@ -125,6 +125,21 @@ export function readJsonObjectSafe(filePath) {
   }
 }
 
+const BOOLEAN_FLAGS = new Set([
+  "json", "open", "status", "stop", "remove", "strict", "parallel",
+  "with-stitch", "with-antislop", "with-hook", "no-antislop", "no-stitch",
+  "dry-run", "yes", "if-changed", "init", "studio", "outline", "check",
+  "history", "versions", "detect", "sync", "roles",
+  "allow-unspecified-files", "synced", "use-env-ref", "help", "all",
+]);
+
+export function sameResolvedPath(a, b) {
+  if (!a || !b) return false;
+  const ra = resolve(a);
+  const rb = resolve(b);
+  return process.platform === "win32" ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+}
+
 export function parseFlags(args) {
   const positional = [];
   const flags = {};
@@ -137,7 +152,7 @@ export function parseFlags(args) {
       } else {
         const key = arg.slice(2);
         const next = args[i + 1];
-        if (next && !next.startsWith("--")) {
+        if (!BOOLEAN_FLAGS.has(key) && next && !next.startsWith("--")) {
           flags[key] = next;
           i++;
         } else {
@@ -230,7 +245,7 @@ export async function verifyWatchHealth(lockData, expectedRoot, timeoutMs = 400)
         try {
           const body = JSON.parse(raw);
           const pidMatches = body && body.ok === true && body.pid === lockData.pid;
-          const rootMatches = !expectedRoot || (typeof body.root === "string" && resolve(body.root) === resolve(expectedRoot));
+          const rootMatches = !expectedRoot || (typeof body.root === "string" && sameResolvedPath(body.root, expectedRoot));
           if (pidMatches && rootMatches) {
             finish({ alive: true, health: body });
           } else {

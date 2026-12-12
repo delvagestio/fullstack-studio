@@ -6,11 +6,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { parseFlags } from "../skills/fullstack-studio/scripts/lib/common.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL_DIR = join(REPO_ROOT, "skills", "fullstack-studio");
 const STUDIO_SCRIPT = join(SKILL_DIR, "scripts", "studio.mjs");
 const HOOK_SCRIPT = join(SKILL_DIR, "scripts", "auto-watch-hook.mjs");
+const INSTALL_SCRIPT = join(REPO_ROOT, "scripts", "install.mjs");
 
 function makeTempDir(prefix) {
   const dir = join(tmpdir(), `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
@@ -278,12 +280,22 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
     assert.ok(!rulesText.startsWith("---"), "Antigravity rules/AGENTS.md must not start with YAML frontmatter");
 
+    const pkgJson = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
+    assert.equal(pkgJson.bin?.["fullstack-studio"], "./scripts/install.mjs");
+
     const claudeManifest = JSON.parse(readFileSync(join(REPO_ROOT, ".claude-plugin", "plugin.json"), "utf8"));
     assert.equal(claudeManifest.name, "fullstack-studio");
-    assert.ok(!Object.prototype.hasOwnProperty.call(claudeManifest, "hooks"));
+    assert.equal(claudeManifest.hooks, "./hooks/claude-hooks.json");
+    assert.ok(!existsSync(join(REPO_ROOT, "hooks", "hooks.json")), "hooks/hooks.json must not coexist with Antigravity root hooks.json");
 
-    const claudeHooks = JSON.parse(readFileSync(join(REPO_ROOT, "hooks", "hooks.json"), "utf8"));
+    const claudeHooks = JSON.parse(readFileSync(join(REPO_ROOT, "hooks", "claude-hooks.json"), "utf8"));
     assert.ok(claudeHooks.hooks.SessionStart[0].hooks[0].command.includes("${CLAUDE_PLUGIN_ROOT}"));
+
+    const codexManifest = JSON.parse(readFileSync(join(REPO_ROOT, ".codex-plugin", "plugin.json"), "utf8"));
+    assert.equal(codexManifest.extensions?.["com.openai"]?.hooks, "./hooks/codex-hooks.json");
+
+    const codexMarketplace = JSON.parse(readFileSync(join(REPO_ROOT, ".agents", "plugins", "marketplace.json"), "utf8"));
+    assert.equal(codexMarketplace.plugins?.[0]?.name, "fullstack-studio");
 
     const codexHooks = JSON.parse(readFileSync(join(REPO_ROOT, "hooks", "codex-hooks.json"), "utf8"));
     assert.ok(codexHooks.hooks.SessionStart[0].hooks[0].command.includes("${CODEX_PLUGIN_ROOT}"));
@@ -320,6 +332,16 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
       encoding: "utf8",
     }));
     assert.ok(claudeOut.systemMessage.includes("already running"));
+    assert.equal(claudeOut.hookSpecificOutput?.hookEventName, "SessionStart");
+    assert.ok(claudeOut.hookSpecificOutput?.additionalContext?.includes("already running"));
+
+    // CLAUDE_PROJECT_DIR env fallback when hook input JSON is empty
+    const claudeEnvFallbackOut = JSON.parse(execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "claude"], {
+      input: "{}",
+      env: { ...hookEnv, CLAUDE_PROJECT_DIR: testDir },
+      encoding: "utf8",
+    }));
+    assert.ok(claudeEnvFallbackOut.hookSpecificOutput?.additionalContext?.includes("already running"));
 
     const cursorOut = JSON.parse(execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "cursor"], {
       input: JSON.stringify({ workspace_roots: [testDir], hook_event_name: "sessionStart" }),
@@ -386,9 +408,52 @@ test("Dependency doctor false-positive guard and setup across Antigravity, Curso
     const codexDoc = JSON.parse(runStudio(testDir, ["doctor", "--mcp-file", codexFile, "--json"]));
     assert.equal(codexDoc.stitchMcp.configured, true);
 
-    // anti-slop dry-run
+    // Cursor target setup (no invalid type:"remote") & Codex --use-env-ref
+    const cursorMcpFile = join(testDir, "cursor-mcp.json");
+    writeFileSync(cursorMcpFile, JSON.stringify({ mcpServers: { existing: { url: "https://example.invalid" } } }), "utf8");
+    const cursorSetupRaw = runStudio(testDir, ["setup", "--with-stitch", "--stitch-target", "cursor", "--mcp-file", cursorMcpFile, "--json"], { STITCH_API_KEY: "dummy-cursor-secret" });
+    assert.ok(!cursorSetupRaw.includes("dummy-cursor-secret"), "Cursor setup leaked API key to stdout");
+    const cursorSaved = JSON.parse(readFileSync(cursorMcpFile, "utf8"));
+    assert.equal(cursorSaved.mcpServers.stitch.url, "https://stitch.googleapis.com/mcp");
+    assert.ok(!Object.prototype.hasOwnProperty.call(cursorSaved.mcpServers.stitch, "type"), "Cursor MCP config must not emit invalid type: remote");
+
+    const codexEnvFile = join(testDir, "codex-env.toml");
+    writeFileSync(codexEnvFile, 'model = "gpt-5.4"\n', "utf8");
+    const codexEnvRes = JSON.parse(runStudio(testDir, ["setup", "--with-stitch", "--stitch-target", "codex", "--use-env-ref", "--mcp-file", codexEnvFile, "--json"]));
+    assert.equal(codexEnvRes.stitchResult.status, "installed");
+    const codexEnvSaved = readFileSync(codexEnvFile, "utf8");
+    assert.ok(codexEnvSaved.includes("[mcp_servers.stitch.env_http_headers]"));
+    assert.ok(codexEnvSaved.includes('"X-Goog-Api-Key" = "STITCH_API_KEY"'));
+
+    // Cross-agent --hook-target setup & clean --remove (Claude, Cursor, Codex)
+    const claudeSettingsFile = join(testDir, "claude-settings.json");
+    writeFileSync(claudeSettingsFile, JSON.stringify({ theme: "dark", hooks: { SessionStart: [{ matcher: "other", hooks: [{ type: "command", command: "echo hi" }] }] } }), "utf8");
+    const claudeHookAdd = JSON.parse(runStudio(testDir, ["setup", "--hook-target", "claude", "--hooks-file", claudeSettingsFile, "--json"]));
+    assert.equal(claudeHookAdd.action, "installed");
+    assert.equal(JSON.parse(readFileSync(claudeSettingsFile, "utf8")).hooks.SessionStart.length, 2);
+    runStudio(testDir, ["setup", "--hook-target", "claude", "--remove", "--hooks-file", claudeSettingsFile, "--json"]);
+    assert.equal(JSON.parse(readFileSync(claudeSettingsFile, "utf8")).hooks.SessionStart.length, 1);
+
+    const cursorHooksFile = join(testDir, "cursor-hooks.json");
+    const cursorHookAdd = JSON.parse(runStudio(testDir, ["setup", "--hook-target", "cursor", "--hooks-file", cursorHooksFile, "--json"]));
+    assert.equal(cursorHookAdd.action, "installed");
+    assert.equal(JSON.parse(readFileSync(cursorHooksFile, "utf8")).version, 1);
+
+    const codexHooksFile = join(testDir, "codex-hooks.json");
+    const codexHookAdd = JSON.parse(runStudio(testDir, ["setup", "--hook-target", "codex", "--hooks-file", codexHooksFile, "--json"]));
+    assert.equal(codexHookAdd.action, "installed");
+    assert.equal(JSON.parse(readFileSync(codexHooksFile, "utf8")).hooks.SessionStart[0].matcher, "startup");
+
+    // anti-slop dry-run (verifies global non-interactive flags)
     const antislopDry = JSON.parse(runStudio(testDir, ["setup", "--with-antislop", "--json"], { FULLSTACK_STUDIO_DRY_RUN: "1" }));
     assert.equal(antislopDry.antiSlopResult.status, "dry_run");
+    assert.ok(antislopDry.antiSlopResult.command.includes("-g -y"));
+
+    // parseFlags boolean flag must not swallow positional task ref
+    const parsedFlagsCheck = parseFlags(["--parallel", "T-001", "--agent", "worker-a"]);
+    assert.equal(parsedFlagsCheck.flags.parallel, true);
+    assert.deepEqual(parsedFlagsCheck.positional, ["T-001"]);
+    assert.equal(parsedFlagsCheck.flags.agent, "worker-a");
   } finally {
     rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -794,5 +859,64 @@ test("ERD audit (--check/--strict), SQL DDL export, and Studio Crew parallel loc
     assert.equal(workersOut.active[0].assignedTo, "analytics-1");
   } finally {
     rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Universal 1-command installer (scripts/install.mjs) installs all detected agents hermetically without leaking secrets", () => {
+  const fakeHome = makeTempDir("studio-universal-install");
+  try {
+    mkdirSync(join(fakeHome, ".gemini", "config"), { recursive: true });
+    mkdirSync(join(fakeHome, ".claude"), { recursive: true });
+    mkdirSync(join(fakeHome, ".codex"), { recursive: true });
+    mkdirSync(join(fakeHome, ".cursor"), { recursive: true });
+
+    const outRaw = execFileSync(process.execPath, [INSTALL_SCRIPT, "--home", fakeHome, "--agent", "auto", "--json"], {
+      env: {
+        ...process.env,
+        FULLSTACK_STUDIO_DRY_RUN: "1",
+        STITCH_API_KEY: "dummy-install-secret",
+      },
+      encoding: "utf8",
+    });
+    assert.ok(!outRaw.includes("dummy-install-secret"), "Installer output must never echo STITCH_API_KEY");
+    const payload = JSON.parse(outRaw);
+    assert.deepEqual(payload.targets.sort(), ["antigravity", "claude", "codex", "cursor"]);
+    assert.equal(payload.antiSlop.status, "dry_run");
+
+    // Verify all 4 plugin directories and Codex/Claude companion registrations
+    const liveRunRaw = execFileSync(process.execPath, [INSTALL_SCRIPT, "--home", fakeHome, "--agent", "auto", "--no-antislop", "--json"], {
+      env: {
+        ...process.env,
+        STITCH_API_KEY: "dummy-install-secret",
+      },
+      encoding: "utf8",
+    });
+    assert.ok(!liveRunRaw.includes("dummy-install-secret"), "Installer output must never leak STITCH_API_KEY");
+    const livePayload = JSON.parse(liveRunRaw);
+    assert.equal(livePayload.stitchMcp.length, 4);
+
+    assert.ok(existsSync(join(fakeHome, ".gemini", "config", "plugins", "fullstack-studio", "plugin.json")));
+    assert.ok(!existsSync(join(fakeHome, ".gemini", "config", "plugins", "fullstack-studio", "hooks", "hooks.json")));
+    assert.ok(existsSync(join(fakeHome, ".cursor", "plugins", "local", "fullstack-studio", ".cursor-plugin", "plugin.json")));
+    assert.ok(existsSync(join(fakeHome, ".codex", "plugins", "fullstack-studio", ".codex-plugin", "plugin.json")));
+    assert.ok(existsSync(join(fakeHome, ".agents", "skills", "fullstack-studio", "SKILL.md")));
+    assert.ok(existsSync(join(fakeHome, ".claude", "plugins", "local", "fullstack-studio", ".claude-plugin", "plugin.json")));
+    assert.ok(existsSync(join(fakeHome, ".claude", "skills", "fullstack-studio", "SKILL.md")));
+
+    const codexMarket = JSON.parse(readFileSync(join(fakeHome, ".agents", "plugins", "marketplace.json"), "utf8"));
+    assert.ok(codexMarket.plugins.some((p) => p.name === "fullstack-studio" && p.source?.source === "local"));
+
+    const claudeSettings = JSON.parse(readFileSync(join(fakeHome, ".claude", "settings.json"), "utf8"));
+    assert.ok(claudeSettings.hooks?.SessionStart?.some((e) => JSON.stringify(e).includes("auto-watch-hook.mjs")));
+
+    const codexHooks = JSON.parse(readFileSync(join(fakeHome, ".codex", "hooks.json"), "utf8"));
+    assert.ok(codexHooks.hooks?.SessionStart?.some((e) => JSON.stringify(e).includes("auto-watch-hook.mjs")));
+
+    assert.ok(existsSync(join(fakeHome, ".gemini", "config", "mcp_config.json")));
+    assert.ok(existsSync(join(fakeHome, ".cursor", "mcp.json")));
+    assert.ok(existsSync(join(fakeHome, ".claude.json")));
+    assert.ok(existsSync(join(fakeHome, ".codex", "config.toml")));
+  } finally {
+    rmSync(fakeHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

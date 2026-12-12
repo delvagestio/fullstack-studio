@@ -12,7 +12,6 @@
   "cursor": {
     "mcpServers": {
       "stitch": {
-        "type": "remote",
         "url": "https://stitch.googleapis.com/mcp",
         "headers": {
           "X-Goog-Api-Key": "YOUR_STITCH_API_KEY"
@@ -32,6 +31,7 @@
     }
   },
   "codex": {
-    "toml": "[mcp_servers.stitch]\nurl = \"https://stitch.googleapis.com/mcp\"\n\n[mcp_servers.stitch.http_headers]\nX-Goog-Api-Key = \"YOUR_STITCH_API_KEY\"\n"
+    "toml": "[mcp_servers.stitch]\nurl = \"https://stitch.googleapis.com/mcp\"\n\n[mcp_servers.stitch.http_headers]\n\"X-Goog-Api-Key\" = \"YOUR_STITCH_API_KEY\"\n",
+    "tomlEnvRef": "[mcp_servers.stitch]\nurl = \"https://stitch.googleapis.com/mcp\"\n\n[mcp_servers.stitch.env_http_headers]\n\"X-Goog-Api-Key\" = \"STITCH_API_KEY\"\n"
   }
 }
