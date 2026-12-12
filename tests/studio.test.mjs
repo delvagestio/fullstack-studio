@@ -111,6 +111,8 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "prd-toc", "prd-note-btn", "prd-inline-note-editor", "prd-check-banner", "doc-hl", "countPrdMatches",
       "design-sync-banner", "design-filter-bar", "design-swatches", "design-toc",
       "designModalPrev", "designModalNext", "design-note-btn", "countDesignMatches",
+      "roadmap-matrix", "rm-phase-card", "rm-cell-empty", "rev-chip", "selectedRoadmapStatus",
+      "drawerFeatPrd", "ts-source-badge", "countRoadmapMatches", "countTechStackMatches",
     ]) {
       assert.ok(html.includes(marker), `board.html missing required marker: ${marker}`);
     }
@@ -251,7 +253,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.3.0");
+    assert.equal(agManifest.version, "1.3.1");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -395,6 +397,89 @@ test("Tech stack auto-detection supports Python, Go, and Flutter manifests", () 
     assert.ok(allItems.includes("Pytest"), `Expected Pytest in ${JSON.stringify(allItems)}`);
   } finally {
     rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Dynamic Tech Stack topologies, real versions, techstack CLI, and Feature x Phase matrix ROADMAP.md", () => {
+  // 1. Local-first extension topology + real React version reading
+  const extDir = makeTempDir("studio-topo-ext");
+  try {
+    runStudio(extDir, ["init", "--name", "Ext Tool"]);
+    writeFileSync(join(extDir, "package.json"), JSON.stringify({
+      dependencies: { react: "^18.3.1" },
+      devDependencies: { "@types/chrome": "^0.0.270" },
+    }), "utf8");
+    const extDet = JSON.parse(runStudio(extDir, ["techstack", "--detect", "--json"]));
+    assert.equal(extDet.topology, "local-first");
+    assert.equal(extDet.source, "auto-detected");
+    assert.equal(extDet.layers.length, 4);
+    assert.ok(extDet.layers[0].items.some((i) => i.name === "React 18"));
+  } finally {
+    rmSync(extDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+
+  // 2. Static-site Astro topology
+  const astroDir = makeTempDir("studio-topo-astro");
+  try {
+    runStudio(astroDir, ["init", "--name", "Landing Astro"]);
+    writeFileSync(join(astroDir, "package.json"), JSON.stringify({ dependencies: { astro: "^5.1.0" } }), "utf8");
+    const astroDet = JSON.parse(runStudio(astroDir, ["techstack", "--detect", "--json"]));
+    assert.equal(astroDet.topology, "static-site");
+    assert.equal(astroDet.layers.length, 3);
+  } finally {
+    rmSync(astroDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+
+  // 3. BaaS serverless Supabase topology
+  const baasDir = makeTempDir("studio-topo-baas");
+  try {
+    runStudio(baasDir, ["init", "--name", "Supabase App"]);
+    writeFileSync(join(baasDir, "package.json"), JSON.stringify({ dependencies: { next: "^15.1.0", "@supabase/supabase-js": "^2.45.0" } }), "utf8");
+    const baasDet = JSON.parse(runStudio(baasDir, ["techstack", "--detect", "--json"]));
+    assert.equal(baasDet.topology, "baas-serverless");
+    assert.equal(baasDet.layers.length, 4);
+  } finally {
+    rmSync(baasDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+
+  // 4. Fullstack server with Redis Cache & S3 Object Storage (8 nodes) + techstack --sync + Feature x Phase Matrix
+  const srvDir = makeTempDir("studio-topo-srv");
+  try {
+    runStudio(srvDir, ["init", "--name", "Matrix Commerce"]);
+    writeFileSync(join(srvDir, "package.json"), JSON.stringify({
+      dependencies: { react: "^18.2.0", hono: "^4.6.0", redis: "^4.7.0", "@aws-sdk/client-s3": "^3.700.0" },
+    }), "utf8");
+    runStudio(srvDir, ["techstack", "--sync"]);
+    const synced = JSON.parse(readFileSync(join(srvDir, ".studio", "techstack.json"), "utf8"));
+    assert.equal(synced.topology, "fullstack-server");
+    assert.equal(synced.layers.length, 8);
+    const items = synced.layers.flatMap((l) => l.items.map((i) => i.name));
+    assert.ok(items.includes("React 18"));
+    assert.ok(items.includes("Hono Server"));
+    assert.ok(items.includes("Redis Cache / Queue"));
+    assert.ok(items.includes("S3 / R2 Object Storage"));
+
+    // Create a cross-phase feature matrix scenario (Feature A in Phase 1 & 2; Feature B in Phase 1 & 3)
+    const tasksPath = join(srvDir, ".studio", "tasks.json");
+    const tData = JSON.parse(readFileSync(tasksPath, "utf8"));
+    tData.features = [
+      { id: "feat-a", name: "Feature A", phase: 1, subFeatures: ["Sub A1", "Sub A2"] },
+      { id: "feat-b", name: "Feature B", phase: 1, subFeatures: ["Sub B1"] },
+    ];
+    tData.tasks = [
+      { ref: "feat-a/init", title: "A Initial", feature: "feat-a", phase: 1, layer: "frontend", position: 1, status: "done", kind: "feature", acceptanceCriteria: ["OK"], log: [] },
+      { ref: "feat-a/rev", title: "A Revision", feature: "feat-a", phase: 2, layer: "frontend", position: 1, status: "doing", kind: "revision", acceptanceCriteria: ["OK"], log: [] },
+      { ref: "feat-b/init", title: "B Initial", feature: "feat-b", phase: 1, layer: "backend", position: 1, status: "done", kind: "feature", acceptanceCriteria: ["OK"], log: [] },
+      { ref: "feat-b/p3", title: "B Phase 3", feature: "feat-b", phase: 3, layer: "backend", position: 1, status: "todo", kind: "feature", acceptanceCriteria: ["OK"], log: [] },
+    ];
+    writeFileSync(tasksPath, JSON.stringify(tData, null, 2) + "\n", "utf8");
+    runStudio(srvDir, ["roadmap"]);
+    const roadmapMd = readFileSync(join(srvDir, ".studio", "ROADMAP.md"), "utf8");
+    assert.ok(roadmapMd.includes("## Feature x Phase Matrix"));
+    assert.ok(roadmapMd.includes("| Feature A | 1/1 | 0/1 [Rev] | — |"));
+    assert.ok(roadmapMd.includes("| Feature B | 1/1 | — | 0/1 |"));
+  } finally {
+    rmSync(srvDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 

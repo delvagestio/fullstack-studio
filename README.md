@@ -72,8 +72,8 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
 
 - **Six-stage workflow:** Planning, Frontend Prototype, Frontend Code, Backend, Integration, Testing, Deploy. Stage guides load on demand to save tokens.
 - **Interactive board (`board.html`):** one offline HTML file with a Dark, Light or System theme.
-  - **Roadmap:** phases and features with animated wires, free drag and move, and an Auto Align button.
-  - **Tech Stack:** n8n-style node canvas with original brand logos and plain-language explanations.
+  - **Roadmap:** horizontal Feature × Phase swimlane matrix linking features across active phase columns with animated flow wires, `Revision`/`Rev` badges, status filters, free drag and move, Auto Align, and an `Open in PRD` drawer shortcut.
+  - **Tech Stack:** topology-aware n8n-style node canvas (adapting between `fullstack-server`, `baas-serverless`, `monolith-ssr`, `static-site`, and `local-first`) with 50+ brand icons, source indicator, and plain-language explanations, backed by an 8-preset PRD consultation catalog.
   - **ERD:** relationship-colored table cards, drag and move, Auto Align, and per-table notes.
   - **Kanban:** Task Created, In Progress, Task Done and Task Failed, with transition animations, **Live Subagent Monitor** worker cards, and automatic retry recovery.
   - **Design:** renders Stitch prototype screens automatically from `.stitch/designs/` with Stitch sync status detection, device filters, `Full Preview` Previous/Next + keyboard navigation, per-screen inline revision notes, visual color swatches with WCAG contrast badges, and an interactive `DESIGN.md` workspace.
@@ -316,7 +316,8 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 | `index [--if-changed] [--json]` | Two-stage local code scan |
 | `prd --outline` / `--section <n>` / `--check [--strict]` / `--revise <id>` / `--add-section <title>` / `--history` | Read, audit, or revise the 7-chapter business PRD |
 | `design --init [--studio]` / `--outline` / `--revise <id>` / `--check [--strict]` / `--history` | Generate, revise, or audit a business-aligned anti-slop `DESIGN.md` before pushing to Stitch MCP |
-| `roadmap [--json]` | Sync Roadmap and render the board |
+| `techstack [--detect \| --sync] [--json]` | Inspect, auto-detect dynamic topology, or sync `.studio/techstack.json` |
+| `roadmap [--json]` | Sync `ROADMAP.md` (`Feature x Phase Matrix`) and render the board |
 | `board` | Re-render `board.html` |
 | `watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]` | Start, inspect, or stop the live localhost SSE server |
 | `stop [--json]` | Stop the active watch server cleanly and remove `.watch.json` |

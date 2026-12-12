@@ -9,7 +9,7 @@
       "name": "fullstack-studio",
       "source": "./",
       "description": "100% local, offline six-stage fullstack engineering workflow with interactive Roadmap, Tech Stack, ERD, Kanban, Stitch Design board, parallel subagent dispatch, and automatic real-time SSE watch.",
-      "version": "1.3.0"
+      "version": "1.3.1"
     }
   ]
 }

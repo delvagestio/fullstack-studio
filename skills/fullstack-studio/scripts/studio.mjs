@@ -34,7 +34,7 @@ import {
 import { cmdDesign, auditDesignMd, findDesignMdPath } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditPrd, cmdPrd, resolvePrdPath } from "./lib/prd.mjs";
-import { detectTechStack } from "./lib/techstack.mjs";
+import { cmdTechStack, detectTechStack } from "./lib/techstack.mjs";
 import { cmdStop, cmdWatch, cmdWatchStatus } from "./lib/watch.mjs";
 import { renderStudioHtml } from "./render-studio-ui.mjs";
 
@@ -531,6 +531,31 @@ function writeRoadmap(paths, data) {
   }
   lines.push("```");
   lines.push("");
+
+  const allPhases = [...new Set([
+    ...(data.features ?? []).map((f) => Number(f.phase) || 1),
+    ...tasks.map((t) => Number(t.phase) || 1),
+  ])].sort((a, b) => a - b);
+
+  if (allPhases.length > 0 && (data.features ?? []).length > 0) {
+    lines.push("## Feature x Phase Matrix");
+    lines.push("");
+    lines.push(`| Feature | ${allPhases.map((p) => `Phase ${p}`).join(" | ")} |`);
+    lines.push(`| --- | ${allPhases.map(() => "---").join(" | ")} |`);
+    for (const f of data.features ?? []) {
+      const fTasks = tasks.filter((t) => t.feature === f.id);
+      const cells = allPhases.map((p) => {
+        const pt = fTasks.filter((t) => (Number(t.phase) || 1) === p);
+        if (pt.length === 0) return "—";
+        const pd = pt.filter((t) => t.status === "done").length;
+        const hasRev = pt.some((t) => t.kind === "revision");
+        return `${pd}/${pt.length}${hasRev ? " [Rev]" : ""}`;
+      });
+      lines.push(`| ${f.name} | ${cells.join(" | ")} |`);
+    }
+    lines.push("");
+  }
+
   lines.push("## Feature Details, Sub-Features, and Tasks");
   lines.push("");
 
@@ -1332,6 +1357,8 @@ Commands:
                                     Read, audit, or revise the 7-chapter PRD to match user requirements
   design [--init [--studio] | --outline | --revise <id> | --check [--strict] | --history] [--json]
                                     Generate, revise, or audit an Anti-Slop DESIGN.md before pushing to Stitch MCP
+  techstack [--detect | --sync] [--json]
+                                    Show, detect from code/PRD, or sync dynamic Tech Stack topology into techstack.json
   roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
   lesson add|list [options]         Log AI Self-Improve lessons to lessons.json + LESSONS.md
   validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html
@@ -1374,6 +1401,11 @@ async function main() {
       break;
     case "design":
       cmdDesign(paths, flags, {
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "techstack":
+      cmdTechStack(paths, flags, {
         onChanged: () => syncBoardIfTasksExist(paths),
       });
       break;

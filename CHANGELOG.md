@@ -2,6 +2,14 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.3.1] - 2026-12-12
+
+### Added
+- Dynamic architecture topology auto-detection (`local-first`, `static-site`, `baas-serverless`, `monolith-ssr`, `fullstack-server` with optional Cache & Object Storage nodes) and `studio.mjs techstack [--detect | --sync]` CLI in `scripts/lib/techstack.mjs`.
+- 17 additional SVG brand icons in `scripts/lib/brand-icons.mjs` (`vue`, `nuxt`, `svelte`, `astro`, `hono`, `fastify`, `nestjs`, `supabase`, `firebase`, `redis`, `mongodb`, `graphql`, `trpc`, `bun`, `playwright`, `vercel`, `s3`) plus real major semver detection from `package.json`.
+- Horizontal **Feature x Phase Matrix** view in `.studio/board.html` and `ROADMAP.md`, connecting each feature across active phase columns with `Revision`/`Rev` chips, quick status filter chips, dynamic sub-feature dots, `Open in PRD` drawer shortcut, and `#cntRoadmap` / `#cntTechStack` search hit counters.
+- 8 end-to-end Tech Stack presets & 7-layer mix-and-match decision catalog in `skills/fullstack-studio/resources/techstack-presets.md` for Stage 1.3 PRD planning.
+
 ## [1.3.0] - 2026-12-12
 
 ### Added

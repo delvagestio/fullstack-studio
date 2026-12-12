@@ -32,7 +32,7 @@ When executing tasks later, read the PRD in a token-efficient way using:
 
 ## 1.3 7-Layer Tech Stack Consultation (Always Ask and Recommend)
 
-Before locking the architecture spec, ask the user for their preference on each of the following seven components. Present 2–3 options per layer with pros, cons, estimated operating cost, and one primary recommendation:
+Before locking the architecture spec, consult [resources/techstack-presets.md](../resources/techstack-presets.md) to offer **2–3 tailored end-to-end combinations** (from Frontend through Deploy) along with mix-and-match options across all 7 components. Include pros, cons, estimated operating cost, and one primary recommendation:
 
 1. **Frontend:** UI framework & styling (e.g. Next.js, Vite + React/Vue/Svelte, Astro, React Native/Flutter, etc.).
 2. **Backend:** Runtime & server-logic framework (e.g. Next.js Route Handlers/Server Actions, Express/Hono/Fastify, Laravel, Go/Rust, or a BaaS such as Supabase).
@@ -60,7 +60,7 @@ Complete the supporting project documents and interactive visual diagrams so the
 1. **`docs/feature-map.md`** using [resources/feature-map-template.md](../resources/feature-map-template.md).
 2. **`docs/prompt-guide.md`** using [resources/prompt-guide-template.md](../resources/prompt-guide-template.md).
 3. **Root contract (`AGENTS.md` or `GEMINI.md`, target <= 120 lines):** Respect any contract file that already exists in the repository root (do not create a new `AGENTS.md`/`CLAUDE.md` if the repository already locks `GEMINI.md`). Use the structure in [resources/agents-template.md](../resources/agents-template.md).
-4. **Tech Stack Map (`.studio/techstack.json`):** Compose or adjust the technology layer summary using the [resources/techstack-schema.json](../resources/techstack-schema.json) format, including an icon for each tool and connection lines between layers (`frontend`, `api-auth`, `backend`, `database`, `integration-testing`, `deploy`). If the file does not exist yet, `studio.mjs` can also detect it automatically from `package.json`, `Cargo.toml`, `composer.json`, and `PRD.md`.
+4. **Tech Stack Map (`.studio/techstack.json`):** Compose or adjust the technology layer summary using the [resources/techstack-schema.json](../resources/techstack-schema.json) format, including an icon for each tool and dynamic topology connections aligned with the project's real architecture (`fullstack-server`, `baas-serverless`, `monolith-ssr`, `static-site`, or `local-first`). Run `node $STUDIO techstack --detect` (or `node $STUDIO techstack --sync` to persist) to automatically extract versions, icons, and architecture nodes from local manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, `pubspec.yaml`, `pom.xml`, `composer.json`), `erd.json`, and `PRD.md`.
 5. **RDBMS ERD design (`.studio/erd.json` -> `.studio/ERD.md`):** Follow the [resources/erd-schema.json](../resources/erd-schema.json) format. Include `engine` and `engineReason`, the `tables[]` list with `pk`/`fk`/`unique` columns, and `relations[]` (`1:1`, `1:N`, `M:N`). **A plain-language `comment` is required on every table, column, and relation** before creating migrations or backend code.
 
 ## 1.5 Atomic Kanban Task Breakdown & Synced Roadmap

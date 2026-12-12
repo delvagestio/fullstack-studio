@@ -255,6 +255,7 @@ ${renderStudioStyles()}
     let currentView = "roadmap";
     let selectedFeatureId = null;
     let selectedPhaseFilter = "all";
+    let selectedRoadmapStatus = "all";
     let selectedTechLayerId = null;
     let selectedErdTableId = null;
     let designSubTab = "screens";
@@ -573,7 +574,7 @@ ${renderStudioStyles()}
       '</marker>';
     }
 
-    /* ---------------- ROADMAP VIEW (DRAG & MOVE + AUTO ALIGN) ---------------- */
+    /* ---------------- ROADMAP MATRIX VIEW (FEATURES DOWN x PHASES ACROSS) ---------------- */
     function featureStatus(tasks) {
       if (!tasks.length) return { cls: "todo", label: "Not Started" };
       if (tasks.some((t) => t.status === "failed")) return { cls: "failed", label: "Blocked" };
@@ -590,6 +591,17 @@ ${renderStudioStyles()}
         map.get(t.feature).tasks.push(t);
       }
       return [...map.values()].sort((a, b) => (a.phase || 1) - (b.phase || 1));
+    }
+
+    function countRoadmapMatches(allFeatures, q) {
+      const clean = String(q || "").trim().toLowerCase();
+      if (!clean) return 0;
+      let total = 0;
+      for (const f of allFeatures || []) {
+        const parts = [f.name, f.id, f.description].concat(f.subFeatures || []).concat((f.tasks || []).map((t) => (t.title || "") + " " + (t.ref || "")));
+        total += parts.filter((s) => String(s || "").toLowerCase().includes(clean)).length;
+      }
+      return total;
     }
 
     function drawRoadmapWires() {
@@ -621,45 +633,56 @@ ${renderStudioStyles()}
 
       let pathsHtml = "";
       const rootBox = relRect(rootEl);
-      document.querySelectorAll(".feature-row").forEach((row) => {
+      document.querySelectorAll(".rm-feature-row").forEach((row) => {
         const fid = row.dataset.featureId;
         const isSel = selectedFeatureId === fid;
         const isDim = Boolean(selectedFeatureId && !isSel);
         const fNode = row.querySelector(".f-node");
-        const sNode = row.querySelector(".s-node");
-        const tNode = row.querySelector(".t-node");
-        if (fNode) {
-          const fb = relRect(fNode);
-          pathsHtml += bezier(rootBox.right, rootBox.midY, fb.left, fb.midY, isSel, isDim);
-          if (sNode) {
-            const sb = relRect(sNode);
-            pathsHtml += bezier(fb.right, fb.midY, sb.left, sb.midY, isSel, isDim);
-            if (tNode) {
-              const tb = relRect(tNode);
-              pathsHtml += bezier(sb.right, sb.midY, tb.left, tb.midY, isSel, isDim);
-            }
-          }
+        if (!fNode) return;
+        const fb = relRect(fNode);
+        pathsHtml += bezier(rootBox.right, rootBox.midY, fb.left, fb.midY, isSel, isDim);
+
+        const phaseCards = [...row.querySelectorAll("[data-rm-phase-card]")].sort((a, b) => Number(a.dataset.rmPhaseCard) - Number(b.dataset.rmPhaseCard));
+        let prevBox = fb;
+        for (const pc of phaseCards) {
+          const pb = relRect(pc);
+          pathsHtml += bezier(prevBox.right, prevBox.midY, pb.left, pb.midY, isSel, isDim);
+          prevBox = pb;
         }
       });
       svg.innerHTML = pathsHtml;
     }
 
-    function renderRoadmapPhaseBar(allFeatures) {
+    function renderRoadmapPhaseBar(allFeatures, allPhases) {
       const bar = document.getElementById("roadmapPhaseBar");
-      const phases = [...new Set(allFeatures.map((f) => f.phase || 1))].sort((a, b) => a - b);
-      const chips = ['<button type="button" class="phase-chip ' + (selectedPhaseFilter === "all" ? "active" : "") + '" data-phase="all">All Phases (' + allFeatures.length + ' features)</button>'];
-      for (const p of phases) {
-        const pf = allFeatures.filter((f) => (f.phase || 1) === p);
-        const pt = pf.flatMap((f) => f.tasks);
+      const phaseChips = ['<button type="button" class="phase-chip ' + (selectedPhaseFilter === "all" ? "active" : "") + '" data-phase="all">All Phases (' + allFeatures.length + ' features)</button>'];
+      for (const p of allPhases) {
+        const pt = DATA.tasks.filter((t) => (Number(t.phase) || 1) === p);
         const st = featureStatus(pt);
         const done = pt.filter((t) => t.status === "done").length;
-        chips.push('<button type="button" class="phase-chip ' + (String(p) === selectedPhaseFilter ? "active" : "") + '" data-phase="' + p + '">Phase ' + p + ' <span class="gate-tag ' + st.cls + '">' + done + '/' + pt.length + '</span></button>');
+        phaseChips.push('<button type="button" class="phase-chip ' + (String(p) === selectedPhaseFilter ? "active" : "") + '" data-phase="' + p + '">Phase ' + p + ' <span class="gate-tag ' + st.cls + '">' + done + '/' + pt.length + '</span></button>');
       }
-      bar.innerHTML = '<div class="pill-row">' + chips.join("") + '</div>' +
-        '<div class="brand-sub">Every card can be dragged freely and re-tidied with Auto Align</div>';
+      const statuses = [
+        { id: "all", label: "All Status" },
+        { id: "doing", label: "In Progress" },
+        { id: "failed", label: "Blocked" },
+        { id: "done", label: "Done" },
+        { id: "todo", label: "Not Started" },
+      ];
+      const statusHtml = '<div class="rm-status-filters">' + statuses.map((s) =>
+        '<button type="button" class="phase-chip ' + (selectedRoadmapStatus === s.id ? "active" : "") + '" data-rm-status="' + s.id + '">' + esc(s.label) + '</button>'
+      ).join("") + '</div>';
+
+      bar.innerHTML = '<div class="pill-row">' + phaseChips.join("") + '</div>' + statusHtml;
       bar.querySelectorAll("[data-phase]").forEach((b) => {
         b.addEventListener("click", () => {
           selectedPhaseFilter = b.dataset.phase;
+          renderRoadmap();
+        });
+      });
+      bar.querySelectorAll("[data-rm-status]").forEach((b) => {
+        b.addEventListener("click", () => {
+          selectedRoadmapStatus = b.dataset.rmStatus || "all";
           renderRoadmap();
         });
       });
@@ -668,11 +691,25 @@ ${renderStudioStyles()}
     function renderRoadmap() {
       const q = (document.getElementById("globalSearch").value || "").trim().toLowerCase();
       const allFeatures = buildFeaturesList();
-      renderRoadmapPhaseBar(allFeatures);
+      const allPhases = [...new Set([
+        ...allFeatures.map((f) => Number(f.phase) || 1),
+        ...DATA.tasks.map((t) => Number(t.phase) || 1),
+      ])].sort((a, b) => a - b);
+      renderRoadmapPhaseBar(allFeatures, allPhases);
+
+      const visiblePhases = selectedPhaseFilter === "all"
+        ? allPhases
+        : allPhases.filter((p) => String(p) === selectedPhaseFilter);
 
       const notes = loadNotes();
       const features = allFeatures.filter((f) => {
-        if (selectedPhaseFilter !== "all" && String(f.phase || 1) !== selectedPhaseFilter) return false;
+        const fSt = featureStatus(f.tasks);
+        if (selectedRoadmapStatus !== "all" && fSt.cls !== selectedRoadmapStatus) return false;
+        if (selectedPhaseFilter !== "all") {
+          const targetP = Number(selectedPhaseFilter);
+          const activeInPhase = Number(f.phase || 1) === targetP || f.tasks.some((t) => (Number(t.phase) || 1) === targetP);
+          if (!activeInPhase) return false;
+        }
         if (!q) return true;
         if (f.name.toLowerCase().includes(q) || f.id.toLowerCase().includes(q) || (f.description || "").toLowerCase().includes(q)) return true;
         if ((f.subFeatures || []).some((sf) => sf.toLowerCase().includes(q))) return true;
@@ -684,74 +721,93 @@ ${renderStudioStyles()}
 
       const rootHtml = '<div class="root-node" id="rootNode" data-drag-id="root">' +
         '<div class="title"><span class="dot ' + (pct === 100 && DATA.tasks.length ? "done" : "doing") + '"></span><span>' + esc(DATA.project) + '</span></div>' +
-        '<div class="sub">Development Map · ' + doneTotal + '/' + DATA.tasks.length + ' tasks</div>' +
+        '<div class="sub">Feature &times; Phase Matrix · ' + doneTotal + '/' + DATA.tasks.length + ' tasks</div>' +
         '<div class="root-bar"><div style="width:' + pct + '%"></div></div>' +
       '</div>';
 
-      const phaseIds = [...new Set(features.map((f) => f.phase || 1))].sort((a, b) => a - b);
-      const groupsHtml = phaseIds.map((p) => {
-        const pf = features.filter((f) => (f.phase || 1) === p);
-        const pt = pf.flatMap((f) => f.tasks);
-        const pDone = pt.filter((t) => t.status === "done").length;
-        const pSt = featureStatus(pt);
-        const layers = [...new Set(pt.map((t) => t.layer).filter(Boolean))];
-        const layerBadges = layers.map((l) => {
-          const lt = pt.filter((t) => t.layer === l);
-          const ld = lt.filter((t) => t.status === "done").length;
-          return '<span class="layer-mini">' + esc(l) + ' ' + ld + '/' + lt.length + '</span>';
+      const colTemplate = "260px " + visiblePhases.map(() => "310px").join(" ");
+      const headColsHtml = '<div class="rm-col-head-feature"><span>FEATURES</span><span>' + features.length + '</span></div>' +
+        visiblePhases.map((p) => {
+          const pt = DATA.tasks.filter((t) => (Number(t.phase) || 1) === p);
+          const pSt = featureStatus(pt);
+          const pDone = pt.filter((t) => t.status === "done").length;
+          const layers = [...new Set(pt.map((t) => t.layer).filter(Boolean))];
+          const layerBadges = layers.map((l) => {
+            const lt = pt.filter((t) => t.layer === l);
+            const ld = lt.filter((t) => t.status === "done").length;
+            return '<span class="layer-mini">' + esc(l) + ' ' + ld + '/' + lt.length + '</span>';
+          }).join("");
+          return '<div class="rm-phase-col-head">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong>Phase ' + p + '</strong><span class="gate-tag ' + pSt.cls + '">' + esc(pSt.label + " (" + pDone + "/" + pt.length + ")") + '</span></div>' +
+            (layerBadges ? '<div class="layer-badges">' + layerBadges + '</div>' : '') +
+          '</div>';
         }).join("");
 
-        const rowsHtml = pf.map((f) => {
-          const st = featureStatus(f.tasks);
-          const fDone = f.tasks.filter((t) => t.status === "done").length;
-          const subItems = Array.isArray(f.subFeatures) && f.subFeatures.length ? f.subFeatures : f.tasks.map((t) => t.title);
-          const isExpanded = expandedFeatures.has(f.id);
-          const visibleSubs = isExpanded ? subItems : subItems.slice(0, 3);
-          const visibleTasks = isExpanded ? f.tasks : f.tasks.slice(0, 3);
-          const isSel = selectedFeatureId === f.id;
-          const isDim = Boolean(selectedFeatureId && !isSel);
-          const noteTxt = notes["roadmap:" + f.id] ? notes["roadmap:" + f.id].text : "";
+      const rowsHtml = features.map((f) => {
+        const st = featureStatus(f.tasks);
+        const fDone = f.tasks.filter((t) => t.status === "done").length;
+        const subItems = Array.isArray(f.subFeatures) ? f.subFeatures : [];
+        const activePhases = [...new Set([Number(f.phase || 1), ...f.tasks.map((t) => Number(t.phase) || 1)])].sort((a, b) => a - b);
+        const spanText = activePhases.length > 1 ? ("Phases " + activePhases[0] + " -> " + activePhases[activePhases.length - 1]) : ("Phase " + activePhases[0]);
+        const isSel = selectedFeatureId === f.id;
+        const isDim = Boolean(selectedFeatureId && !isSel);
+        const noteTxt = notes["roadmap:" + f.id] ? notes["roadmap:" + f.id].text : "";
 
-          return '<div class="feature-row" data-feature-id="' + esc(f.id) + '">' +
-            '<div class="node-card f-node ' + (isSel ? "selected" : "") + (isDim ? " dim" : "") + '" data-drag-id="f:' + esc(f.id) + '" data-select-feature="' + esc(f.id) + '">' +
-              '<div class="node-head"><span class="node-title">' + esc(f.name) + '</span><span class="phase-pill">PHASE ' + esc(f.phase || 1) + '</span></div>' +
-              '<div class="status-line"><span class="dot ' + st.cls + '"></span><span>' + st.label + ' · ' + fDone + '/' + f.tasks.length + ' tasks</span></div>' +
-              (f.description ? '<div class="comment-snippet">' + esc(f.description) + '</div>' : '') +
-              (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 48)) + '</div>' : '') +
-            '</div>' +
-            '<div class="node-card s-node' + (isDim ? " dim" : "") + '" data-drag-id="s:' + esc(f.id) + '">' +
-              '<div class="sub-head"><span>SUB-FEATURES</span><span>' + subItems.length + '</span></div>' +
-              '<div class="mini-list">' +
-                (visibleSubs.length ? visibleSubs.map((sf) =>
-                  '<button type="button" class="mini-item" data-jump-feature="' + esc(f.id) + '"><span class="dot todo"></span><span class="lbl">' + esc(sf) + '</span></button>'
-                ).join("") : '<div class="brand-sub">No sub-features yet</div>') +
+        const featCardHtml = '<div class="node-card f-node ' + (isSel ? "selected" : "") + (isDim ? " dim" : "") + '" data-drag-id="f:' + esc(f.id) + '" data-select-feature="' + esc(f.id) + '">' +
+          '<div class="node-head"><span class="node-title">' + esc(f.name) + '</span><span class="phase-pill">' + esc(spanText) + '</span></div>' +
+          '<div class="status-line"><span class="dot ' + st.cls + '"></span><span>' + st.label + ' · ' + fDone + '/' + f.tasks.length + ' tasks</span></div>' +
+          (f.description ? '<div class="comment-snippet">' + esc(f.description) + '</div>' : '') +
+          (subItems.length ? '<div style="margin-top:7px;font-size:11px;color:var(--muted);">' + subItems.length + ' sub-feature(s) defined</div>' : '') +
+          (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 48)) + '</div>' : '') +
+        '</div>';
+
+        const phaseCellsHtml = visiblePhases.map((p) => {
+          const cellTasks = f.tasks.filter((t) => (Number(t.phase) || 1) === p);
+          const isInitialEmpty = cellTasks.length === 0 && f.tasks.length === 0 && Number(f.phase || 1) === p;
+          if (cellTasks.length === 0 && !isInitialEmpty) {
+            return '<div class="rm-phase-cell"><div class="rm-cell-empty" title="No deliverables scheduled for ' + esc(f.name) + ' in Phase ' + p + '">&mdash;</div></div>';
+          }
+          const cellSt = featureStatus(cellTasks);
+          const cellDone = cellTasks.filter((t) => t.status === "done").length;
+          const allRev = cellTasks.length > 0 && cellTasks.every((t) => t.kind === "revision");
+          const hasRev = cellTasks.some((t) => t.kind === "revision");
+          const isInitialPhase = Number(f.phase || 1) === p;
+          const milestoneBadge = allRev ? '<span class="rev-chip">Revision</span>' : (hasRev && !isInitialPhase ? '<span class="rev-chip">Enhancement</span>' : '');
+          const cellKey = f.id + "::p" + p;
+          const isExpanded = expandedFeatures.has(cellKey);
+          const visibleTasks = isExpanded ? cellTasks : cellTasks.slice(0, 4);
+          const cellSubs = isInitialPhase ? (isExpanded ? subItems : subItems.slice(0, 3)) : [];
+
+          return '<div class="rm-phase-cell">' +
+            '<div class="node-card rm-phase-card' + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '" data-drag-id="p:' + esc(f.id) + ':' + p + '" data-rm-phase-card="' + p + '">' +
+              '<div class="node-head">' +
+                '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;"><span class="phase-pill">PHASE ' + p + '</span>' + milestoneBadge + '</div>' +
+                '<span class="gate-tag ' + cellSt.cls + '">' + cellDone + '/' + cellTasks.length + '</span>' +
               '</div>' +
-              (subItems.length > 3 ? '<button type="button" class="more-btn" data-toggle-expand="' + esc(f.id) + '">' + (isExpanded ? "Collapse" : "View all (" + subItems.length + ")") + '</button>' : '') +
-            '</div>' +
-            '<div class="node-card t-node' + (isDim ? " dim" : "") + '" data-drag-id="t:' + esc(f.id) + '">' +
-              '<div class="sub-head"><span>TASKS</span><span>' + fDone + '/' + f.tasks.length + '</span></div>' +
+              (cellSubs.length ? '<div class="mini-list">' + cellSubs.map((sf) =>
+                '<button type="button" class="mini-item" data-jump-feature="' + esc(f.id) + '"><span class="dot ' + cellSt.cls + '"></span><span class="lbl">' + esc(sf) + '</span></button>'
+              ).join("") + '</div>' : '') +
               '<div class="mini-list">' +
                 (visibleTasks.length ? visibleTasks.map((t) =>
                   '<button type="button" class="mini-item" data-open-task="' + esc(t.ref) + '"><span class="dot ' + esc(t.status) + '"></span><span class="lbl">' + esc(t.title) + '</span>' +
+                  (t.kind === "revision" ? '<span class="rev-chip">Rev</span>' : '') +
                   ((t.dependsOn && t.dependsOn.length) ? '<span class="dep-chip" title="Has dependencies">' + t.dependsOn.length + ' dep</span>' : '') + '</button>'
-                ).join("") : '<div class="brand-sub">No tasks yet</div>') +
+                ).join("") : '<div class="brand-sub">No tasks in Phase ' + p + ' yet</div>') +
               '</div>' +
-              (f.tasks.length > 3 ? '<button type="button" class="more-btn" data-toggle-expand="' + esc(f.id) + '">' + (isExpanded ? "Collapse" : "View all (" + f.tasks.length + ")") + '</button>' : '') +
+              ((cellTasks.length > 4 || (isInitialPhase && subItems.length > 3)) ? '<button type="button" class="more-btn" data-toggle-expand="' + esc(cellKey) + '">' + (isExpanded ? "Collapse" : "View all (" + cellTasks.length + ")") + '</button>' : '') +
             '</div>' +
           '</div>';
         }).join("");
 
-        return '<div class="phase-group">' +
-          '<div class="phase-group-head">' +
-            '<div style="display:flex;align-items:center;gap:8px;"><strong>Phase ' + p + '</strong><span class="gate-tag ' + pSt.cls + '">' + pSt.label + ' (' + pDone + '/' + pt.length + ')</span></div>' +
-            '<div class="layer-badges">' + layerBadges + '</div>' +
-          '</div>' +
-          '<div class="feature-rows">' + rowsHtml + '</div>' +
-        '</div>';
+        return '<div class="rm-feature-row" data-feature-id="' + esc(f.id) + '" style="grid-template-columns:' + colTemplate + '">' + featCardHtml + phaseCellsHtml + '</div>';
       }).join("");
 
+      const matrixHtml = features.length
+        ? '<div class="roadmap-matrix"><div class="rm-matrix-head" style="grid-template-columns:' + colTemplate + '">' + headColsHtml + '</div>' + rowsHtml + '</div>'
+        : '<div class="node-card">No matching features on this roadmap yet.</div>';
+
       const grid = document.getElementById("roadmapGrid");
-      grid.innerHTML = rootHtml + '<div>' + (groupsHtml || '<div class="node-card">No features in this roadmap yet.</div>') + '</div>';
+      grid.innerHTML = rootHtml + matrixHtml;
 
       setupDraggableNodes("roadmapStage", ROADMAP_POS_KEY, "roadmap", drawRoadmapWires);
 
@@ -772,13 +828,26 @@ ${renderStudioStyles()}
             extraHtml: '<div class="drawer-box"><strong>Sub-features (' + (feat.subFeatures || []).length + '):</strong>' +
               ((feat.subFeatures && feat.subFeatures.length) ? '<ul style="margin:6px 0 0;padding-left:18px">' + feat.subFeatures.map((s) => '<li>' + esc(s) + '</li>').join("") + '</ul>' : '<p style="margin:6px 0 0">Not detailed yet.</p>') +
             '</div>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn-sm" id="drawerFeatKanban">Filter in Kanban</button></div>',
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<button type="button" class="btn-sm" id="drawerFeatKanban">Filter in Kanban</button>' +
+              '<button type="button" class="btn-sm" id="drawerFeatPrd">Open in PRD</button>' +
+            '</div>',
             onMount: () => {
               const b = document.getElementById("drawerFeatKanban");
               if (b) b.addEventListener("click", () => {
                 closeDrawer();
                 document.getElementById("filterFeature").value = feat.id;
                 switchView("kanban");
+              });
+              const prdBtn = document.getElementById("drawerFeatPrd");
+              if (prdBtn) prdBtn.addEventListener("click", () => {
+                closeDrawer();
+                const searchBox = document.getElementById("globalSearch");
+                if (searchBox && DATA.prdMarkdown) {
+                  searchBox.value = countPrdMatches(DATA.prdMarkdown, feat.name) > 0 ? feat.name : (countPrdMatches(DATA.prdMarkdown, feat.id) > 0 ? feat.id : "");
+                  syncHeaderAndCounts();
+                }
+                switchView("prd");
               });
             }
           });
@@ -794,9 +863,9 @@ ${renderStudioStyles()}
       grid.querySelectorAll("[data-toggle-expand]").forEach((el) => {
         el.addEventListener("click", (e) => {
           e.stopPropagation();
-          const fid = el.dataset.toggleExpand;
-          if (expandedFeatures.has(fid)) expandedFeatures.delete(fid);
-          else expandedFeatures.add(fid);
+          const key = el.dataset.toggleExpand;
+          if (expandedFeatures.has(key)) expandedFeatures.delete(key);
+          else expandedFeatures.add(key);
           renderRoadmap();
         });
       });
@@ -808,6 +877,19 @@ ${renderStudioStyles()}
       });
 
       requestAnimationFrame(drawRoadmapWires);
+    }
+
+    function countTechStackMatches(ts, q) {
+      const clean = String(q || "").trim().toLowerCase();
+      if (!clean || !ts) return 0;
+      let total = 0;
+      for (const l of ts.layers || []) {
+        if ((String(l.title || "") + " " + String(l.subtitle || "") + " " + String(l.description || "")).toLowerCase().includes(clean)) total++;
+        for (const it of l.items || []) {
+          if ((String(it.name || "") + " " + String(it.role || "")).toLowerCase().includes(clean)) total++;
+        }
+      }
+      return total;
     }
 
     /* ---------------- TECH STACK VIEW (ICONS + ANIMATED CONNECTIONS) ---------------- */
@@ -877,8 +959,10 @@ ${renderStudioStyles()}
       const q = (document.getElementById("globalSearch").value || "").trim().toLowerCase();
       const notes = loadNotes();
 
+      const srcLabel = (ts.source === "auto-detected" ? "Auto-detected" : "Custom techstack.json") + (ts.topology ? " · " + ts.topology : "");
       bar.innerHTML = '<div class="pill-row">' +
         '<span class="gate-tag done">' + layers.length + ' nodes · ' + (ts.connections || []).length + ' active connections</span>' +
+        '<span class="ts-source-badge">' + esc(srcLabel) + '</span>' +
         '<span class="brand-sub">' + esc(ts.summary || "Click a node for technology details and its relationships.") + '</span>' +
       '</div>' +
       '<div class="pill-row">' +
@@ -2350,11 +2434,27 @@ ${renderStudioStyles()}
       document.getElementById("projectSub").textContent = DATA.features.length + " features · " + done + "/" + DATA.tasks.length + " tasks · " + ((DATA.erdData.tables || []).length) + " ERD tables";
       document.getElementById("sidebarPhasePill").textContent = "PHASE " + Math.max(1, ...phases);
 
-      document.getElementById("cntRoadmap").textContent = Math.max(1, phases.size) + " phases";
-      document.getElementById("cntTechStack").textContent = ((DATA.techStack.layers || []).length) + " layers";
+      const searchQ = (document.getElementById("globalSearch").value || "").trim();
+      const cntRoadmapEl = document.getElementById("cntRoadmap");
+      if (searchQ && DATA.features.length) {
+        const rmHits = countRoadmapMatches(buildFeaturesList(), searchQ);
+        cntRoadmapEl.textContent = rmHits + " hits";
+        cntRoadmapEl.classList.toggle("has-hits", rmHits > 0);
+      } else {
+        cntRoadmapEl.textContent = Math.max(1, phases.size) + " phases";
+        cntRoadmapEl.classList.remove("has-hits");
+      }
+      const cntTechEl = document.getElementById("cntTechStack");
+      if (searchQ && DATA.techStack) {
+        const tsHits = countTechStackMatches(DATA.techStack, searchQ);
+        cntTechEl.textContent = tsHits + " hits";
+        cntTechEl.classList.toggle("has-hits", tsHits > 0);
+      } else {
+        cntTechEl.textContent = ((DATA.techStack.layers || []).length) + " layers";
+        cntTechEl.classList.remove("has-hits");
+      }
       document.getElementById("cntErd").textContent = ((DATA.erdData.tables || []).length) + " tables";
       document.getElementById("cntTasks").textContent = String(DATA.tasks.length);
-      const searchQ = (document.getElementById("globalSearch").value || "").trim();
       const cntDesignEl = document.getElementById("cntDesign");
       if (searchQ && (DATA.designMd || (DATA.designPages && DATA.designPages.length))) {
         const dHits = countDesignMatches(DATA.designMd, DATA.designPages, searchQ);

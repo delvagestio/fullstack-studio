@@ -242,7 +242,7 @@ export function renderStudioStyles() {
       border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; pointer-events: none;
     }
 
-    /* Roadmap Canvas */
+    /* Roadmap Horizontal Feature x Phase Matrix Canvas */
     .roadmap-grid {
       position: relative; z-index: 2;
       display: grid; grid-template-columns: 225px 1fr; gap: 64px; align-items: start;
@@ -255,18 +255,42 @@ export function renderStudioStyles() {
     .root-node .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .root-bar { height: 5px; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: 10px; }
     .root-bar > div { height: 100%; background: var(--done); }
-    .phase-group { display: flex; flex-direction: column; gap: 16px; margin-bottom: 24px; }
-    .phase-group-head {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    .roadmap-matrix { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+    .rm-matrix-head {
+      display: grid; gap: 54px; align-items: stretch;
+    }
+    .rm-col-head-feature {
+      background: color-mix(in srgb, var(--surface) 78%, transparent);
+      border: 1px dashed var(--border-strong); border-radius: 10px; padding: 9px 13px;
+      font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; color: var(--muted);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .rm-phase-col-head {
       background: color-mix(in srgb, var(--surface) 78%, transparent);
       border: 1px dashed var(--border-strong); border-radius: 10px; padding: 8px 12px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .rm-feature-row { display: grid; gap: 54px; align-items: start; }
+    .rm-phase-cell { min-width: 0; }
+    .rm-cell-empty {
+      min-height: 76px; border: 1px dashed var(--border); border-radius: 12px;
+      background: color-mix(in srgb, var(--surface) 38%, transparent);
+      display: grid; place-items: center; color: var(--muted); font-size: 13px;
+    }
+    .rm-phase-card { display: flex; flex-direction: column; gap: 7px; }
+    .rev-chip {
+      font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 5px;
+      background: color-mix(in srgb, var(--doing) 18%, transparent);
+      color: var(--doing); border: 1px solid color-mix(in srgb, var(--doing) 40%, transparent);
+      flex-shrink: 0;
+    }
+    .rm-status-filters { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .ts-source-badge {
+      font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
     }
     .layer-badges { display: flex; gap: 5px; flex-wrap: wrap; }
     .layer-mini { font-size: 10px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); }
-    .feature-rows { display: flex; flex-direction: column; gap: 18px; }
-    .feature-row {
-      display: grid; grid-template-columns: 260px 255px 290px; gap: 52px; align-items: start;
-    }
     .node-card {
       background: var(--card); border: 1px solid var(--border); border-radius: 12px;
       padding: 12px 14px; box-shadow: var(--shadow); transition: border-color 0.15s ease, opacity 0.15s ease;
