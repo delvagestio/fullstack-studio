@@ -1,14 +1,15 @@
 export function renderStudioStyles() {
   return `    :root {
       color-scheme: dark light;
-      --bg: #0b1020;
-      --sidebar: #0f1629;
-      --surface: #131c31;
-      --surface-hover: #1a2540;
-      --card: #162038;
-      --border: #28385c;
-      --control-border: #5d76a2;
-      --border-strong: #6d86b0;
+      --bg: #141b31;
+      --sidebar: #0f1527;
+      --surface: #18213a;
+      --surface-hover: #212d4d;
+      --card: #1c2642;
+      --border: #2c3b61;
+      --control-border: #6b84b2;
+      --border-strong: #7891bf;
+      --canvas-dot: rgba(168, 184, 218, 0.22);
       --text: #edf2fb;
       --muted: #9fb2d4;
       --accent: #60a5fa;
@@ -66,6 +67,7 @@ export function renderStudioStyles() {
       --border: #d5dfed;
       --control-border: #72849d;
       --border-strong: #5b6f8c;
+      --canvas-dot: rgba(100, 116, 139, 0.24);
       --text: #0f172a;
       --muted: #475569;
       --accent: #1d4ed8;
@@ -120,6 +122,7 @@ export function renderStudioStyles() {
         --border: #d5dfed;
         --control-border: #72849d;
         --border-strong: #5b6f8c;
+        --canvas-dot: rgba(100, 116, 139, 0.24);
         --text: #0f172a;
         --muted: #475569;
         --accent: #1d4ed8;
@@ -320,6 +323,8 @@ export function renderStudioStyles() {
     .canvas-viewport {
       position: relative; flex: 1; overflow: hidden; cursor: grab;
       background-color: var(--bg);
+      background-image: radial-gradient(circle, var(--canvas-dot) 1.1px, transparent 1.1px);
+      background-size: 16px 16px;
       user-select: none;
       touch-action: none;
     }
@@ -409,8 +414,6 @@ export function renderStudioStyles() {
       flex-shrink: 0;
     }
     .rm-status-filters { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-    .layer-badges { display: flex; gap: 5px; flex-wrap: wrap; }
-    .layer-mini { font-size: 12px; padding: 2px 7px; border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--muted); }
     .node-card {
       background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r-lg);
       padding: 12px 14px; transition: border-color 0.15s ease, opacity 0.15s ease;
@@ -826,6 +829,25 @@ export function renderStudioStyles() {
     /* Interactive PRD Workspace */
     .prd-shell { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
     .prd-shell .doc-box { max-width: none; width: 100%; margin: 0; padding: 18px 22px; }
+    .prd-version-bar {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
+      padding: 10px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .prd-version-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .prd-version-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
+    .prd-version-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .prd-ver-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      min-height: 32px; border: 1px solid var(--control-border); background: var(--bg);
+      border-radius: var(--r-md); padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--muted);
+      transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+    }
+    .prd-ver-btn:hover { border-color: var(--accent-fg); color: var(--text); }
+    .prd-ver-btn.active { border-color: var(--accent-fg); background: var(--accent-soft); color: var(--accent-fg); }
+    .prd-ver-meta {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      font-size: 12px; color: var(--muted);
+    }
     .prd-check-banner {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
       padding: 14px 18px; display: flex; flex-direction: column; gap: 10px;
@@ -941,11 +963,12 @@ export function renderStudioStyles() {
     .sidebar-title {
       font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--text);
     }
-    .sidebar-collapse-icon {
-      width: 32px; height: 32px; padding: 0; justify-content: center;
+    .sidebar-top-actions { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .sidebar-collapse-icon, .sidebar-top-icon {
+      width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center;
       border-color: transparent; background: transparent; color: var(--muted);
     }
-    .sidebar-collapse-icon:hover {
+    .sidebar-collapse-icon:hover, .sidebar-top-icon:hover {
       background: var(--surface-hover); border-color: var(--control-border); color: var(--text);
     }
     .sidebar-toc-card {
@@ -1026,10 +1049,14 @@ export function renderStudioStyles() {
       padding: 8px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
     }
     .sidebar-bottom-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap;
     }
     .sidebar-bottom-row #themeSwitch { flex-shrink: 0; }
-    .sidebar-bottom-row #detailLensBtn { flex-shrink: 0; white-space: nowrap; }
+    .sidebar-bottom-row #detailLensBtn { flex: 1; justify-content: center; min-width: 0; white-space: nowrap; }
+    .sidebar-motion-btn {
+      width: 34px; min-height: 34px; padding: 0; justify-content: center; flex-shrink: 0;
+    }
+    .sidebar-motion-btn svg { width: 15px; height: 15px; display: block; }
 
     @media (max-width: 960px) {
       .app { grid-template-columns: 1fr; }
@@ -1052,10 +1079,11 @@ export function renderStudioStyles() {
     @media (pointer: coarse), (max-width: 960px) {
       .segmented button, .icon-btn, .btn-sm, .live-pill, .phase-chip,
       .toc-leaf, .toc-section-btn, .erd-jump-btn, .erd-reason-chip, .more-btn, .drawer-close,
-      .prd-note-btn, .design-note-btn, .design-filter-btn, .prd-toc-item,
+      .prd-note-btn, .prd-ver-btn, .design-note-btn, .design-filter-btn, .prd-toc-item,
       .doc-tabs button {
         min-height: 44px;
       }
+      .sidebar-collapse-icon, .sidebar-top-icon, .sidebar-motion-btn { min-width: 44px; min-height: 44px; }
       .zoom-controls button { width: 44px; height: 44px; }
       .segmented.icon-only button { width: 44px; }
     }
@@ -1173,16 +1201,86 @@ export function renderStudioStyles() {
     .crew-port.in { left: -6px; }
     @media (max-width: 900px) { .crew-port { display: none; } }
     .crew-avatar {
-      width: 48px; height: 48px; border-radius: var(--r-md); flex-shrink: 0;
-      display: grid; place-items: center;
-      background: color-mix(in srgb, var(--rc, var(--accent-fg)) 12%, var(--surface));
-      border: 1px solid color-mix(in srgb, var(--rc, var(--accent-fg)) 42%, transparent);
+      width: 50px; height: 50px; border-radius: var(--r-md); flex-shrink: 0;
+      display: grid; place-items: center; overflow: hidden;
+      background: color-mix(in srgb, var(--rc, var(--accent-fg)) 13%, var(--surface));
+      border: 1px solid color-mix(in srgb, var(--rc, var(--accent-fg)) 44%, transparent);
       color: var(--rc, var(--accent-fg));
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     }
-    .crew-avatar.sm { width: 34px; height: 34px; border-radius: var(--r-sm); }
-    .crew-avatar svg { width: 32px; height: 32px; display: block; }
-    .crew-avatar.sm svg { width: 22px; height: 22px; }
-    .crew-avatar.idle svg { opacity: 0.88; }
+    .crew-avatar.sm { width: 42px; height: 42px; border-radius: var(--r-md); }
+    .crew-avatar svg { width: 38px; height: 38px; display: block; overflow: visible; }
+    .crew-avatar.sm svg { width: 32px; height: 32px; }
+    .crew-avatar.idle svg { opacity: 0.94; }
+    .crew-avatar.is-working {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--rc, var(--accent-fg)) 24%, transparent);
+    }
+    @keyframes rbotBob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-1.8px); }
+    }
+    @keyframes rbotBlink {
+      0%, 42%, 46%, 100% { transform: scaleY(1); }
+      44% { transform: scaleY(0.14); }
+    }
+    @keyframes rbotScan {
+      0%, 100% { transform: translateX(-2.6px); }
+      50% { transform: translateX(2.6px); }
+    }
+    @keyframes rbotPulse {
+      0%, 100% { opacity: 0.48; transform: scale(0.92); }
+      50% { opacity: 1; transform: scale(1.14); }
+    }
+    @keyframes rbotSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes rbotWave {
+      0%, 100% { transform: scaleY(0.62); opacity: 0.65; }
+      50% { transform: scaleY(1.12); opacity: 1; }
+    }
+    @keyframes rbotCheer {
+      0% { transform: translateY(0) rotate(0deg) scale(1); }
+      30% { transform: translateY(-3px) rotate(-6deg) scale(1.08); }
+      65% { transform: translateY(-1px) rotate(6deg) scale(1.06); }
+      100% { transform: translateY(0) rotate(0deg) scale(1); }
+    }
+    .rbot-body {
+      transform-box: fill-box; transform-origin: center;
+      animation: rbotBob 2.8s ease-in-out infinite;
+      animation-delay: var(--bob-delay, 0s);
+    }
+    .crew-avatar.is-working .rbot-body { animation-duration: 1.5s; }
+    .rbot-eye {
+      transform-box: fill-box; transform-origin: center;
+      animation: rbotBlink 4.4s ease-in-out infinite;
+      animation-delay: var(--bob-delay, 0s);
+    }
+    .rbot-scan {
+      transform-box: fill-box; transform-origin: center;
+      animation: rbotScan 2.2s ease-in-out infinite;
+    }
+    .rbot-pulse {
+      transform-box: fill-box; transform-origin: center;
+      animation: rbotPulse 1.8s ease-in-out infinite;
+    }
+    .rbot-spin {
+      transform-box: fill-box; transform-origin: center;
+      animation: rbotSpin 7.5s linear infinite;
+    }
+    .rbot-led-a { animation: rbotPulse 1.3s ease-in-out infinite; }
+    .rbot-led-b { animation: rbotPulse 1.3s ease-in-out 0.65s infinite; }
+    .rbot-bar-1 { transform-box: fill-box; transform-origin: bottom center; animation: rbotWave 1.4s ease-in-out infinite; }
+    .rbot-bar-2 { transform-box: fill-box; transform-origin: bottom center; animation: rbotWave 1.4s ease-in-out 0.3s infinite; }
+    .rbot-bar-3 { transform-box: fill-box; transform-origin: bottom center; animation: rbotWave 1.4s ease-in-out 0.6s infinite; }
+    .rbot-wave { transform-box: fill-box; transform-origin: center; animation: rbotPulse 2s ease-in-out infinite; }
+    .crew-coordinator:hover .rbot-svg,
+    .crew-card:hover .rbot-svg,
+    .crew-roster-card:hover .rbot-svg,
+    .crew-roster-card:focus-visible .rbot-svg,
+    .rbot-svg.is-pinged {
+      animation: rbotCheer 0.56s cubic-bezier(0.22, 1, 0.36, 1) 1;
+    }
     .crew-workers {
       position: relative; z-index: 2;
       display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 11px;
@@ -1240,9 +1338,21 @@ export function renderStudioStyles() {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 9px;
     }
     .crew-roster-card {
+      width: 100%; text-align: left;
       --rc: var(--accent-fg);
       background: var(--card); border: 1px solid color-mix(in srgb, var(--rc) 32%, var(--border));
-      border-radius: var(--r-md); padding: 10px; display: flex; gap: 9px; align-items: start;
+      border-radius: var(--r-md); padding: 10px; display: flex; gap: 10px; align-items: start;
+      transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .crew-roster-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--rc);
+      background: var(--surface-hover);
+    }
+    .crew-roster-card.active {
+      border-color: var(--rc);
+      background: color-mix(in srgb, var(--rc) 10%, var(--card));
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--rc) 24%, transparent);
     }
     .crew-roster-title { font-size: 12.5px; font-weight: 700; line-height: 1.25; }
     .crew-roster-desc { font-size: 12px; color: var(--muted); line-height: 1.4; margin-top: 3px; }
@@ -1256,12 +1366,26 @@ export function renderStudioStyles() {
     html[data-motion="paused"] .wire-flow,
     html[data-motion="paused"] .ts-wire-flow,
     html[data-motion="paused"] .erd-wire-flow,
-    html[data-motion="paused"] .crew-beam-flow {
+    html[data-motion="paused"] .crew-beam-flow,
+    html[data-motion="paused"] .rbot-body,
+    html[data-motion="paused"] .rbot-eye,
+    html[data-motion="paused"] .rbot-scan,
+    html[data-motion="paused"] .rbot-pulse,
+    html[data-motion="paused"] .rbot-spin,
+    html[data-motion="paused"] .rbot-led-a,
+    html[data-motion="paused"] .rbot-led-b,
+    html[data-motion="paused"] .rbot-bar-1,
+    html[data-motion="paused"] .rbot-bar-2,
+    html[data-motion="paused"] .rbot-bar-3,
+    html[data-motion="paused"] .rbot-wave,
+    html[data-motion="paused"] .rbot-svg {
       animation-play-state: paused !important;
     }
 
     @media (prefers-reduced-motion: reduce) {
       .wire-flow, .ts-wire-flow, .erd-wire-flow, .crew-beam-flow,
+      .rbot-body, .rbot-eye, .rbot-scan, .rbot-pulse, .rbot-spin,
+      .rbot-led-a, .rbot-led-b, .rbot-bar-1, .rbot-bar-2, .rbot-bar-3, .rbot-wave, .rbot-svg,
       .k-card.just-moved, .k-card.just-moved.done, .k-card.just-moved.failed {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;

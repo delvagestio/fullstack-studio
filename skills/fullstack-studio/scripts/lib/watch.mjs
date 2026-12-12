@@ -259,7 +259,11 @@ export async function cmdWatch(paths, flags, callbacks) {
   };
 
   attachWatch(paths.dir, isSourceEvent);
-  attachWatch(paths.root, (f) => !f || basename(String(f)).toLowerCase() === "design.md", false);
+  attachWatch(
+    paths.root,
+    (f) => !f || new Set(["design.md", "package.json", "cargo.toml", "pyproject.toml", "pubspec.yaml", "plugin.json", "manifest.json"]).has(basename(String(f)).toLowerCase()),
+    false,
+  );
   attachWatch(paths.stitchDesigns, null);
   attachWatch(join(paths.root, ".stitch"), (f) => !f || basename(String(f)).toLowerCase() === "metadata.json");
 

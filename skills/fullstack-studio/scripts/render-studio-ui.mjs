@@ -33,6 +33,7 @@ export function renderStudioHtml(paths, data, extras = {}) {
   const payload = {
     project: projectName,
     dirName: paths.dirName,
+    appVersion: extras.appVersion || "1.0.0",
     updatedAt: data.updatedAt || new Date().toISOString(),
     executionMode: data.executionMode || "checkpoint",
     features: Array.isArray(data.features) ? data.features : [],
@@ -40,6 +41,7 @@ export function renderStudioHtml(paths, data, extras = {}) {
     prdMarkdown: extras.prdMarkdown || "",
     prdCheck: extras.prdCheck || null,
     prdRevisions: Array.isArray(extras.prdRevisions) ? extras.prdRevisions : [],
+    prdVersions: Array.isArray(extras.prdVersions) ? extras.prdVersions : [],
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
     designMd: extras.designMd || "",
     designCheck: extras.designCheck || null,
@@ -102,8 +104,6 @@ ${renderStudioStyles()}
             <button type="button" data-view="wiki">Wiki</button>
           </nav>
           <div class="top-controls-group">
-            <button type="button" class="icon-btn" id="motionToggleBtn" aria-pressed="false" title="Pause or play animated flow lines">Pause Motion</button>
-            <button type="button" class="icon-btn" id="helpBtn" aria-label="Help, glossary, and keyboard shortcuts" title="Help, glossary, and keyboard shortcuts (?)">?</button>
             <button type="button" class="live-pill" id="liveStatusBtn" title="Real-time watch connection"><span class="live-dot" aria-hidden="true"></span><span id="liveStatusText">Offline</span></button>
           </div>
         </div>
@@ -187,9 +187,12 @@ ${renderStudioStyles()}
       <div class="sidebar-full">
       <div class="sidebar-top">
         <span class="sidebar-title">Project Contents</span>
-        <button type="button" class="icon-btn sidebar-collapse-icon" id="sidebarCollapseBtn" aria-label="Collapse side panel" title="Collapse side panel (])">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h12"/><path d="m13 6 6 6-6 6"/><path d="M21 5v14"/></svg>
-        </button>
+        <div class="sidebar-top-actions">
+          <button type="button" class="icon-btn sidebar-top-icon" id="helpBtn" aria-label="Help, glossary, and keyboard shortcuts" title="Help, glossary, and keyboard shortcuts (?)">?</button>
+          <button type="button" class="icon-btn sidebar-collapse-icon" id="sidebarCollapseBtn" aria-label="Collapse side panel" title="Collapse side panel (])">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h12"/><path d="m13 6 6 6-6 6"/><path d="M21 5v14"/></svg>
+          </button>
+        </div>
       </div>
 
       <div class="sidebar-toc-card">
@@ -218,6 +221,9 @@ ${renderStudioStyles()}
             <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark theme" title="Dark theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
             <button type="button" data-theme-choice="light" aria-pressed="false" aria-label="Light theme" title="Light theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
           </div>
+          <button type="button" class="icon-btn sidebar-motion-btn" id="motionToggleBtn" aria-pressed="false" aria-label="Pause Motion" title="Pause or play animations">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+          </button>
           <button type="button" class="icon-btn" id="detailLensBtn" aria-pressed="false" title="Switch between Plain Language and Technical details">Plain View</button>
         </div>
       </div>
@@ -299,6 +305,8 @@ ${renderStudioStyles()}
     let crewArenaExpanded = false;
     let crewRosterOpen = false;
     let crewShowAllFailed = false;
+    let selectedSpecialistRole = "all";
+    let selectedPrdVersionNumber = null;
     let designSubTab = "screens";
     let activeWikiIndex = 0;
     let activePrdSlug = "";
@@ -609,9 +617,14 @@ ${renderStudioStyles()}
       try { localStorage.setItem(MOTION_KEY, motionPaused ? "paused" : "play"); } catch {}
       const btn = document.getElementById("motionToggleBtn");
       if (btn) {
+        const label = motionPaused ? "Play Motion" : "Pause Motion";
         btn.classList.toggle("active", motionPaused);
         btn.setAttribute("aria-pressed", motionPaused ? "true" : "false");
-        btn.textContent = motionPaused ? "Play Motion" : "Pause Motion";
+        btn.setAttribute("aria-label", label);
+        btn.title = label;
+        btn.innerHTML = motionPaused
+          ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>'
+          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
       }
     }
 
@@ -1035,15 +1048,8 @@ ${renderStudioStyles()}
           const pt = DATA.tasks.filter((t) => (Number(t.phase) || 1) === p);
           const pSt = featureStatus(pt);
           const pDone = pt.filter((t) => t.status === "done").length;
-          const layers = [...new Set(pt.map((t) => t.layer).filter(Boolean))];
-          const layerBadges = layers.map((l) => {
-            const lt = pt.filter((t) => t.layer === l);
-            const ld = lt.filter((t) => t.status === "done").length;
-            return '<span class="layer-mini">' + esc(l) + ' ' + ld + '/' + lt.length + '</span>';
-          }).join("");
           return '<div class="rm-phase-col-head">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong>Phase ' + p + '</strong><span class="gate-tag ' + pSt.cls + '">' + esc(pSt.label + " (" + pDone + "/" + pt.length + ")") + '</span></div>' +
-            (layerBadges ? '<div class="layer-badges">' + layerBadges + '</div>' : '') +
           '</div>';
         }).join("");
 
@@ -1051,14 +1057,12 @@ ${renderStudioStyles()}
         const st = featureStatus(f.tasks);
         const fDone = f.tasks.filter((t) => t.status === "done").length;
         const subItems = Array.isArray(f.subFeatures) ? f.subFeatures : [];
-        const activePhases = [...new Set([Number(f.phase || 1), ...f.tasks.map((t) => Number(t.phase) || 1)])].sort((a, b) => a - b);
-        const spanText = activePhases.length > 1 ? ("Phases " + activePhases[0] + " to " + activePhases[activePhases.length - 1]) : ("Phase " + activePhases[0]);
         const isSel = selectedFeatureId === f.id;
         const isDim = Boolean(selectedFeatureId && !isSel);
         const noteTxt = notes["roadmap:" + f.id] ? notes["roadmap:" + f.id].text : "";
 
         const featCardHtml = '<article class="node-card f-node ' + (isSel ? "selected" : "") + (isDim ? " dim" : "") + '" data-drag-id="f:' + esc(f.id) + '" data-select-feature="' + esc(f.id) + '" aria-label="Feature: ' + esc(f.name) + '. Press Enter for details">' +
-          '<div class="node-head"><span class="node-title">' + esc(f.name) + '</span><span class="phase-pill">' + esc(spanText) + '</span></div>' +
+          '<div class="node-head"><span class="node-title">' + esc(f.name) + '</span></div>' +
           '<div class="status-line"><span class="dot ' + st.cls + '" aria-hidden="true"></span><span>' + st.label + ' · ' + fDone + '/' + f.tasks.length + ' tasks</span></div>' +
           (f.description ? '<div class="comment-snippet">' + esc(f.description) + '</div>' : '') +
           (subItems.length ? '<div style="margin-top:7px;font-size:12px;color:var(--muted);">' + subItems.length + ' sub-feature(s) defined</div>' : '') +
@@ -1865,40 +1869,122 @@ ${renderStudioStyles()}
       return cat.roles.find((r) => r.id === roleId) || cat.roles.find((r) => r.id === "fullstack") || DEFAULT_SPECIALISTS[2];
     }
 
-    function renderCrewCharacterSvg(roleId, status) {
+    function renderCrewCharacterSvg(roleId, status, bobDelay) {
       const tone = status === "failed" ? "var(--failed)" : status === "stale" ? "var(--stale)" : getRoleCssVar(roleId);
-      let glyph = "";
+      const delayStyle = bobDelay ? ' style="--bob-delay:' + bobDelay + '"' : "";
+      let core = "";
       if (roleId === "coordinator") {
-        glyph = '<circle cx="16" cy="16" r="11" stroke="' + tone + '" stroke-width="2"/><path d="M16 9v14M9 16h14" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="16" r="3" fill="' + tone + '"/>';
+        core = '<line x1="20" y1="8.5" x2="20" y2="4.5" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<circle class="rbot-pulse" cx="20" cy="3.8" r="2.1" fill="' + tone + '"/>' +
+          '<path d="M12 12l2-3.5 6 2 6-2 2 3.5" stroke="' + tone + '" stroke-width="1.6" stroke-linejoin="round"/>' +
+          '<rect x="9.5" y="12" width="21" height="15" rx="6" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<path d="M7.5 18.5v3M32.5 18.5v3" stroke="' + tone + '" stroke-width="2.2" stroke-linecap="round"/>' +
+          '<rect x="13" y="16" width="14" height="5.5" rx="2.7" stroke="' + tone + '" stroke-width="1.4" opacity="0.72"/>' +
+          '<rect class="rbot-scan" x="17" y="17.2" width="6" height="3.1" rx="1.5" fill="' + tone + '"/>' +
+          '<path d="M15.5 24h9" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round" opacity="0.78"/>' +
+          '<path d="M13 30.5c1.2-2.2 12.8-2.2 14 0v3.5H13v-3.5z" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9" stroke-linejoin="round"/>' +
+          '<circle class="rbot-pulse" cx="20" cy="31.5" r="1.4" fill="' + tone + '"/>';
       } else if (roleId === "frontend") {
-        glyph = '<rect x="4" y="6" width="24" height="20" rx="4" stroke="' + tone + '" stroke-width="2"/><path d="M12 13l-3 3 3 3M20 13l3 3-3 3M17 12l-2 8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        core = '<path d="M20 9V4.5l3 2" stroke="' + tone + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<rect x="8.5" y="9.5" width="23" height="17" rx="4.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<rect x="11.5" y="12.5" width="17" height="11" rx="2.4" stroke="' + tone + '" stroke-width="1.3" opacity="0.5"/>' +
+          '<path class="rbot-eye" d="M16.2 16l-2.3 2 2.3 2M23.8 16l2.3 2-2.3 2" stroke="' + tone + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="M18.3 20.5c1 1 2.4 1 3.4 0" stroke="' + tone + '" stroke-width="1.6" stroke-linecap="round"/>' +
+          '<path d="M14 29.5h12v4.5H14z" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9" stroke-linejoin="round"/>';
       } else if (roleId === "backend") {
-        glyph = '<rect x="6" y="6" width="20" height="7" rx="2.5" stroke="' + tone + '" stroke-width="2"/><rect x="6" y="19" width="20" height="7" rx="2.5" stroke="' + tone + '" stroke-width="2"/><path d="M10 9.5h4M10 22.5h4" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>';
+        core = '<path d="M14 9V5.5M26 9V5.5" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<circle class="rbot-led-a" cx="14" cy="4.8" r="1.5" fill="' + tone + '"/>' +
+          '<circle class="rbot-led-b" cx="26" cy="4.8" r="1.5" fill="' + tone + '"/>' +
+          '<rect x="9" y="9.5" width="22" height="18" rx="3.2" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<line x1="9" y1="18.5" x2="31" y2="18.5" stroke="' + tone + '" stroke-width="1.6"/>' +
+          '<circle class="rbot-led-a" cx="14.5" cy="14" r="1.9" fill="' + tone + '"/>' +
+          '<circle class="rbot-led-b" cx="25.5" cy="14" r="1.9" fill="' + tone + '"/>' +
+          '<path d="M14 22.5h5M22 22.5h4" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<path d="M6.5 14.5v8M33.5 14.5v8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<rect x="13" y="29.5" width="14" height="4.5" rx="1.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.8"/>';
       } else if (roleId === "fullstack") {
-        glyph = '<path d="M16 5l11 5.5-11 5.5-11-5.5z" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/><path d="M5 16l11 5.5L27 16M5 21.5L16 27l11-5.5" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        core = '<path d="M20 4.5l4 3-4 2.5-4-2.5z" fill="' + tone + '" opacity="0.85"/>' +
+          '<rect x="9" y="11" width="22" height="15.5" rx="4.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<path d="M6.5 15.5L9 14v8l-2.5-1.5zM33.5 15.5L31 14v8l2.5-1.5z" fill="' + tone + '" opacity="0.85"/>' +
+          '<rect class="rbot-eye" x="13" y="15.2" width="4.4" height="4.4" rx="1" transform="rotate(45 15.2 17.4)" fill="' + tone + '"/>' +
+          '<rect class="rbot-eye" x="22.6" y="15.2" width="4.4" height="4.4" rx="1" transform="rotate(45 24.8 17.4)" fill="' + tone + '"/>' +
+          '<path d="M13 29.5l7 3 7-3" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="M13 33.2l7 2.8 7-2.8" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
       } else if (roleId === "mobile") {
-        glyph = '<rect x="9" y="4" width="14" height="24" rx="3.5" stroke="' + tone + '" stroke-width="2"/><path d="M14 23.5h4" stroke="' + tone + '" stroke-width="2.2" stroke-linecap="round"/>';
+        core = '<path class="rbot-wave" d="M15.5 7.5a6.5 6.5 0 0 1 9 0" stroke="' + tone + '" stroke-width="1.7" stroke-linecap="round"/>' +
+          '<path class="rbot-wave" d="M17.5 10a3.8 3.8 0 0 1 5 0" stroke="' + tone + '" stroke-width="1.7" stroke-linecap="round"/>' +
+          '<rect x="11.5" y="11" width="17" height="22" rx="4" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<rect x="14" y="14" width="12" height="13.5" rx="2" stroke="' + tone + '" stroke-width="1.3" opacity="0.55"/>' +
+          '<circle class="rbot-eye" cx="17.2" cy="19.2" r="1.7" fill="' + tone + '"/>' +
+          '<circle class="rbot-eye" cx="22.8" cy="19.2" r="1.7" fill="' + tone + '"/>' +
+          '<path d="M17.8 23.2c1.2 1 3.2 1 4.4 0" stroke="' + tone + '" stroke-width="1.5" stroke-linecap="round"/>' +
+          '<line x1="18" y1="30" x2="22" y2="30" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>';
       } else if (roleId === "devops") {
-        glyph = '<path d="M9 23h14.5a4.5 4.5 0 0 0 .5-9A6 6 0 0 0 9.5 15.5 4 4 0 0 0 9 23z" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/>';
+        core = '<g class="rbot-spin"><circle cx="20" cy="6.8" r="2.7" stroke="' + tone + '" stroke-width="1.7"/><path d="M20 2.6v1.6M20 9.4v1.6M15.8 6.8h1.6M22.6 6.8h1.6" stroke="' + tone + '" stroke-width="1.6" stroke-linecap="round"/></g>' +
+          '<path d="M11 24.5h18a4.8 4.8 0 0 0 .6-9.5 6.2 6.2 0 0 0-12.1-1.2 4.6 4.6 0 0 0-6.5 4.2 4.7 4.7 0 0 0 0 6.5z" fill="var(--bg)" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/>' +
+          '<rect x="14" y="17.5" width="12" height="4.4" rx="2.2" stroke="' + tone + '" stroke-width="1.3" opacity="0.65"/>' +
+          '<circle class="rbot-eye" cx="17.3" cy="19.7" r="1.5" fill="' + tone + '"/>' +
+          '<circle class="rbot-eye" cx="22.7" cy="19.7" r="1.5" fill="' + tone + '"/>' +
+          '<path d="M15 28v5M25 28v5M15 30.5h10" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>';
       } else if (roleId === "qa") {
-        glyph = '<path d="M16 5l9 3.5v7c0 5.5-9 10.5-9 10.5s-9-5-9-10.5v-7L16 5z" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/><path d="M12 16l3 3 5-5.5" stroke="' + tone + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
+        core = '<path d="M20 5l10.5 4v9.5c0 6.8-10.5 12-10.5 12S9.5 25.3 9.5 18.5V9L20 5z" fill="var(--bg)" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/>' +
+          '<circle cx="16.2" cy="16.2" r="4" stroke="' + tone + '" stroke-width="2"/>' +
+          '<circle class="rbot-pulse" cx="16.2" cy="16.2" r="1.5" fill="' + tone + '"/>' +
+          '<circle class="rbot-eye" cx="24.5" cy="16.2" r="1.8" fill="' + tone + '"/>' +
+          '<path class="rbot-scan" d="M16.5 22.8l2.5 2.4 4.8-4.8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="M14 31.5l6 3 6-3" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round"/>';
       } else if (roleId === "ai-ml") {
-        glyph = '<circle cx="16" cy="16" r="5" stroke="' + tone + '" stroke-width="2"/><path d="M16 5v4M16 23v4M5 16h4M23 16h4M8.5 8.5l2.8 2.8M20.7 20.7l2.8 2.8M23.5 8.5l-2.8 2.8M11.3 20.7l-2.8 2.8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>';
+        core = '<g class="rbot-spin"><ellipse cx="20" cy="17.5" rx="14.5" ry="5.5" transform="rotate(-18 20 17.5)" stroke="' + tone + '" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.72"/><circle cx="7.5" cy="21" r="1.8" fill="' + tone + '"/><circle cx="32.5" cy="14" r="1.8" fill="' + tone + '"/></g>' +
+          '<circle cx="20" cy="18" r="9.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<circle class="rbot-eye" cx="16.2" cy="17.2" r="1.7" fill="' + tone + '"/>' +
+          '<circle class="rbot-pulse" cx="20" cy="14.8" r="1.4" fill="' + tone + '"/>' +
+          '<circle class="rbot-eye" cx="23.8" cy="17.2" r="1.7" fill="' + tone + '"/>' +
+          '<path d="M16 22h8" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round"/>' +
+          '<path d="M14.5 29.5c1.5-1.4 9.5-1.4 11 0v4.5h-11v-4.5z" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9" stroke-linejoin="round"/>';
       } else if (roleId === "game") {
-        glyph = '<rect x="4" y="9" width="24" height="14" rx="6" stroke="' + tone + '" stroke-width="2"/><path d="M10 13.5v5M7.5 16h5" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="14.5" r="1.4" fill="' + tone + '"/><circle cx="24" cy="17.5" r="1.4" fill="' + tone + '"/>';
+        core = '<line x1="20" y1="10" x2="20" y2="5.5" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<circle class="rbot-pulse" cx="20" cy="4.5" r="2" fill="' + tone + '"/>' +
+          '<path d="M6.5 16.5v5M33.5 16.5v5" stroke="' + tone + '" stroke-width="3" stroke-linecap="round"/>' +
+          '<rect x="8.5" y="10.5" width="23" height="16" rx="7" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<path class="rbot-eye" d="M14.5 15.8v4.8M12.1 18.2h4.8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<circle class="rbot-led-a" cx="24" cy="16.8" r="1.5" fill="' + tone + '"/>' +
+          '<circle class="rbot-led-b" cx="26.8" cy="19.3" r="1.5" fill="' + tone + '"/>' +
+          '<path d="M17.5 23.2h5" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round"/>' +
+          '<path d="M14 29.5h12v4.5H14z" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9"/>';
       } else if (roleId === "data-analyst") {
-        glyph = '<path d="M6 25h20M8 21v-5M14 21V11M20 21v-8M26 21V7" stroke="' + tone + '" stroke-width="2.3" stroke-linecap="round"/>';
+        core = '<path d="M15 9.5l5-4.5 5 4.5" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<rect x="8.5" y="10" width="23" height="16.5" rx="4.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<rect class="rbot-bar-1" x="13" y="18.2" width="3" height="5.3" rx="1" fill="' + tone + '"/>' +
+          '<rect class="rbot-bar-2" x="18.5" y="14.2" width="3" height="9.3" rx="1" fill="' + tone + '"/>' +
+          '<rect class="rbot-bar-3" x="24" y="16" width="3" height="7.5" rx="1" fill="' + tone + '"/>' +
+          '<path d="M14 29.5h12v4.5H14z" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9"/>';
       } else if (roleId === "analytics") {
-        glyph = '<path d="M6 10l6 6-6 6M15 10l6 6-6 6M22 22h5" stroke="' + tone + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
+        core = '<path d="M6 16h3M6 21h3M31 16h3M31 21h3" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<path d="M11.5 9.5h17l3 4.2v9.6l-3 4.2h-17l-3-4.2v-9.6z" fill="var(--bg)" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/>' +
+          '<path class="rbot-eye" d="M14 15.2l4 3.3-4 3.3" stroke="' + tone + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<rect class="rbot-pulse" x="20.5" y="19.8" width="5.5" height="2.2" rx="1" fill="' + tone + '"/>' +
+          '<rect x="14" y="29.5" width="12" height="4.5" rx="1.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9"/>';
       } else if (roleId === "bi") {
-        glyph = '<circle cx="16" cy="16" r="10" stroke="' + tone + '" stroke-width="2"/><path d="M16 6v10l7 7" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+        core = '<circle class="rbot-pulse" cx="20" cy="5.5" r="2" fill="' + tone + '"/>' +
+          '<line x1="20" y1="7.5" x2="20" y2="10.5" stroke="' + tone + '" stroke-width="1.8"/>' +
+          '<rect x="9.5" y="10.5" width="21" height="16.5" rx="6.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<g class="rbot-spin"><circle cx="15.8" cy="18.2" r="3.4" stroke="' + tone + '" stroke-width="1.6"/><path d="M15.8 14.8v3.4l2.4 2.4" stroke="' + tone + '" stroke-width="1.6" stroke-linecap="round"/></g>' +
+          '<circle class="rbot-eye" cx="24.5" cy="18.2" r="2" fill="' + tone + '"/>' +
+          '<path d="M15 29.5l5 3.5 5-3.5M14 34h12" stroke="' + tone + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
       } else {
-        glyph = '<ellipse cx="16" cy="9" rx="9" ry="3.5" stroke="' + tone + '" stroke-width="2"/><path d="M7 9v14c0 1.9 4 3.5 9 3.5s9-1.6 9-3.5V9M7 16c0 1.9 4 3.5 9 3.5s9-1.6 9-3.5" stroke="' + tone + '" stroke-width="2"/>';
+        core = '<ellipse cx="20" cy="10" rx="8.5" ry="3.2" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<path d="M11.5 10v13.5c0 1.8 3.8 3.2 8.5 3.2s8.5-1.4 8.5-3.2V10" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<path d="M11.5 15.5c0 1.6 3.8 2.8 8.5 2.8s8.5-1.2 8.5-2.8" stroke="' + tone + '" stroke-width="1.5" opacity="0.65"/>' +
+          '<circle class="rbot-led-a" cx="15.5" cy="21" r="1.6" fill="' + tone + '"/>' +
+          '<circle class="rbot-pulse" cx="20" cy="21" r="1.6" fill="' + tone + '"/>' +
+          '<circle class="rbot-led-b" cx="24.5" cy="21" r="1.6" fill="' + tone + '"/>' +
+          '<path d="M7.5 15.5v6M32.5 15.5v6" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
+          '<rect x="13.5" y="29" width="13" height="4.8" rx="1.6" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9"/>';
       }
-      if (status === "failed") {
-        glyph += '<circle cx="26" cy="6" r="4" fill="var(--failed)"/><path d="M24.5 4.5l3 3m0-3l-3 3" stroke="var(--bg)" stroke-width="1.6" stroke-linecap="round"/>';
-      }
-      return '<svg viewBox="0 0 32 32" fill="none" aria-hidden="true">' + glyph + '</svg>';
+      const failBadge = status === "failed"
+        ? '<circle cx="33.5" cy="6.5" r="4.8" fill="var(--failed)"/><path d="M31.7 4.7l3.6 3.6m0-3.6l-3.6 3.6" stroke="var(--bg)" stroke-width="1.7" stroke-linecap="round"/>'
+        : "";
+      return '<svg class="rbot-svg rbot-' + esc(roleId) + '" viewBox="0 0 40 40" fill="none" aria-hidden="true"' + delayStyle + '><g class="rbot-body">' + core + '</g>' + failBadge + '</svg>';
     }
 
     function formatElapsed(iso) {
@@ -1963,7 +2049,6 @@ ${renderStudioStyles()}
     function renderSubagentMonitor() {
       const box = document.getElementById("subagentMonitor");
       if (!box) return;
-      const isLiveHttp = window.location.protocol === "http:" || window.location.protocol === "https:";
       const doing = DATA.tasks.filter((t) => t.status === "doing");
       const failed = DATA.tasks.filter((t) => t.status === "failed");
       const staleCount = doing.filter((t) => isElapsedStale(t.startedAt)).length;
@@ -1976,7 +2061,6 @@ ${renderStudioStyles()}
           '<div class="crew-compact-bar">' +
             '<div class="crew-head-left">' +
               '<span class="crew-head-title">Studio Crew</span>' +
-              '<span class="gate-tag done">Standby · 12 Specialists Ready</span>' +
             '</div>' +
             '<div class="crew-head-actions">' +
               '<button type="button" class="btn-sm" id="expandCrewArenaBtn" aria-expanded="false">Show Crew Stage</button>' +
@@ -1999,7 +2083,6 @@ ${renderStudioStyles()}
         '<div class="crew-head">' +
           '<div class="crew-head-left">' +
             '<span class="crew-head-title">Studio Crew &amp; Subagent Arena</span>' +
-            '<span class="gate-tag ' + (doing.length ? "doing" : "done") + '">' + doing.length + ' active ' + (doing.length === 1 ? "specialist" : "specialists") + '</span>' +
             (staleCount > 0 ? '<span class="crew-stale-badge">' + staleCount + ' stale &gt;20m</span>' : '') +
             (failed.length > 0 ? '<span class="gate-tag failed">' + failed.length + ' failed</span>' : '') +
           '</div>' +
@@ -2008,7 +2091,6 @@ ${renderStudioStyles()}
             '<button type="button" class="btn-sm ' + (crewRosterOpen ? "active" : "") + '" id="toggleCrewRosterBtn" aria-expanded="' + (crewRosterOpen ? "true" : "false") + '">' +
               (crewRosterOpen ? "Hide" : "Show") + ' 12 Specialists' +
             '</button>' +
-            '<span class="gate-tag ' + (isLiveHttp ? "done" : "") + '">' + (isLiveHttp ? "Live Sync Ready" : "Local Snapshot") + '</span>' +
           '</div>' +
         '</div>';
 
@@ -2016,7 +2098,7 @@ ${renderStudioStyles()}
         '<article class="crew-coordinator" id="crewCoordinator">' +
           (doing.length ? '<div class="crew-port out" aria-hidden="true"></div>' : '') +
           '<div class="crew-coord-top">' +
-            '<div class="crew-avatar' + (doing.length ? "" : " idle") + '" style="--rc:var(--role-coordinator);">' + renderCrewCharacterSvg("coordinator", doing.length ? "doing" : "idle") + '</div>' +
+            '<div class="crew-avatar' + (doing.length ? " is-working" : " idle") + '" id="crewCoordAvatar" style="--rc:var(--role-coordinator);" title="Studio Coordinator">' + renderCrewCharacterSvg("coordinator", doing.length ? "doing" : "idle", "0s") + '</div>' +
             '<div>' +
               '<span class="crew-role-pill" style="--rc:var(--role-coordinator);">Studio Coordinator</span>' +
               '<div style="font-weight:700;font-size:13px;margin-top:4px;">' +
@@ -2029,16 +2111,17 @@ ${renderStudioStyles()}
         '</article>';
 
       const workersHtml = doing.length
-        ? doing.map((t) => {
+        ? doing.map((t, idx) => {
             const worker = t.assignedTo || "Main Agent";
             const rMeta = getClientSpecialistMeta(t);
             const rcVar = getRoleCssVar(rMeta.id);
             const stale = isElapsedStale(t.startedAt);
             const files = Array.isArray(t.files) ? t.files : [];
+            const delay = (idx * 0.22).toFixed(2) + "s";
             return '<article class="crew-card' + (stale ? " stale" : "") + '" style="--rc:' + rcVar + '" data-role-color="' + rcVar + '" data-open-task="' + esc(t.ref) + '" aria-label="Active specialist ' + esc(rMeta.shortLabel) + ' working on ' + esc(t.title) + '. Press Enter to inspect">' +
               '<div class="crew-port in" style="border-color:' + rcVar + '" aria-hidden="true"></div>' +
               '<div class="crew-card-top">' +
-                '<div class="crew-avatar sm" style="--rc:' + rcVar + '">' + renderCrewCharacterSvg(rMeta.id, stale ? "stale" : "doing") + '</div>' +
+                '<div class="crew-avatar sm is-working" style="--rc:' + rcVar + '">' + renderCrewCharacterSvg(rMeta.id, stale ? "stale" : "doing", delay) + '</div>' +
                 '<div style="flex:1;min-width:0;">' +
                   '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
                     '<span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.shortLabel) + '</span>' +
@@ -2058,7 +2141,6 @@ ${renderStudioStyles()}
           }).join("")
         : '<div class="crew-standby">' +
             '<span>' + (isTech ? 'No specialists active. Run <code>node studio.mjs next --parallel</code> to assign non-overlapping files.' : 'No specialists active right now. When parallel work starts, each assigned role appears here with live elapsed time.') + '</span>' +
-            '<span class="gate-tag done">File-Lock Guard Ready</span>' +
           '</div>';
 
       const visibleFailed = crewShowAllFailed ? failed : failed.slice(0, 3);
@@ -2074,7 +2156,7 @@ ${renderStudioStyles()}
               const lastFail = (t.log || []).slice().reverse().find((l) => l.action === "fail");
               return '<button type="button" class="crew-failed-card" data-open-task="' + esc(t.ref) + '">' +
                 '<span style="display:flex;align-items:center;gap:9px;min-width:0;">' +
-                  '<span class="crew-avatar sm" style="--rc:var(--failed)">' + renderCrewCharacterSvg(rMeta.id, "failed") + '</span>' +
+                  '<span class="crew-avatar sm" style="--rc:var(--failed)">' + renderCrewCharacterSvg(rMeta.id, "failed", "0s") + '</span>' +
                   '<span style="min-width:0;"><strong>' + esc(t.ref) + '</strong> <span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.shortLabel) + '</span>' +
                   '<span style="display:block;font-size:12px;color:var(--failed);margin-top:2px;">' + esc(lastFail ? lastFail.note : "Task stalled: inspect to copy retry prompt") + '</span></span>' +
                 '</span>' +
@@ -2085,16 +2167,21 @@ ${renderStudioStyles()}
         : "";
 
       const rosterHtml = crewRosterOpen
-        ? '<div class="crew-roster-grid">' + cat.roles.map((r) => {
+        ? '<div class="crew-roster-grid">' + cat.roles.map((r, idx) => {
+            const totalForRole = DATA.tasks.filter((t) => getClientSpecialistMeta(t).id === r.id).length;
             const busyCount = doing.filter((t) => getClientSpecialistMeta(t).id === r.id).length;
+            const isSelRole = selectedSpecialistRole === r.id;
             const rcVar = getRoleCssVar(r.id);
-            return '<div class="crew-roster-card" style="--rc:' + rcVar + '">' +
-              '<div class="crew-avatar sm' + (busyCount ? "" : " idle") + '" style="--rc:' + rcVar + '">' + renderCrewCharacterSvg(r.id, busyCount ? "doing" : "idle") + '</div>' +
-              '<div>' +
-                '<div class="crew-roster-title">' + esc(r.label) + (busyCount ? ' <span class="gate-tag doing">' + busyCount + ' busy</span>' : '') + '</div>' +
+            const delay = (idx * 0.21).toFixed(2) + "s";
+            return '<button type="button" class="crew-roster-card' + (isSelRole ? " active" : "") + '" style="--rc:' + rcVar + '" data-specialist-role="' + esc(r.id) + '" aria-pressed="' + (isSelRole ? "true" : "false") + '" title="Click to filter Kanban tasks for ' + esc(r.label) + '">' +
+              '<div class="crew-avatar sm' + (busyCount ? " is-working" : " idle") + '" style="--rc:' + rcVar + '">' + renderCrewCharacterSvg(r.id, busyCount ? "doing" : "idle", delay) + '</div>' +
+              '<div style="min-width:0;">' +
+                '<div class="crew-roster-title">' + esc(r.label) +
+                  (busyCount ? ' <span class="gate-tag doing">' + busyCount + ' busy</span>' : (totalForRole ? ' <span class="gate-tag">' + totalForRole + '</span>' : '')) +
+                '</div>' +
                 '<div class="crew-roster-desc">' + esc(r.description) + '</div>' +
               '</div>' +
-            '</div>';
+            '</button>';
           }).join("") + '</div>'
         : "";
 
@@ -2129,6 +2216,30 @@ ${renderStudioStyles()}
           renderSubagentMonitor();
         });
       }
+      const coordAvatar = document.getElementById("crewCoordAvatar");
+      if (coordAvatar) {
+        coordAvatar.addEventListener("click", () => {
+          const svgEl = coordAvatar.querySelector(".rbot-svg");
+          if (svgEl) {
+            svgEl.classList.remove("is-pinged");
+            void svgEl.offsetWidth;
+            svgEl.classList.add("is-pinged");
+            setTimeout(() => svgEl.classList.remove("is-pinged"), 620);
+          }
+        });
+      }
+      box.querySelectorAll("[data-specialist-role]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const roleId = btn.dataset.specialistRole;
+          selectedSpecialistRole = selectedSpecialistRole === roleId ? "all" : roleId;
+          renderKanban();
+          const freshBtn = document.querySelector('#subagentMonitor [data-specialist-role="' + cssEscapeAttr(roleId) + '"] .rbot-svg');
+          if (freshBtn) {
+            freshBtn.classList.add("is-pinged");
+            setTimeout(() => freshBtn.classList.remove("is-pinged"), 620);
+          }
+        });
+      });
       const dispatchBtn = document.getElementById("copyParallelDispatchBtn");
       if (dispatchBtn) {
         const dispatchCmd = isTech ? "node studio.mjs next --parallel" : "Please run node studio.mjs next --parallel to start the next safe batch of non-overlapping tasks.";
@@ -2197,6 +2308,7 @@ ${renderStudioStyles()}
         if (fVal !== "all" && t.feature !== fVal) return false;
         if (wVal !== "all" && (t.assignedTo || "") !== wVal) return false;
         if (kVal !== "all" && (t.kind || "feature") !== kVal) return false;
+        if (selectedSpecialistRole !== "all" && getClientSpecialistMeta(t).id !== selectedSpecialistRole) return false;
         if (q) {
           const filesStr = Array.isArray(t.files) ? t.files.join(" ") : "";
           const hay = (t.title + " " + t.ref + " " + (t.description || "") + " " + (t.assignedTo || "") + " " + (t.role || "") + " " + filesStr).toLowerCase();
@@ -2211,8 +2323,18 @@ ${renderStudioStyles()}
 
       const bannerEl = document.getElementById("kanbanSearchBanner");
       if (bannerEl) {
-        bannerEl.innerHTML = searchBannerHtml(qRaw, baseFiltered.length);
+        const roleBannerHtml = selectedSpecialistRole !== "all"
+          ? '<div class="search-active-banner" style="margin-bottom:8px;"><span>Filtering Kanban by specialist role: <strong>' + esc(getClientSpecialistMeta(selectedSpecialistRole).label) + '</strong> (' + baseFiltered.length + ' task(s))</span><button type="button" class="btn-sm" id="clearRoleFilterBtn">Clear Role Filter</button></div>'
+          : "";
+        bannerEl.innerHTML = roleBannerHtml + searchBannerHtml(qRaw, baseFiltered.length);
         bindSearchBannerClear(bannerEl);
+        const clearRoleBtn = document.getElementById("clearRoleFilterBtn");
+        if (clearRoleBtn) {
+          clearRoleBtn.addEventListener("click", () => {
+            selectedSpecialistRole = "all";
+            renderKanban();
+          });
+        }
       }
 
       const extraBtn = document.getElementById("toggleExtraFiltersBtn");
@@ -3118,37 +3240,49 @@ ${renderStudioStyles()}
       tabsEl.innerHTML = "";
       if (mode === "prd") {
         bodyEl.className = "prd-shell";
-        const parsed = parsePrdSectionsClient(DATA.prdMarkdown);
-        const chk = DATA.prdCheck || null;
         const notes = loadNotes();
-        const sections = parsed.sections;
-        if (!activePrdSlug && sections.length) activePrdSlug = sections[0].slug;
+        const versions = Array.isArray(DATA.prdVersions) && DATA.prdVersions.length
+          ? DATA.prdVersions
+          : (DATA.prdMarkdown
+              ? [{ versionNumber: 1, appVersion: DATA.appVersion || "1.0.0", label: "Version 1", createdAt: DATA.updatedAt || "", summary: "Current PRD", markdown: DATA.prdMarkdown }]
+              : []);
+        const latestVer = versions.length ? versions[versions.length - 1] : null;
+        const activeVer = selectedPrdVersionNumber
+          ? (versions.find((v) => Number(v.versionNumber) === Number(selectedPrdVersionNumber)) || latestVer)
+          : latestVer;
+        const isViewingLatest = !activeVer || !latestVer || Number(activeVer.versionNumber) === Number(latestVer.versionNumber);
+        const activePrdMd = activeVer ? String(activeVer.markdown || "") : String(DATA.prdMarkdown || "");
 
-        let bannerHtml = "";
-        if (chk) {
-          const statusCls = chk.ready ? "ready" : chk.ok ? "warn" : "error";
-          const statusTxt = chk.ready ? "Ready" : chk.ok ? "Needs Details" : "Incomplete";
-          const allIssues = [].concat(chk.errors || []).concat(chk.warnings || []);
-          const placeholderCount = (chk.placeholders || []).length;
-          const issuesHtml = allIssues.length
-            ? '<details><summary style="font-size:12.5px;font-weight:600;">View ' + allIssues.length + ' completeness finding(s)</summary>' +
-                '<ul class="prd-check-issues">' + allIssues.map((it) => '<li>' + esc(it) + '</li>').join("") + '</ul></details>'
-            : '';
-          bannerHtml = '<div class="prd-check-banner ' + statusCls + '">' +
-            '<div class="prd-check-head">' +
-              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-                '<strong>PRD Completeness Check</strong>' +
-                '<span class="gate-tag ' + (chk.ready ? "done" : chk.ok ? "doing" : "failed") + '">' + esc(statusTxt + " · " + chk.score + "/100") + '</span>' +
-                '<span class="ref-txt">' + esc(chk.sectionCount + "/" + (chk.expectedSectionCount || 7) + " business chapters · " + placeholderCount + " placeholder(s)") + '</span>' +
+        const formatVerDate = (iso) => {
+          if (!iso) return "";
+          const d = new Date(iso);
+          return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+        };
+
+        const versionBarHtml = versions.length
+          ? '<div class="prd-version-bar" role="region" aria-label="PRD versions">' +
+              '<div class="prd-version-left">' +
+                '<span class="prd-version-title">PRD Versions</span>' +
+                '<span class="gate-tag done">App v' + esc(DATA.appVersion || (latestVer && latestVer.appVersion) || "1.0.0") + '</span>' +
+                '<div class="prd-version-pills">' +
+                  versions.map((v) => {
+                    const isAct = activeVer && Number(v.versionNumber) === Number(activeVer.versionNumber);
+                    const isLat = latestVer && Number(v.versionNumber) === Number(latestVer.versionNumber);
+                    const lbl = "Version " + v.versionNumber + (v.appVersion ? " · v" + v.appVersion : "") + (isLat ? " (Latest)" : "");
+                    return '<button type="button" class="prd-ver-btn' + (isAct ? " active" : "") + '" data-prd-ver="' + esc(v.versionNumber) + '" aria-pressed="' + (isAct ? "true" : "false") + '" title="' + esc(v.summary || lbl) + '">' + esc(lbl) + '</button>';
+                  }).join("") +
+                '</div>' +
               '</div>' +
-              (allIssues.length ? '<button type="button" class="btn-sm primary" id="copyPrdAuditBtn">Copy PRD Fix Prompt</button>' : '') +
-            '</div>' +
-            issuesHtml +
-          '</div>';
-        }
+              '<div class="prd-ver-meta">' +
+                (activeVer && activeVer.createdAt ? '<span>' + esc(formatVerDate(activeVer.createdAt)) + '</span>' : '') +
+                (activeVer && activeVer.summary ? '<span>· ' + esc(activeVer.summary) + '</span>' : '') +
+                (!isViewingLatest ? '<button type="button" class="btn-sm primary" id="jumpLatestPrdBtn">Back to Latest</button>' : '') +
+              '</div>' +
+            '</div>'
+          : '';
 
-        if (!DATA.prdMarkdown) {
-          bodyEl.innerHTML = bannerHtml + renderEmptyGuideCard(
+        if (!activePrdMd) {
+          bodyEl.innerHTML = versionBarHtml + renderEmptyGuideCard(
             "No PRD.md Document Found Yet",
             "A 7-chapter Product Requirements Document captures business goals, scope, non-goals, and tech decisions before building.",
             "Please initialize .studio/PRD.md using node studio.mjs init and interview me chapter by chapter."
@@ -3156,13 +3290,20 @@ ${renderStudioStyles()}
           return;
         }
 
-        const totalHits = q ? countPrdMatches(DATA.prdMarkdown, q) : 0;
+        const parsed = parsePrdSectionsClient(activePrdMd);
+        const chk = DATA.prdCheck || null;
+        const sections = parsed.sections;
+        if ((!activePrdSlug || !sections.some((s) => s.slug === activePrdSlug)) && sections.length) {
+          activePrdSlug = sections[0].slug;
+        }
+
+        const totalHits = q ? countPrdMatches(activePrdMd, q) : 0;
         const searchBarHtml = q
-          ? '<div class="prd-search-bar"><span>Found <strong>' + totalHits + '</strong> match(es) in PRD for &ldquo;' + esc(q) + '&rdquo;.</span><button type="button" class="btn-sm" id="clearPrdSearchBtn">Clear search</button></div>'
+          ? '<div class="prd-search-bar"><span>Found <strong>' + totalHits + '</strong> match(es) in PRD Version ' + esc(activeVer ? activeVer.versionNumber : 1) + ' for &ldquo;' + esc(q) + '&rdquo;.</span><button type="button" class="btn-sm" id="clearPrdSearchBtn">Clear search</button></div>'
           : '';
 
         const secMetaMap = new Map();
-        if (chk && Array.isArray(chk.sections)) {
+        if (isViewingLatest && chk && Array.isArray(chk.sections)) {
           chk.sections.forEach((s) => secMetaMap.set(s.slug, s));
         }
 
@@ -3235,14 +3376,19 @@ ${renderStudioStyles()}
               '</ul></details>'
           : '';
 
-        bodyEl.innerHTML = bannerHtml + searchBarHtml + '<div class="prd-layout">' + tocHtml + '<div class="prd-content">' + introHtml + sectionsHtml + emptySearchHtml + revHtml + '</div></div>';
+        bodyEl.innerHTML = versionBarHtml + searchBarHtml + '<div class="prd-layout">' + tocHtml + '<div class="prd-content">' + introHtml + sectionsHtml + emptySearchHtml + revHtml + '</div></div>';
 
-        const auditBtn = document.getElementById("copyPrdAuditBtn");
-        if (auditBtn && chk) {
-          auditBtn.addEventListener("click", () => {
-            const items = [].concat(chk.errors || []).concat(chk.warnings || []);
-            const prompt = "Please audit and revise .studio/PRD.md using node studio.mjs prd --revise to resolve:\\n" + items.map((x, idx) => (idx + 1) + ". " + x).join("\\n");
-            copyText(prompt, auditBtn);
+        bodyEl.querySelectorAll("[data-prd-ver]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            selectedPrdVersionNumber = Number(btn.dataset.prdVer);
+            renderDocView("prd");
+          });
+        });
+        const jumpLatestBtn = document.getElementById("jumpLatestPrdBtn");
+        if (jumpLatestBtn) {
+          jumpLatestBtn.addEventListener("click", () => {
+            selectedPrdVersionNumber = null;
+            renderDocView("prd");
           });
         }
         const clearSearchBtn = document.getElementById("clearPrdSearchBtn");
@@ -3305,7 +3451,7 @@ ${renderStudioStyles()}
       openGenericDrawer({
         ref: "FULLSTACK STUDIO GUIDE",
         title: "Glossary & Keyboard Shortcuts",
-        comment: "Fullstack Studio organizes every build step visually. Switch between Plain View and Tech Details anytime in the top bar.",
+        comment: "Fullstack Studio organizes every build step visually. Switch between Plain View, Motion toggle, and Themes in the side panel.",
         hideNote: true,
         extraHtml:
           '<div class="drawer-box"><strong>Plain-Language Glossary:</strong>' +
@@ -3893,7 +4039,7 @@ ${renderStudioStyles()}
           cntPrdEl.textContent = hits + " hits";
           cntPrdEl.classList.toggle("has-hits", hits > 0);
         } else {
-          cntPrdEl.textContent = !DATA.prdMarkdown ? "Empty" : (DATA.prdCheck && DATA.prdCheck.ready ? "Ready" : "Draft");
+          cntPrdEl.textContent = !DATA.prdMarkdown ? "Empty" : ("v" + (DATA.appVersion || "1.0.0"));
           cntPrdEl.classList.remove("has-hits");
         }
       }
@@ -4061,6 +4207,7 @@ ${renderStudioStyles()}
         if (fw) fw.value = "all";
         if (fk) fk.value = "all";
         selectedKanbanStatus = "all";
+        selectedSpecialistRole = "all";
         document.getElementById("globalSearch").value = "";
         syncHeaderAndCounts();
         rerenderCurrentView();

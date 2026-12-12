@@ -108,19 +108,20 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "VIEW_KEY", "key-pk\">PK</span> Primary Key",
       "n8n-node", "setAttribute(\"sandbox\", \"allow-scripts\")", "safeHttpUrl",
       "kCardMove", "sidebarExpandBtn", "sidebarRail", "renderSidebarRail", "icon-only", "subagentMonitor", "liveStatusBtn", "EventSource", "/api/events",
-      "prd-toc", "prd-note-btn", "prd-inline-note-editor", "prd-check-banner", "doc-hl", "countPrdMatches",
+      "prd-toc", "prd-note-btn", "prd-inline-note-editor", "prd-version-bar", "prdVersions", "appVersion", "doc-hl", "countPrdMatches",
       "design-sync-banner", "design-filter-bar", "design-swatches", "design-toc",
       "designModalPrev", "designModalNext", "design-note-btn", "countDesignMatches",
       "roadmap-matrix", "rm-phase-card", "rm-cell-empty", "rev-chip", "selectedRoadmapStatus",
       "drawerFeatPrd", "countRoadmapMatches", "countTechStackMatches",
-      "crew-arena", "crew-coordinator", "crew-roster-grid", "renderCrewCharacterSvg", "drawCrewBeams",
+      "crew-arena", "crew-coordinator", "crew-roster-grid", "renderCrewCharacterSvg", "rbot-svg", "rbotBob", "drawCrewBeams",
       "erdSqlBtn", "erdFilter", "filterWorker", "filterKind", "countErdMatches", "countKanbanMatches",
       "<main class=\"main\" id=\"mainContent\"", "<h1 class=\"brand-title\"", "skip-link", ":focus-visible",
       "aria-live=\"polite\"", "pointerdown", "touch-action: none", "sidebarBackdrop",
-      "motionToggleBtn", "detailLensBtn", "helpBtn", "sseErrorBanner", "draftNotesMap",
+      "motionToggleBtn", "sidebar-motion-btn", "sidebar-top-actions", "detailLensBtn", "helpBtn", "sseErrorBanner", "draftNotesMap",
       "cssEscapeAttr", "table-scroll", "search-active-banner",
       "sidebarTocTree", "toc-tree", "sidebar-bottom-panel", "renderSidebarToc",
       "Project Contents", "Codebase Wiki", "Task Kanban", "Deploy Tasks",
+      "radial-gradient(circle, var(--canvas-dot)", "#141b31",
     ]) {
       assert.ok(html.includes(marker), `board.html missing required marker: ${marker}`);
     }
@@ -131,6 +132,7 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "kDoingPulse", "liveBeacon", "border-left-width: 4px",
       "canvas-hint", "ts-source-badge", "sidebarFoot", "Synced locally from",
       "loaded automatically from the", "more recently than",
+      "PRD Completeness Check", "layer-badges", "Live Sync Ready", "File-Lock Guard Ready", "active specialists",
     ]) {
       assert.ok(!html.includes(removed), `board.html still contains removed marker: ${removed}`);
     }
@@ -538,12 +540,19 @@ test("Dynamic Tech Stack topologies, real versions, techstack CLI, and Feature x
   }
 });
 
-test("7-chapter PRD audit, tracked revisions, and Stage 1.6 Anti-Slop DESIGN.md workflow", () => {
+test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage 1.6 Anti-Slop DESIGN.md workflow", () => {
   const testDir = makeTempDir("studio-prd-design");
   try {
+    writeFileSync(join(testDir, "package.json"), JSON.stringify({ name: "merchant-hub", version: "1.2.1" }), "utf8");
     runStudio(testDir, ["init", "--name", "Merchant Hub"]);
     const outline = JSON.parse(runStudio(testDir, ["prd", "--outline", "--json"]));
     assert.equal(outline.length, 7, "init must scaffold exactly 7 standard business PRD chapters");
+
+    const ver1Info = JSON.parse(runStudio(testDir, ["prd", "--versions", "--json"]));
+    assert.equal(ver1Info.appVersion, "1.2.1");
+    assert.equal(ver1Info.total, 1);
+    assert.equal(ver1Info.versions[0].versionNumber, 1);
+    assert.equal(ver1Info.versions[0].appVersion, "1.2.1");
 
     const draftCheck = JSON.parse(runStudio(testDir, ["prd", "--check", "--json"]));
     assert.equal(draftCheck.ok, true);
@@ -563,6 +572,7 @@ test("7-chapter PRD audit, tracked revisions, and Stage 1.6 Anti-Slop DESIGN.md 
     for (const [secId, body] of revisions) {
       runStudio(testDir, ["prd", "--revise", secId, "--content", body, "--note", `Completed chapter ${secId}`]);
     }
+    writeFileSync(join(testDir, "package.json"), JSON.stringify({ name: "merchant-hub", version: "1.2.2" }), "utf8");
     runStudio(testDir, ["prd", "--add-section", "Audit Trail Addendum", "--content", "- Retain immutable stock ledger events for 5 years."]);
 
     const readyCheck = JSON.parse(runStudio(testDir, ["prd", "--check", "--strict", "--json"]));
@@ -573,6 +583,20 @@ test("7-chapter PRD audit, tracked revisions, and Stage 1.6 Anti-Slop DESIGN.md 
 
     const hist = JSON.parse(runStudio(testDir, ["prd", "--history", "--json"]));
     assert.equal(hist.entries.length, 8);
+
+    const verAllInfo = JSON.parse(runStudio(testDir, ["prd", "--versions", "--json"]));
+    assert.equal(verAllInfo.appVersion, "1.2.2");
+    assert.equal(verAllInfo.total, 9);
+    assert.equal(verAllInfo.versions[0].versionNumber, 1);
+    assert.equal(verAllInfo.versions[0].appVersion, "1.2.1");
+    assert.equal(verAllInfo.versions[8].versionNumber, 9);
+    assert.equal(verAllInfo.versions[8].appVersion, "1.2.2");
+
+    runStudio(testDir, ["board"]);
+    const prdBoardJson = JSON.parse(/<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/.exec(readFileSync(join(testDir, ".studio", "board.html"), "utf8"))[1].replace(/<\\\//g, "</"));
+    assert.equal(prdBoardJson.appVersion, "1.2.2");
+    assert.equal(prdBoardJson.prdVersions.length, 9);
+    assert.equal(prdBoardJson.prdVersions[8].markdown, prdBoardJson.prdMarkdown);
 
     // DESIGN.md scaffolding & anti-slop validation
     runStudio(testDir, ["design", "--init"]);

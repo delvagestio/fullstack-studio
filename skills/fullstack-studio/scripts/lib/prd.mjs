@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import {
   failExit,
@@ -57,6 +58,172 @@ export function resolvePrdPath(paths) {
   if (existsSync(paths.prd)) return paths.prd;
   if (existsSync(paths.docsPrd)) return paths.docsPrd;
   return null;
+}
+
+function cleanSemver(raw) {
+  const s = String(raw || "").trim().replace(/^v/i, "");
+  return /^\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?$/.test(s) ? s : "";
+}
+
+function readVersionFromJsonManifest(filePath) {
+  if (!existsSync(filePath)) return "";
+  const parsed = readOptionalJson(filePath, null);
+  return parsed && typeof parsed.version === "string" ? cleanSemver(parsed.version) : "";
+}
+
+function readVersionFromTextManifest(filePath, kind) {
+  if (!existsSync(filePath)) return "";
+  try {
+    const raw = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    if (kind === "cargo") {
+      const pkgSec = /\[package\]([\s\S]*?)(?=\n\[|$)/i.exec(raw);
+      const scope = pkgSec ? pkgSec[1] : raw;
+      const m = /^\s*version\s*=\s*["']([^"']+)["']/m.exec(scope);
+      return m ? cleanSemver(m[1]) : "";
+    }
+    if (kind === "pyproject") {
+      const m = /^\s*version\s*=\s*["']([^"']+)["']/m.exec(raw);
+      return m ? cleanSemver(m[1]) : "";
+    }
+    if (kind === "pubspec") {
+      const m = /^\s*version\s*:\s*([^\s+#]+)/m.exec(raw);
+      return m ? cleanSemver(m[1]) : "";
+    }
+  } catch {}
+  return "";
+}
+
+/**
+ * Detects the active application version from project metadata or manifests so PRD versions
+ * stay synchronized with the app's real release version.
+ */
+export function detectAppVersion(paths, tasksData = null) {
+  const explicit = cleanSemver(tasksData?.appVersion || tasksData?.releaseVersion);
+  if (explicit) return explicit;
+
+  const candidates = [];
+  const pushCandidate = (v) => {
+    const cleaned = cleanSemver(v);
+    if (cleaned) candidates.push(cleaned);
+  };
+
+  for (const rel of [
+    "package.json",
+    "plugin.json",
+    ".claude-plugin/plugin.json",
+    ".codex-plugin/plugin.json",
+    ".cursor-plugin/plugin.json",
+    "composer.json",
+    "manifest.json",
+  ]) {
+    pushCandidate(readVersionFromJsonManifest(join(paths.root, rel)));
+  }
+
+  pushCandidate(readVersionFromTextManifest(join(paths.root, "Cargo.toml"), "cargo"));
+  pushCandidate(readVersionFromTextManifest(join(paths.root, "pyproject.toml"), "pyproject"));
+  pushCandidate(readVersionFromTextManifest(join(paths.root, "pubspec.yaml"), "pubspec"));
+
+  if (!candidates.some((v) => v !== "0.0.0" && v !== "0.0.1")) {
+    for (const rel of [
+      "apps/web/package.json",
+      "apps/frontend/package.json",
+      "apps/api/package.json",
+      "apps/backend/package.json",
+      "apps/mobile/package.json",
+      "apps/browser-extension/manifest.json",
+      "apps/browser-extension/package.json",
+    ]) {
+      pushCandidate(readVersionFromJsonManifest(join(paths.root, rel)));
+    }
+    pushCandidate(readVersionFromTextManifest(join(paths.root, "apps/api/Cargo.toml"), "cargo"));
+    for (const container of ["apps", "packages"]) {
+      const dirPath = join(paths.root, container);
+      if (!existsSync(dirPath)) continue;
+      try {
+        for (const ent of readdirSync(dirPath, { withFileTypes: true })) {
+          if (!ent.isDirectory()) continue;
+          pushCandidate(readVersionFromJsonManifest(join(dirPath, ent.name, "package.json")));
+          pushCandidate(readVersionFromJsonManifest(join(dirPath, ent.name, "manifest.json")));
+          pushCandidate(readVersionFromTextManifest(join(dirPath, ent.name, "Cargo.toml"), "cargo"));
+        }
+      } catch {}
+    }
+  }
+
+  const nonZero = candidates.find((v) => v !== "0.0.0");
+  return nonZero || candidates[0] || "1.0.0";
+}
+
+function hashPrdMarkdown(raw) {
+  return createHash("sha256").update(String(raw || "").replace(/\r\n/g, "\n").trim()).digest("hex").slice(0, 16);
+}
+
+export function readPrdVersions(paths) {
+  const store = readOptionalJson(paths.prdVersions, { schemaVersion: 1, updatedAt: null, versions: [] });
+  return {
+    schemaVersion: 1,
+    updatedAt: store?.updatedAt || null,
+    versions: Array.isArray(store?.versions) ? store.versions : [],
+  };
+}
+
+/**
+ * Records initial and subsequent PRD snapshots in .studio/prd-versions.json whenever PRD content
+ * changes or the application version advances.
+ */
+export function syncPrdVersions(paths, prdMarkdown, options = {}) {
+  const normalized = String(prdMarkdown || "").replace(/^\uFEFF/, "");
+  const appVersion = cleanSemver(options.appVersion) || detectAppVersion(paths, options.tasksData || null);
+  const store = readPrdVersions(paths);
+  const versions = [...store.versions];
+  if (!normalized.trim()) {
+    return { appVersion, versions };
+  }
+
+  const hash = hashPrdMarkdown(normalized);
+  let dirty = false;
+
+  if (versions.length === 0) {
+    versions.push({
+      versionNumber: 1,
+      appVersion,
+      label: "Version 1",
+      createdAt: nowIso(),
+      summary: options.note || "Initial PRD",
+      source: options.source || "init",
+      hash,
+      markdown: normalized,
+    });
+    dirty = true;
+  } else {
+    const latest = versions[versions.length - 1];
+    if (latest.hash !== hash) {
+      const nextNum = (Number(latest.versionNumber) || versions.length) + 1;
+      versions.push({
+        versionNumber: nextNum,
+        appVersion,
+        label: `Version ${nextNum}`,
+        createdAt: nowIso(),
+        summary: options.note || "PRD updated",
+        source: options.source || "edit",
+        hash,
+        markdown: normalized,
+      });
+      dirty = true;
+    } else if (latest.appVersion !== appVersion) {
+      latest.appVersion = appVersion;
+      dirty = true;
+    }
+  }
+
+  if (dirty && existsSync(paths.dir)) {
+    writeFileSync(
+      paths.prdVersions,
+      JSON.stringify({ schemaVersion: 1, updatedAt: nowIso(), versions }, null, 2) + "\n",
+      "utf8",
+    );
+  }
+  return { appVersion, versions };
 }
 
 export function slugify(text) {
@@ -384,13 +551,33 @@ export function revisePrdSection(paths, prdPath, options) {
       .replace(/\n{3,}/g, "\n\n")
       .trimEnd() + "\n";
 
+    syncPrdVersions(paths, raw, {
+      source: "baseline",
+      note: "Initial PRD before revision",
+      tasksData: options.tasksData || null,
+    });
     writeFileSync(prdPath, updated, "utf8");
+    const noteText = options.note || `Updated chapter ${targetSection.index}: ${nextHeading}`;
     const history = appendPrdRevision(paths, {
       action: "revise",
       target: nextHeading,
-      note: options.note || `Updated chapter ${targetSection.index}: ${nextHeading}`,
+      note: noteText,
     });
-    return { action: "revise", title: nextHeading, prdPath, revisionCount: history.entries.length, report: auditPrd(updated) };
+    const verSync = syncPrdVersions(paths, updated, {
+      source: "revise",
+      note: noteText,
+      appVersion: options.appVersion,
+      tasksData: options.tasksData || null,
+    });
+    return {
+      action: "revise",
+      title: nextHeading,
+      prdPath,
+      revisionCount: history.entries.length,
+      versionCount: verSync.versions.length,
+      appVersion: verSync.appVersion,
+      report: auditPrd(updated, options.tasksData || null),
+    };
   }
 
   if (options.mode === "add") {
@@ -401,13 +588,33 @@ export function revisePrdSection(paths, prdPath, options) {
     const cleanBody = options.content.replace(/^##\s+.*\r?\n+/, "").trim();
     const updated = `${raw.trimEnd()}\n\n## ${heading}\n${cleanBody}\n`;
 
+    syncPrdVersions(paths, raw, {
+      source: "baseline",
+      note: "Initial PRD before revision",
+      tasksData: options.tasksData || null,
+    });
     writeFileSync(prdPath, updated, "utf8");
+    const noteText = options.note || `Added chapter: ${heading}`;
     const history = appendPrdRevision(paths, {
       action: "add-section",
       target: heading,
-      note: options.note || `Added chapter: ${heading}`,
+      note: noteText,
     });
-    return { action: "add-section", title: heading, prdPath, revisionCount: history.entries.length, report: auditPrd(updated) };
+    const verSync = syncPrdVersions(paths, updated, {
+      source: "add-section",
+      note: noteText,
+      appVersion: options.appVersion,
+      tasksData: options.tasksData || null,
+    });
+    return {
+      action: "add-section",
+      title: heading,
+      prdPath,
+      revisionCount: history.entries.length,
+      versionCount: verSync.versions.length,
+      appVersion: verSync.appVersion,
+      report: auditPrd(updated, options.tasksData || null),
+    };
   }
 
   failExit("Unknown PRD revision mode.");
@@ -422,6 +629,31 @@ export function cmdPrd(paths, flags, helpers = {}) {
       process.exit(1);
     }
     failExit(`PRD not found at ${paths.dirName}/${PRD_FILE} or docs/${PRD_FILE}.`);
+  }
+
+  const tasksData = typeof helpers.readTasksSafe === "function" ? helpers.readTasksSafe(paths) : null;
+
+  if (flags.versions) {
+    const rawForVer = readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "");
+    const verSync = syncPrdVersions(paths, rawForVer, { tasksData, source: "cli" });
+    const out = {
+      appVersion: verSync.appVersion,
+      total: verSync.versions.length,
+      versions: verSync.versions.map(({ markdown, ...meta }) => ({
+        ...meta,
+        chars: String(markdown || "").length,
+      })),
+    };
+    if (flags.json) {
+      console.log(JSON.stringify(out, null, 2));
+      return;
+    }
+    printVisualCard("PRD VERSION HISTORY", prdPath, [
+      `App Version    : v${out.appVersion}`,
+      `Total Versions : ${out.total}`,
+      ...out.versions.slice(-10).map((v) => `Version ${v.versionNumber} (v${v.appVersion}) · ${v.summary}`),
+    ]);
+    return;
   }
 
   if (flags.history) {
@@ -440,12 +672,15 @@ export function cmdPrd(paths, flags, helpers = {}) {
 
   if (typeof flags.revise === "string" || typeof flags["add-section"] === "string") {
     const body = readReplacementText(paths, flags);
+    const appVerFlag = typeof flags["app-version"] === "string" ? flags["app-version"] : (typeof flags.version === "string" ? flags.version : "");
     const res = revisePrdSection(paths, prdPath, {
       mode: typeof flags.revise === "string" ? "revise" : "add",
       target: typeof flags.revise === "string" ? flags.revise : "",
       title: typeof flags["add-section"] === "string" ? flags["add-section"] : (typeof flags.title === "string" ? flags.title : ""),
       content: body,
       note: typeof flags.note === "string" ? flags.note : "",
+      appVersion: appVerFlag,
+      tasksData,
     });
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     if (flags.json) {
@@ -453,9 +688,10 @@ export function cmdPrd(paths, flags, helpers = {}) {
       return;
     }
     printVisualCard("PRD REVISED", res.title, [
-      `Action    : ${res.action}`,
-      `Revisions : ${res.revisionCount} recorded`,
-      `PRD Score : ${res.report.score}/100 (${res.report.ready ? "Ready" : `${res.report.warnings.length} warning(s)`})`,
+      `Action      : ${res.action}`,
+      `PRD Version : Version ${res.versionCount} (App v${res.appVersion})`,
+      `Revisions   : ${res.revisionCount} recorded`,
+      `PRD Score   : ${res.report.score}/100 (${res.report.ready ? "Ready" : `${res.report.warnings.length} warning(s)`})`,
     ]);
     return;
   }
@@ -463,7 +699,6 @@ export function cmdPrd(paths, flags, helpers = {}) {
   const raw = readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "");
 
   if (flags.check) {
-    const tasksData = typeof helpers.readTasksSafe === "function" ? helpers.readTasksSafe(paths) : null;
     const report = auditPrd(raw, tasksData);
     if (flags.json) {
       console.log(JSON.stringify(report, null, 2));

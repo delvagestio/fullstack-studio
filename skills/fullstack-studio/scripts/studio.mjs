@@ -34,7 +34,7 @@ import {
 import { cmdDesign, auditDesignMd, findDesignMdPath } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
-import { auditPrd, cmdPrd, resolvePrdPath } from "./lib/prd.mjs";
+import { auditPrd, cmdPrd, resolvePrdPath, syncPrdVersions } from "./lib/prd.mjs";
 import { cmdTechStack, detectTechStack } from "./lib/techstack.mjs";
 import { cmdStop, cmdWatch, cmdWatchStatus } from "./lib/watch.mjs";
 import {
@@ -196,13 +196,16 @@ function loadWorkspaceExtras(paths, tasksData = null) {
   const designSync = computeDesignSync(paths, designPath, designPages);
   const prdRevisionsRaw = readOptionalJson(paths.prdRevisions, { entries: [] });
   const prdRevisions = Array.isArray(prdRevisionsRaw?.entries) ? prdRevisionsRaw.entries : [];
+  const prdVersionSync = syncPrdVersions(paths, prdMarkdown, { tasksData: resolvedTasks, source: "sync" });
   const designRevisionsRaw = readOptionalJson(paths.designRevisions, { entries: [] });
   const designRevisions = Array.isArray(designRevisionsRaw?.entries) ? designRevisionsRaw.entries : [];
 
   return {
+    appVersion: prdVersionSync.appVersion,
     prdMarkdown,
     prdCheck,
     prdRevisions,
+    prdVersions: prdVersionSync.versions,
     wikiPages,
     designMd,
     designCheck,
@@ -302,6 +305,7 @@ function buildLivePayload(paths, data, extras) {
   return {
     project: data.project || basename(paths.root),
     dirName: paths.dirName,
+    appVersion: extras.appVersion || "1.0.0",
     updatedAt: data.updatedAt || nowIso(),
     executionMode: data.executionMode || "checkpoint",
     features: Array.isArray(data.features) ? data.features : [],
@@ -309,6 +313,7 @@ function buildLivePayload(paths, data, extras) {
     prdMarkdown: extras.prdMarkdown || "",
     prdCheck: extras.prdCheck || null,
     prdRevisions: Array.isArray(extras.prdRevisions) ? extras.prdRevisions : [],
+    prdVersions: Array.isArray(extras.prdVersions) ? extras.prdVersions : [],
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
     designMd: extras.designMd || "",
     designCheck: extras.designCheck || null,
@@ -1508,8 +1513,8 @@ Usage: node studio.mjs <command> [args] [options]
 Commands:
   init [--name "App"] [--force]     Create .studio/ (7-chapter PRD, TechStack, ERD, Tasks, Roadmap, Board, Wiki)
   index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
-  prd [--outline | --section <id> | --check [--strict] | --revise <id> | --add-section <title> | --history]
-                                    Read, audit, or revise the 7-chapter PRD to match user requirements
+  prd [--outline | --section <id> | --check [--strict] | --revise <id> [--app-version <ver>] | --add-section <title> | --history | --versions]
+                                    Read, audit, version, or revise the 7-chapter PRD to match user requirements
   design [--init [--studio] | --outline | --revise <id> | --check [--strict] | --history] [--json]
                                     Generate, revise, or audit an Anti-Slop DESIGN.md before pushing to Stitch MCP
   techstack [--detect | --sync] [--json]
