@@ -16,6 +16,17 @@
         "New Account Registration",
         "Session Management & Logout",
         "Password Recovery"
+      ],
+      "stories": [
+        {
+          "id": "login-form",
+          "title": "Login Page & Form Validation",
+          "userStory": "As a registered user, I want to sign in with my email and password, so that I can access my workspace securely.",
+          "acceptanceCriteria": [
+            "Email and password form validates missing or malformed fields before submit",
+            "Valid credentials create an active session; invalid ones return HTTP 401"
+          ]
+        }
       ]
     },
     {
@@ -35,10 +46,11 @@
       "ref": "authentication/stitch-login-design",
       "title": "Write DESIGN.md & Stitch prototype of the login screen",
       "feature": "authentication",
+      "story": "Login Page & Form Validation",
       "phase": 1,
       "layer": "prototype",
       "role": "frontend",
-      "kind": "feature",
+      "kind": "foundation",
       "position": 1,
       "status": "todo",
       "files": ["DESIGN.md", ".stitch/designs/login.html"],
@@ -48,6 +60,11 @@
         "DESIGN.md file is approved by the user",
         "Login screen is created in Stitch MCP and reviewed by the user"
       ],
+      "testProof": {
+        "cmd": "npm test -- --filter login",
+        "proof": "Login validation and auth handler unit tests passed",
+        "verifiedAt": "2026-01-01T00:00:00.000Z"
+      },
       "log": []
     },
     {

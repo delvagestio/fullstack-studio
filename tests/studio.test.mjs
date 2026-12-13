@@ -28,6 +28,15 @@ function runStudio(cwd, args, envExtra = {}) {
   });
 }
 
+function runStudioExpectFail(cwd, args, envExtra = {}) {
+  try {
+    runStudio(cwd, args, envExtra);
+  } catch (err) {
+    return String(err.stderr || err.stdout || err.message || "");
+  }
+  throw new Error(`Expected studio.mjs ${args.join(" ")} to fail, but it succeeded.`);
+}
+
 function httpRequest(url, options = {}) {
   return new Promise((done, reject) => {
     const target = new URL(url);
@@ -113,7 +122,7 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "roadmapAutoAlign", "techStackAutoAlign", "erdAutoAlign", "techFlowMove", "wire-flow",
       "erd-wire-flow", "brand-logo-svg", "brandLogoBtn", "fs-layer-top", "computeErdClusters",
       "VIEW_KEY", "key-pk\">PK</span> Primary Key",
-      "n8n-node", "setAttribute(\"sandbox\", \"allow-scripts\")", "safeHttpUrl",
+      "wf-node", "setAttribute(\"sandbox\", \"allow-scripts\")", "safeHttpUrl",
       "kCardMove", "sidebarExpandBtn", "sidebarRail", "renderSidebarRail", "icon-only", "subagentMonitor", "liveStatusBtn", "EventSource", "/api/events",
       "prd-toc", "prd-note-btn", "prd-inline-note-editor", "prd-version-bar", "prd-ver-select", "prdVersionSelect", "prdVersions", "appVersion", "doc-hl", "countPrdMatches",
       "design-sync-banner", "design-filter-bar", "design-swatches", "design-toc",
@@ -127,8 +136,8 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
       "motionToggleBtn", "sidebar-motion-btn", "sidebar-top-actions", "detailLensBtn", "helpBtn", "sseErrorBanner", "draftNotesMap",
       "cssEscapeAttr", "table-scroll", "search-active-banner", "mergeWorkspaceNotes", "/api/notes", "indexProgress",
       "sidebarTocTree", "toc-tree", "sidebar-bottom-panel", "renderSidebarToc",
-      "Project Contents", "Codebase Wiki", "Task Kanban", "Deploy Tasks",
-      "radial-gradient(circle, var(--canvas-dot)", "#141b31",
+      "Project Contents", "Codebase Wiki", "Kanban Sub-tasks", "Deploy Tasks",
+      "radial-gradient(circle, var(--canvas-dot)", "#1b1b22",
     ]) {
       assert.ok(html.includes(marker), `board.html missing required marker: ${marker}`);
     }
@@ -325,7 +334,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.4.1");
+    assert.equal(agManifest.version, "1.5.0");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -610,9 +619,9 @@ test("Dynamic Tech Stack topologies, real versions, techstack CLI, and Feature x
     writeFileSync(tasksPath, JSON.stringify(tData, null, 2) + "\n", "utf8");
     runStudio(srvDir, ["roadmap"]);
     const roadmapMd = readFileSync(join(srvDir, ".studio", "ROADMAP.md"), "utf8");
-    assert.ok(roadmapMd.includes("## Feature x Phase Matrix"));
-    assert.ok(roadmapMd.includes("| Feature A | 1/1 | 0/1 [Rev] | — |"));
-    assert.ok(roadmapMd.includes("| Feature B | 1/1 | — | 0/1 |"));
+    assert.ok(roadmapMd.includes("## Epic x Milestone Matrix"));
+    assert.ok(roadmapMd.includes("| Feature A | 1/1 | 0/1 [Rev] | - |"));
+    assert.ok(roadmapMd.includes("| Feature B | 1/1 | - | 0/1 |"));
   } finally {
     rmSync(srvDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -1231,5 +1240,122 @@ test("New vs Existing project mode detection, ERD/Design reverse-engineering, an
     rmSync(newDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     rmSync(existingDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     rmSync(apiDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Industry-standard terminology (epic, story, subtask, adr, context), DoD test gate, and unified canvas UI", () => {
+  const dir = makeTempDir("studio-v15");
+  try {
+    runStudio(dir, ["init", "--name", "Acme Billing"]);
+
+    // 1. Epic, User Story with Acceptance Criteria, Sprint 0 Foundation, and Feature Sub-task
+    const epicRes = JSON.parse(runStudio(dir, [
+      "epic", "add", "--id", "billing", "--name", "Subscription Billing", "--milestone", "1", "--json",
+    ]));
+    assert.equal(epicRes.epic.id, "billing");
+
+    const storyRes = JSON.parse(runStudio(dir, [
+      "story", "add",
+      "--epic", "billing",
+      "--title", "Upgrade Subscription Plan",
+      "--as", "workspace admin",
+      "--want", "upgrade to the Pro plan with a card",
+      "--so", "unlock higher usage quotas immediately",
+      "--ac", "Checkout validates card|Webhook updates subscription status",
+      "--json",
+    ]));
+    assert.ok(storyRes.story.userStory.includes("As a workspace admin, I want upgrade to the Pro plan"));
+    assert.equal(storyRes.story.acceptanceCriteria.length, 2);
+
+    const foundationRes = JSON.parse(runStudio(dir, [
+      "subtask", "add",
+      "--ref", "billing/setup-ci",
+      "--title", "Configure lint and unit test CI pipeline",
+      "--epic", "billing",
+      "--milestone", "1",
+      "--layer", "infra",
+      "--kind", "foundation",
+      "--files", ".github/workflows/ci.yml",
+      "--json",
+    ]));
+    assert.equal(foundationRes.subtask.kind, "foundation");
+
+    const codeSubtaskRes = JSON.parse(runStudio(dir, [
+      "subtask", "add",
+      "--ref", "billing/checkout-api",
+      "--title", "Implement POST /api/billing/upgrade handler",
+      "--epic", "billing",
+      "--story", "Upgrade Subscription Plan",
+      "--milestone", "1",
+      "--layer", "backend",
+      "--files", "src/routes/billing.ts,tests/billing.test.ts",
+      "--ac", "Valid request upgrades plan|Invalid plan ID returns 400",
+      "--json",
+    ]));
+    assert.equal(codeSubtaskRes.subtask.story, "Upgrade Subscription Plan");
+
+    // 2. Architecture Decision Records (adr --init & adr add)
+    const adrInit = JSON.parse(runStudio(dir, ["adr", "--init", "--json"]));
+    assert.ok(adrInit.count >= 1);
+    const adrAdd = JSON.parse(runStudio(dir, [
+      "adr", "add",
+      "--title", "Use PostgreSQL for billing ledger",
+      "--context", "Financial invoices require ACID transactions and foreign-key integrity.",
+      "--decision", "Standardize on PostgreSQL with Drizzle ORM.",
+      "--consequences", "Strong consistency; requires managed Postgres in production.",
+      "--json",
+    ]));
+    assert.equal(adrAdd.adr.id, "ADR-002");
+    assert.ok(existsSync(join(dir, ".studio", "ADR.md")));
+
+    // 3. Fresh-session Context Pack generation
+    const ctxRes = JSON.parse(runStudio(dir, ["context", "billing/checkout-api", "--json"]));
+    assert.ok(existsSync(ctxRes.outPath));
+    assert.ok(ctxRes.markdown.includes("As a workspace admin, I want upgrade to the Pro plan"));
+    assert.ok(ctxRes.markdown.includes("Checkout validates card"));
+    assert.ok(ctxRes.markdown.includes("ADR-002"));
+    assert.ok(ctxRes.markdown.includes("Mandatory Definition of Done"));
+
+    // 4. DoD enforcement on complete for code layers vs non-code layers & --skip-tests bypass
+    runStudio(dir, ["start", "billing/setup-ci"]);
+    runStudio(dir, ["complete", "billing/setup-ci", "--note", "CI workflow added"]);
+
+    runStudio(dir, ["start", "billing/checkout-api"]);
+    const blockedComplete = runStudioExpectFail(dir, ["complete", "billing/checkout-api"]);
+    assert.ok(blockedComplete.includes("Definition of Done requires unit/integration test verification"));
+
+    runStudio(dir, [
+      "complete", "billing/checkout-api",
+      "--test-cmd", "npm test -- billing",
+      "--test-proof", "4/4 billing checkout unit tests pass",
+    ]);
+
+    runStudio(dir, [
+      "subtask", "add",
+      "--ref", "billing/billing-page",
+      "--title", "Build billing settings UI",
+      "--layer", "frontend",
+      "--files", "src/pages/Billing.tsx",
+    ]);
+    runStudio(dir, ["start", "billing/billing-page"]);
+    runStudio(dir, [
+      "complete", "billing/billing-page",
+      "--skip-tests", "--skip-reason", "Static layout verified alongside E2E suite in Stage 5",
+    ]);
+
+    const taskDetail = JSON.parse(runStudio(dir, ["get", "billing/checkout-api", "--json"]));
+    assert.equal(taskDetail.testProof.proof, "4/4 billing checkout unit tests pass");
+
+    // 5. Render board.html & verify unified canvas palette, zero n8n strings, ADR viewer, and standard labels
+    runStudio(dir, ["board"]);
+    const html = readFileSync(join(dir, ".studio", "board.html"), "utf8");
+    assert.equal(/\bn8n\b/i.test(html), false, "board.html must not contain visible or internal 'n8n' strings");
+    assert.ok(html.includes("--bg: #1b1b22;") && html.includes("--accent: #ff6d5a;"));
+    assert.ok(html.includes("All Milestones") && html.includes("All Epics"));
+    assert.ok(html.includes("Architecture Decisions (ADR)") && html.includes("ADR-002"));
+    assert.ok(html.includes(">Architecture</button>") && html.includes("Kanban Sub-tasks"));
+    assert.ok(html.includes(".kanban-scroll") && html.includes(".doc-scroll") && html.includes("background-image: radial-gradient"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

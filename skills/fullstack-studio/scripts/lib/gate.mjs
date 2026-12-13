@@ -25,6 +25,7 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   const designSync = extras?.designSync || { missingScreens: [] };
   const erdCheck = extras?.erdCheck || { ready: false, errors: ["ERD check unavailable"] };
   const wikiPagesCount = Array.isArray(extras?.wikiPages) ? extras.wikiPages.length : 0;
+  const adrCount = Array.isArray(extras?.adrDocs?.records) ? extras.adrDocs.records.length : 0;
   const indexProgress = extras?.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 };
 
   const proto = countLayer(tasks, "prototype");
@@ -33,6 +34,9 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   const integration = countLayer(tasks, "integration");
   const testing = countLayer(tasks, "testing");
   const nonDeployPending = tasks.filter((t) => t.layer !== "deploy" && t.status !== "done").length;
+  const doneCodeWithoutProof = tasks.filter(
+    (t) => t.status === "done" && ["frontend", "backend", "integration", "testing"].includes(t.layer) && !t.testProof && !t.testsSkippedReason,
+  ).length;
   const readmeExists = existsSync(join(paths.root, "README.md"));
   const hasUiTasks = proto.total > 0 || frontend.total > 0;
   const hasExistingDesign = Boolean(String(extras?.designMd || "").trim());
@@ -56,9 +60,12 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
     { ok: Boolean(prdCheck.ready), message: `PRD completeness check is ${prdCheck.score}/100 (run prd --check --strict)` },
     { ok: (erdCheck.errors || []).length === 0, message: `ERD has ${(erdCheck.errors || []).length} error(s) (run erd --check --strict)` },
     { ok: validateErrors.length === 0, message: `tasks.json validation has ${validateErrors.length} error(s)` },
-    { ok: features.length > 0 && tasks.length > 0, message: "At least 1 feature and 1 task are required in tasks.json" },
+    { ok: features.length > 0 && tasks.length > 0, message: "At least 1 Epic and 1 Sub-task are required in tasks.json" },
   ];
   const gate2aAdvisory = [];
+  if (adrCount === 0) {
+    gate2aAdvisory.push("Run studio.mjs adr --init to record key Architecture Decision Records (ADRs).");
+  }
   if (projectType === "existing") {
     gate2aChecks.push({
       ok: wikiPagesCount > 0 && (indexProgress.pendingFiles === 0 || indexProgress.summarizedFiles > 0),
@@ -73,63 +80,68 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   } else {
     gate2aAdvisory.push("Skipped DESIGN.md check (non-UI or backend-only existing project).");
   }
-  const gate2a = buildGate("2a", "Stage 1 Planning -> Stage 2A Stitch Prototype", gate2aChecks, gate2aAdvisory);
+  const gate2a = buildGate("2a", "Quality Gate 2A: Stage 1 Planning -> Stage 2A Stitch Prototype", gate2aChecks, gate2aAdvisory);
 
   const protoOk = proto.total > 0 ? proto.pending === 0 : designPages.length > 0;
   const gate2b = needsUiDesign
-    ? buildGate("2b", "Stage 2A Stitch Prototype -> Stage 2B Frontend Code", [
+    ? buildGate("2b", "Quality Gate 2B: Stage 2A Stitch Prototype -> Stage 2B Frontend Code", [
         { ok: gate2a.ready, message: "Stage 2A Planning prerequisites must pass first" },
-        { ok: protoOk, message: proto.total > 0 ? `${proto.pending} prototype task(s) remain unfinished` : "Download Stitch screen HTML or images into .stitch/designs/" },
+        { ok: protoOk, message: proto.total > 0 ? `${proto.pending} prototype sub-task(s) remain unfinished` : "Download Stitch screen HTML or images into .stitch/designs/" },
         { ok: (designSync.missingScreens || []).length === 0, message: `${(designSync.missingScreens || []).length} Stitch screen(s) listed in metadata.json are missing on disk` },
       ])
     : buildGate(
         "2b",
-        "Stage 2A Stitch Prototype -> Stage 2B Frontend Code",
+        "Quality Gate 2B: Stage 2A Stitch Prototype -> Stage 2B Frontend Code",
         [{ ok: gate2a.ready, message: "Stage 2A Planning prerequisites must pass first" }],
         ["Skipped Stitch prototype screen gate (non-UI or backend-only existing project)."],
       );
 
   const gate3 = buildGate(
     "3",
-    "Stage 2B Frontend Code -> Stage 3 Backend",
+    "Quality Gate 3: Stage 2B Frontend Code -> Stage 3 Backend",
     [
-      { ok: frontend.pending === 0, message: `${frontend.pending} frontend task(s) are not done yet` },
-      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed task(s) must be retried and resolved` },
+      { ok: frontend.pending === 0, message: `${frontend.pending} frontend sub-task(s) are not done yet` },
+      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed sub-task(s) must be retried and resolved` },
     ],
-    frontend.total === 0 ? ["No tasks with layer='frontend' were found yet."] : [],
+    frontend.total === 0 ? ["No sub-tasks with layer='frontend' were found yet."] : [],
   );
 
   const gate4 = buildGate(
     "4",
-    "Stage 3 Backend -> Stage 4 Integration",
+    "Quality Gate 4: Stage 3 Backend -> Stage 4 Integration",
     [
-      { ok: backend.pending === 0, message: `${backend.pending} backend task(s) are not done yet` },
+      { ok: backend.pending === 0, message: `${backend.pending} backend sub-task(s) are not done yet` },
       { ok: (erdCheck.errors || []).length === 0, message: `ERD has ${(erdCheck.errors || []).length} integrity error(s)` },
-      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed task(s) remain unresolved` },
+      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed sub-task(s) remain unresolved` },
     ],
-    backend.total === 0 ? ["No tasks with layer='backend' were found yet."] : [],
+    backend.total === 0 ? ["No sub-tasks with layer='backend' were found yet."] : [],
   );
 
   const gate5 = buildGate(
     "5",
-    "Stage 4 Integration -> Stage 5 Testing",
+    "Quality Gate 5: Stage 4 Integration -> Stage 5 Testing",
     [
-      { ok: integration.pending === 0, message: `${integration.pending} integration task(s) are not done yet` },
-      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed task(s) remain unresolved` },
+      { ok: integration.pending === 0, message: `${integration.pending} integration sub-task(s) are not done yet` },
+      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed sub-task(s) remain unresolved` },
     ],
-    integration.total === 0 ? ["No tasks with layer='integration' were found yet."] : [],
+    integration.total === 0 ? ["No sub-tasks with layer='integration' were found yet."] : [],
   );
 
+  const gate6Advisory = [];
+  if (testing.total === 0) gate6Advisory.push("Add and run at least one testing sub-task before deployment.");
+  if (doneCodeWithoutProof > 0) {
+    gate6Advisory.push(`${doneCodeWithoutProof} completed code sub-task(s) lack recorded testProof (re-complete with --test-proof or verify in Stage 5).`);
+  }
   const gate6 = buildGate(
     "6",
-    "Stage 5 Testing -> Stage 6 Deploy & Push",
+    "Quality Gate 6: Stage 5 Testing -> Stage 6 Deploy & Push",
     [
-      { ok: testing.pending === 0, message: `${testing.pending} testing task(s) are not done yet` },
-      { ok: nonDeployPending === 0, message: `${nonDeployPending} non-deploy task(s) remain unfinished` },
-      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed task(s) remain unresolved` },
+      { ok: testing.pending === 0, message: `${testing.pending} testing sub-task(s) are not done yet` },
+      { ok: nonDeployPending === 0, message: `${nonDeployPending} non-deploy sub-task(s) remain unfinished` },
+      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed sub-task(s) remain unresolved` },
       { ok: readmeExists, message: "Project root README.md is missing before release" },
     ],
-    testing.total === 0 ? ["Add and run at least one testing task before deployment."] : [],
+    gate6Advisory,
   );
 
   const gates = [gate2a, gate2b, gate3, gate4, gate5, gate6];

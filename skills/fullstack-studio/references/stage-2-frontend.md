@@ -25,13 +25,15 @@ Run this stage after the frontend tech stack and Stage 1.6 anti-slop `DESIGN.md`
 Build the interface using the **frontend tech stack agreed in Stage 1** (not locked to Next.js or TanStack only).
 
 1. **Set up the frontend project:** Scaffold or verify the project for the chosen stack (Next.js, Vite + React/Vue/Svelte, Astro, Laravel Blade/Inertia, Nuxt, Flutter, or another stack) and apply the color, typography, and spacing tokens from `DESIGN.md`.
-2. **Build the UI per task (`layer: "frontend"`):**
+2. **Build the UI per Sub-task (`layer: "frontend"`):**
+   - For fresh-session or subagent execution per User Story, run `node $STUDIO context <subtask-ref>` so the builder only loads the relevant PRD excerpt, design tokens, Acceptance Criteria, and target files.
    - Break the interface into clean, modular components that are responsive on desktop and mobile (optionally applying `responsive-design` and `frontend-tailwind`/`shadcn-ui` when installed).
    - **Data strategy (`new` vs. `existing` project):**
      - *New project:* Keep sample data in separate local mock files (`src/mocks/`) matching the Stage 1 & Stage 3 API contract, and do **not** create migrations or real server logic yet.
      - *Existing project:* Connect UI changes directly to existing stable backend API endpoints when available, using isolated mocks only for net-new endpoints not yet built in Stage 3.
    - Include all real UI states: *loading skeleton*, *empty state*, *validation error*, and *success feedback*.
    - **Do not** run destructive database or auth schema changes from frontend tasks.
+   - Verify UI component behavior / unit tests and close with `node $STUDIO complete "<ref>" --test-proof "<summary>"` before advancing.
 3. **Polish & Visual Audit (optional, depending on user choice):**
    - If the project is a SaaS dashboard or an interactive web app, optionally run `impeccable` (`/impeccable critique`, `polish`, `audit`) if installed, or manually audit layout hierarchy, spacing, and WCAG contrast.
    - If the project is a company profile page or landing page, optionally use `design-taste-frontend` if installed, or manually review typography, media framing, and responsive breakpoints.

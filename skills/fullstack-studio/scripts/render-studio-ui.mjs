@@ -42,6 +42,7 @@ export function renderStudioHtml(paths, data, extras = {}) {
     prdCheck: extras.prdCheck || null,
     prdRevisions: Array.isArray(extras.prdRevisions) ? extras.prdRevisions : [],
     prdVersions: Array.isArray(extras.prdVersions) ? extras.prdVersions : [],
+    adrDocs: extras.adrDocs && Array.isArray(extras.adrDocs.records) ? extras.adrDocs : { indexMarkdown: "", records: [] },
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
     indexProgress: extras.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 },
     workspaceNotes: extras.workspaceNotes && typeof extras.workspaceNotes === "object" ? extras.workspaceNotes : {},
@@ -99,7 +100,7 @@ ${renderStudioStyles()}
           <nav class="segmented" id="mainSwitch" aria-label="Workspace views">
             <button type="button" data-view="prd">PRD</button>
             <button type="button" data-view="roadmap" class="active" aria-current="page">Roadmap</button>
-            <button type="button" data-view="techstack">Tech Stack</button>
+            <button type="button" data-view="techstack">Architecture</button>
             <button type="button" data-view="erd">ERD</button>
             <button type="button" data-view="kanban">Kanban</button>
             <button type="button" data-view="design">Design</button>
@@ -128,7 +129,7 @@ ${renderStudioStyles()}
         <div class="canvas-viewport" id="techStackViewport" tabindex="0" aria-label="Tech Stack canvas. Use arrow keys to pan, plus and minus to zoom, 0 to fit.">
           <div class="canvas-stage" id="techStackStage">
             <svg class="canvas-svg" id="techStackSvg" aria-hidden="true"></svg>
-            <div class="n8n-cols" id="techStackCols"></div>
+            <div class="wf-cols" id="techStackCols"></div>
           </div>
           ${renderZoomControls("techStack", "Tech Stack canvas controls")}
         </div>
@@ -151,15 +152,16 @@ ${renderStudioStyles()}
           <div class="stats-row" id="kanbanStats"></div>
           <div class="progress-panel" id="kanbanProgress"></div>
           <div class="filter-bar">
-            <select id="filterPhase" aria-label="Filter by phase"><option value="all">All Phases</option></select>
-            <select id="filterFeature" aria-label="Filter by feature"><option value="all">All Features</option></select>
+            <select id="filterPhase" aria-label="Filter by milestone"><option value="all">All Milestones</option></select>
+            <select id="filterFeature" aria-label="Filter by epic"><option value="all">All Epics</option></select>
             <button type="button" class="btn-sm" id="toggleExtraFiltersBtn" aria-expanded="false">More Filters</button>
             <div class="filter-extra-group" id="extraFilterGroup" style="display:none;">
               <select id="filterLayer" aria-label="Filter by technical layer"><option value="all">All Layers</option></select>
               <select id="filterWorker" aria-label="Filter by assigned worker"><option value="all">All Workers</option></select>
-              <select id="filterKind" aria-label="Filter by task type">
+              <select id="filterKind" aria-label="Filter by sub-task type">
                 <option value="all">All Types</option>
-                <option value="feature">New Feature</option>
+                <option value="feature">Feature Work</option>
+                <option value="foundation">Foundation (Sprint 0)</option>
                 <option value="revision">Revision</option>
               </select>
             </div>
@@ -755,7 +757,7 @@ ${renderStudioStyles()}
 
       vp.addEventListener("pointerdown", (e) => {
         if (e.button > 0 && e.pointerType === "mouse") return;
-        if (e.target.closest("button, a, input, select, textarea, [data-drag-id], .node-card, .erd-table, .n8n-node, .zoom-controls")) return;
+        if (e.target.closest("button, a, input, select, textarea, [data-drag-id], .node-card, .erd-table, .wf-node, .zoom-controls")) return;
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         try { vp.setPointerCapture(e.pointerId); } catch {}
         if (activePointers.size === 1) {
@@ -1004,13 +1006,13 @@ ${renderStudioStyles()}
 
     function renderRoadmapPhaseBar(allFeatures, allPhases, q, matchCount) {
       const bar = document.getElementById("roadmapPhaseBar");
-      const phaseChips = ['<button type="button" class="phase-chip ' + (selectedPhaseFilter === "all" ? "active" : "") + '" data-phase="all" aria-pressed="' + (selectedPhaseFilter === "all" ? "true" : "false") + '">All Phases (' + allFeatures.length + ')</button>'];
+      const phaseChips = ['<button type="button" class="phase-chip ' + (selectedPhaseFilter === "all" ? "active" : "") + '" data-phase="all" aria-pressed="' + (selectedPhaseFilter === "all" ? "true" : "false") + '">All Milestones (' + allFeatures.length + ')</button>'];
       for (const p of allPhases) {
         const pt = DATA.tasks.filter((t) => (Number(t.phase) || 1) === p);
         const st = featureStatus(pt);
         const done = pt.filter((t) => t.status === "done").length;
         const isAct = String(p) === selectedPhaseFilter;
-        phaseChips.push('<button type="button" class="phase-chip ' + (isAct ? "active" : "") + '" data-phase="' + p + '" aria-pressed="' + (isAct ? "true" : "false") + '">Phase ' + p + ' <span class="gate-tag ' + st.cls + '">' + done + '/' + pt.length + '</span></button>');
+        phaseChips.push('<button type="button" class="phase-chip ' + (isAct ? "active" : "") + '" data-phase="' + p + '" aria-pressed="' + (isAct ? "true" : "false") + '">Milestone ' + p + ' <span class="gate-tag ' + st.cls + '">' + done + '/' + pt.length + '</span></button>');
       }
       const statuses = [
         { id: "all", label: "All Status" },
@@ -1073,18 +1075,18 @@ ${renderStudioStyles()}
 
       const rootHtml = '<div class="root-node" id="rootNode" data-drag-id="root">' +
         '<div class="title"><span class="dot ' + (pct === 100 && DATA.tasks.length ? "done" : "doing") + '" aria-hidden="true"></span><span>' + esc(DATA.project) + '</span></div>' +
-        '<div class="sub">Feature &times; Phase Matrix · ' + doneTotal + '/' + DATA.tasks.length + ' tasks</div>' +
+        '<div class="sub">Epic &times; Milestone Matrix · ' + doneTotal + '/' + DATA.tasks.length + ' sub-tasks</div>' +
         '<div class="root-bar"><div style="width:' + pct + '%"></div></div>' +
       '</div>';
 
       const colTemplate = "260px " + visiblePhases.map(() => "310px").join(" ");
-      const headColsHtml = '<div class="rm-col-head-feature"><span>FEATURES</span><span>' + features.length + '</span></div>' +
+      const headColsHtml = '<div class="rm-col-head-feature"><span>EPICS</span><span>' + features.length + '</span></div>' +
         visiblePhases.map((p) => {
           const pt = DATA.tasks.filter((t) => (Number(t.phase) || 1) === p);
           const pSt = featureStatus(pt);
           const pDone = pt.filter((t) => t.status === "done").length;
           return '<div class="rm-phase-col-head">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong>Phase ' + p + '</strong><span class="gate-tag ' + pSt.cls + '">' + esc(pSt.label + " (" + pDone + "/" + pt.length + ")") + '</span></div>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;"><strong>Milestone ' + p + '</strong><span class="gate-tag ' + pSt.cls + '">' + esc(pSt.label + " (" + pDone + "/" + pt.length + ")") + '</span></div>' +
           '</div>';
         }).join("");
 
@@ -1096,11 +1098,11 @@ ${renderStudioStyles()}
         const isDim = Boolean(selectedFeatureId && !isSel);
         const noteTxt = notes["roadmap:" + f.id] ? notes["roadmap:" + f.id].text : "";
 
-        const featCardHtml = '<article class="node-card f-node ' + (isSel ? "selected" : "") + (isDim ? " dim" : "") + '" data-drag-id="f:' + esc(f.id) + '" data-select-feature="' + esc(f.id) + '" aria-label="Feature: ' + esc(f.name) + '. Press Enter for details">' +
+        const featCardHtml = '<article class="node-card f-node ' + (isSel ? "selected" : "") + (isDim ? " dim" : "") + '" data-drag-id="f:' + esc(f.id) + '" data-select-feature="' + esc(f.id) + '" aria-label="Epic: ' + esc(f.name) + '. Press Enter for details">' +
           '<div class="node-head"><span class="node-title">' + esc(f.name) + '</span></div>' +
-          '<div class="status-line"><span class="dot ' + st.cls + '" aria-hidden="true"></span><span>' + st.label + ' · ' + fDone + '/' + f.tasks.length + ' tasks</span></div>' +
+          '<div class="status-line"><span class="dot ' + st.cls + '" aria-hidden="true"></span><span>' + st.label + ' · ' + fDone + '/' + f.tasks.length + ' sub-tasks</span></div>' +
           (f.description ? '<div class="comment-snippet">' + esc(f.description) + '</div>' : '') +
-          (subItems.length ? '<div style="margin-top:7px;font-size:12px;color:var(--muted);">' + subItems.length + ' sub-feature(s) defined</div>' : '') +
+          (subItems.length ? '<div style="margin-top:7px;font-size:12px;color:var(--muted);">' + subItems.length + ' user story/stories defined</div>' : '') +
           (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 48)) + '</div>' : '') +
           '<div style="margin-top:8px;"><button type="button" class="btn-sm node-inspect-btn" data-inspect-feature="' + esc(f.id) + '">Inspect &amp; Note</button></div>' +
         '</article>';
@@ -1109,7 +1111,7 @@ ${renderStudioStyles()}
           const cellTasks = f.tasks.filter((t) => (Number(t.phase) || 1) === p);
           const isInitialEmpty = cellTasks.length === 0 && f.tasks.length === 0 && Number(f.phase || 1) === p;
           if (cellTasks.length === 0 && !isInitialEmpty) {
-            return '<div class="rm-phase-cell"><div class="rm-cell-empty" title="No deliverables scheduled for ' + esc(f.name) + ' in Phase ' + p + '">No tasks</div></div>';
+            return '<div class="rm-phase-cell"><div class="rm-cell-empty" title="No deliverables scheduled for ' + esc(f.name) + ' in Milestone ' + p + '">No sub-tasks</div></div>';
           }
           const cellSt = featureStatus(cellTasks);
           const cellDone = cellTasks.filter((t) => t.status === "done").length;
@@ -1125,18 +1127,18 @@ ${renderStudioStyles()}
           return '<div class="rm-phase-cell">' +
             '<div class="node-card rm-phase-card' + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '" data-drag-id="p:' + esc(f.id) + ':' + p + '" data-rm-phase-card="' + p + '">' +
               '<div class="node-head">' +
-                '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;"><span class="phase-pill">PHASE ' + p + '</span>' + milestoneBadge + '</div>' +
+                '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;"><span class="phase-pill">MILESTONE ' + p + '</span>' + milestoneBadge + '</div>' +
                 '<span class="gate-tag ' + cellSt.cls + '">' + cellDone + '/' + cellTasks.length + '</span>' +
               '</div>' +
               (cellSubs.length ? '<div class="mini-list">' + cellSubs.map((sf) =>
-                '<button type="button" class="mini-item" data-jump-feature="' + esc(f.id) + '" title="View tasks for ' + esc(sf) + ' in Kanban"><span class="dot ' + cellSt.cls + '" aria-hidden="true"></span><span class="lbl">' + esc(sf) + '</span><span class="dep-chip">Kanban</span></button>'
+                '<button type="button" class="mini-item" data-jump-feature="' + esc(f.id) + '" title="View sub-tasks for ' + esc(sf) + ' in Kanban"><span class="dot ' + cellSt.cls + '" aria-hidden="true"></span><span class="lbl">' + esc(sf) + '</span><span class="dep-chip">Story</span></button>'
               ).join("") + '</div>' : '') +
               '<div class="mini-list">' +
                 (visibleTasks.length ? visibleTasks.map((t) =>
                   '<button type="button" class="mini-item" data-open-task="' + esc(t.ref) + '"><span class="dot ' + esc(t.status) + '" aria-hidden="true"></span><span class="lbl">' + esc(t.title) + '</span>' +
-                  (t.kind === "revision" ? '<span class="rev-chip">Rev</span>' : '') +
+                  (t.kind === "revision" ? '<span class="rev-chip">Rev</span>' : (t.kind === "foundation" ? '<span class="dep-chip">Sprint 0</span>' : '')) +
                   ((t.dependsOn && t.dependsOn.length) ? '<span class="dep-chip" title="Has dependencies">' + t.dependsOn.length + ' dep</span>' : '') + '</button>'
-                ).join("") : '<div class="brand-sub">No tasks in Phase ' + p + ' yet</div>') +
+                ).join("") : '<div class="brand-sub">No sub-tasks in Milestone ' + p + ' yet</div>') +
               '</div>' +
               ((cellTasks.length > 4 || (isInitialPhase && subItems.length > 3)) ? '<button type="button" class="more-btn" data-toggle-expand="' + esc(cellKey) + '">' + (isExpanded ? "Collapse" : "View all (" + cellTasks.length + ")") + '</button>' : '') +
             '</div>' +
@@ -1179,20 +1181,38 @@ ${renderStudioStyles()}
         selectedFeatureId = fid;
         renderRoadmap();
         const feat = allFeatures.find((x) => x.id === fid);
+        const epicStories = Array.isArray(feat?.stories) && feat.stories.length
+          ? feat.stories
+          : (feat?.subFeatures || []).map((title) => ({ title, userStory: title, acceptanceCriteria: [] }));
+        const ctxCmd = feat ? 'node studio.mjs context "' + feat.id + '"' : "";
         if (feat) openGenericDrawer({
-          ref: "FEATURE · " + feat.id + " · Phase " + (feat.phase || 1),
+          ref: "EPIC · " + feat.id + " · Milestone " + (feat.phase || 1),
           title: feat.name,
-          comment: feat.description || "Core feature on the development roadmap.",
+          comment: feat.description || "Core Epic on the development roadmap.",
           noteKey: "roadmap:" + feat.id,
-          noteLabel: "Roadmap Feature - " + feat.name,
-          extraHtml: '<div class="drawer-box"><strong>Sub-features (' + (feat.subFeatures || []).length + '):</strong>' +
-            ((feat.subFeatures && feat.subFeatures.length) ? '<ul style="margin:6px 0 0;padding-left:18px">' + feat.subFeatures.map((s) => '<li>' + esc(s) + '</li>').join("") + '</ul>' : '<p style="margin:6px 0 0">Not detailed yet.</p>') +
+          noteLabel: "Roadmap Epic - " + feat.name,
+          extraHtml: '<div class="drawer-box"><strong>User Stories (' + epicStories.length + '):</strong>' +
+            (epicStories.length
+              ? '<ul style="margin:6px 0 0;padding-left:18px;display:grid;gap:6px;">' + epicStories.map((st) =>
+                  '<li><strong>' + esc(st.title) + '</strong>' +
+                  (st.userStory && st.userStory !== st.title ? '<div style="font-size:12px;color:var(--muted);margin-top:2px;">' + esc(st.userStory) + '</div>' : '') +
+                  (Array.isArray(st.acceptanceCriteria) && st.acceptanceCriteria.length
+                    ? '<div style="font-size:12px;color:var(--muted);margin-top:2px;">AC: ' + st.acceptanceCriteria.map((c) => esc(c)).join(" | ") + '</div>'
+                    : '') +
+                  '</li>'
+                ).join("") + '</ul>'
+              : '<p style="margin:6px 0 0">Not detailed yet.</p>') +
+          '</div>' +
+          '<div class="drawer-box"><strong>Fresh-Session Context Pack:</strong>' +
+            '<div class="cli-row"><span>' + esc(ctxCmd) + '</span><button type="button" class="btn-sm" id="copyEpicCtxBtn">Copy</button></div>' +
           '</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
             '<button type="button" class="btn-sm" id="drawerFeatKanban">Filter in Kanban</button>' +
             '<button type="button" class="btn-sm" id="drawerFeatPrd">Open in PRD</button>' +
           '</div>',
           onMount: () => {
+            const cBtn = document.getElementById("copyEpicCtxBtn");
+            if (cBtn) cBtn.addEventListener("click", (e) => copyText(ctxCmd, e.target));
             const b = document.getElementById("drawerFeatKanban");
             if (b) b.addEventListener("click", () => {
               closeDrawer();
@@ -1305,8 +1325,8 @@ ${renderStudioStyles()}
       const portRect = (id) => {
         const node = stage.querySelector('[data-ts-layer="' + cssEscapeAttr(id) + '"]');
         if (!node) return null;
-        const pIn = node.querySelector(".n8n-port.in");
-        const pOut = node.querySelector(".n8n-port.out");
+        const pIn = node.querySelector(".wf-port.in");
+        const pOut = node.querySelector(".wf-port.out");
         const rNode = node.getBoundingClientRect();
         const rIn = (pIn || node).getBoundingClientRect();
         const rOut = (pOut || node).getBoundingClientRect();
@@ -1396,25 +1416,25 @@ ${renderStudioStyles()}
 
       colsEl.innerHTML = colNums.map((cNum) => {
         const colLayers = filtered.filter((l) => (l.col || 1) === cNum).sort((a, b) => (a.row || 1) - (b.row || 1));
-        return '<div class="n8n-col">' + colLayers.map((l) => {
+        return '<div class="wf-col">' + colLayers.map((l) => {
           const isSel = selectedTechLayerId === l.id;
           const isDim = Boolean(selectedTechLayerId && !connected.has(l.id));
           const noteTxt = notes["techstack:" + l.id] ? notes["techstack:" + l.id].text : "";
           const nc = getTechLayerColorVar(l.id);
           const leadIcon = (l.items && l.items[0] && l.items[0].icon) ? l.items[0].icon : "default";
           const pillsHtml = (l.items || []).map((it) =>
-            '<span class="n8n-pill" title="' + esc(it.role || "") + '">' + techIcon(it.icon) + '<span>' + esc(it.name) + '</span></span>'
+            '<span class="wf-pill" title="' + esc(it.role || "") + '">' + techIcon(it.icon) + '<span>' + esc(it.name) + '</span></span>'
           ).join("");
 
-          return '<article class="n8n-node' + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '" style="--nc:' + esc(nc) + ';" data-drag-id="ts:' + esc(l.id) + '" data-ts-layer="' + esc(l.id) + '" aria-label="Tech stack layer: ' + esc(l.title) + '. Press Enter for details">' +
-            (cNum > minCol ? '<span class="n8n-port in" aria-hidden="true"></span>' : '') +
-            (cNum < maxCol ? '<span class="n8n-port out" aria-hidden="true"></span>' : '') +
-            '<div class="n8n-top">' +
-              '<div class="n8n-icon-box">' + techIcon(leadIcon) + '</div>' +
-              '<div><div class="n8n-sub">' + esc(l.subtitle || "Architecture Layer") + '</div><div class="n8n-title">' + esc(l.title) + '</div></div>' +
+          return '<article class="wf-node' + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '" style="--nc:' + esc(nc) + ';" data-drag-id="ts:' + esc(l.id) + '" data-ts-layer="' + esc(l.id) + '" aria-label="Architecture layer: ' + esc(l.title) + '. Press Enter for details">' +
+            (cNum > minCol ? '<span class="wf-port in" aria-hidden="true"></span>' : '') +
+            (cNum < maxCol ? '<span class="wf-port out" aria-hidden="true"></span>' : '') +
+            '<div class="wf-top">' +
+              '<div class="wf-icon-box">' + techIcon(leadIcon) + '</div>' +
+              '<div><div class="wf-sub">' + esc(l.subtitle || "Architecture Layer") + '</div><div class="wf-title">' + esc(l.title) + '</div></div>' +
             '</div>' +
-            '<div class="n8n-pills">' + pillsHtml + '</div>' +
-            (l.description ? '<div class="n8n-explain">' + esc(l.description) + '</div>' : '') +
+            '<div class="wf-pills">' + pillsHtml + '</div>' +
+            (l.description ? '<div class="wf-explain">' + esc(l.description) + '</div>' : '') +
             (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 44)) + '</div>' : '') +
           '</article>';
         }).join("") + '</div>';
@@ -2333,9 +2353,9 @@ ${renderStudioStyles()}
       const phases = [...new Set(DATA.tasks.map((t) => t.phase || 1))].sort((a, b) => a - b);
       const layers = [...new Set(DATA.tasks.map((t) => t.layer).filter(Boolean))];
       const workers = [...new Set(DATA.tasks.map((t) => t.assignedTo).filter(Boolean))];
-      fPhase.innerHTML = '<option value="all">All Phases</option>' + phases.map((p) => '<option value="' + p + '">Phase ' + p + '</option>').join("");
+      fPhase.innerHTML = '<option value="all">All Milestones</option>' + phases.map((p) => '<option value="' + p + '">Milestone ' + p + '</option>').join("");
       fLayer.innerHTML = '<option value="all">All Layers</option>' + layers.map((l) => '<option value="' + esc(l) + '">' + esc(l) + '</option>').join("");
-      fFeat.innerHTML = '<option value="all">All Features</option>' + DATA.features.map((f) => '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>').join("");
+      fFeat.innerHTML = '<option value="all">All Epics</option>' + DATA.features.map((f) => '<option value="' + esc(f.id) + '">' + esc(f.name) + '</option>').join("");
       if (fWorker) {
         fWorker.innerHTML = '<option value="all">All Workers</option>' + workers.map((w) => '<option value="' + esc(w) + '">' + esc(w) + '</option>').join("");
         if ([...fWorker.options].some((o) => o.value === prevW)) fWorker.value = prevW;
@@ -2415,10 +2435,10 @@ ${renderStudioStyles()}
 
       const statsEl = document.getElementById("kanbanStats");
       const statDefs = [
-        { id: "todo", label: "Task Created", varName: "--todo", val: counts.todo },
+        { id: "todo", label: "Sub-task Created", varName: "--todo", val: counts.todo },
         { id: "doing", label: "In Progress", varName: "--doing", val: counts.doing },
-        { id: "done", label: "Task Done", varName: "--done", val: counts.done },
-        { id: "failed", label: "Task Failed", varName: "--failed", val: counts.failed },
+        { id: "done", label: "Sub-task Done", varName: "--done", val: counts.done },
+        { id: "failed", label: "Sub-task Failed", varName: "--failed", val: counts.failed },
       ];
       statsEl.innerHTML = statDefs.map((s) => {
         const active = selectedKanbanStatus === s.id;
@@ -2457,10 +2477,10 @@ ${renderStudioStyles()}
       }
 
       const allCols = [
-        { key: "todo", title: "Task Created", cls: "k-col-todo" },
+        { key: "todo", title: "Sub-task Created", cls: "k-col-todo" },
         { key: "doing", title: "In Progress", cls: "k-col-doing" },
-        { key: "done", title: "Task Done", cls: "k-col-done" },
-        { key: "failed", title: "Task Failed", cls: "k-col-failed" },
+        { key: "done", title: "Sub-task Done", cls: "k-col-done" },
+        { key: "failed", title: "Sub-task Failed", cls: "k-col-failed" },
       ];
       const visibleCols = selectedKanbanStatus === "all" ? allCols : allCols.filter((c) => c.key === selectedKanbanStatus);
 
@@ -2477,20 +2497,21 @@ ${renderStudioStyles()}
             const rMeta = getClientSpecialistMeta(t);
             const rcVar = getRoleCssVar(rMeta.id);
             const fileCnt = Array.isArray(t.files) ? t.files.length : 0;
-            return '<article class="k-card ' + esc(t.status) + (moved ? " just-moved" : "") + '" data-open-task="' + esc(t.ref) + '" aria-label="Task: ' + esc(t.title) + ', ' + esc(c.title) + '. Press Enter for details">' +
+            return '<article class="k-card ' + esc(t.status) + (moved ? " just-moved" : "") + '" data-open-task="' + esc(t.ref) + '" aria-label="Sub-task: ' + esc(t.title) + ', ' + esc(c.title) + '. Press Enter for details">' +
               '<div class="k-card-top"><span class="ref-txt">' + esc(t.ref) + '</span><span class="layer-tag">' + esc(t.layer) + '</span></div>' +
               '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:6px;">' +
                 '<span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.shortLabel) + '</span>' +
-                (t.kind === "revision" ? '<span class="rev-chip">Revision</span>' : '') +
+                (t.kind === "revision" ? '<span class="rev-chip">Revision</span>' : (t.kind === "foundation" ? '<span class="dep-chip">Sprint 0</span>' : '')) +
+                (t.testProof ? '<span class="gate-tag done">Tests Verified</span>' : (t.testsSkippedReason ? '<span class="gate-tag note">Tests Skipped</span>' : '')) +
                 (t.assignedTo ? '<span class="worker-pill"><span class="dot ' + esc(t.status) + '" aria-hidden="true"></span><span>' + esc(t.assignedTo) + '</span></span>' : '') +
                 (t.exclusive ? '<span class="rev-chip">Exclusive Lock</span>' : '') +
               '</div>' +
               '<h3>' + formatMdInline(t.title, q) + '</h3>' +
               (t.status === "failed" ? '<div class="k-fail-banner">' + esc(lastFail ? lastFail.note : "Stalled: needs a fix & retry to In Progress") + '</div>' : '') +
               (hasNote ? '<div class="user-note-pill" style="margin:0 0 6px;">Your note attached</div>' : '') +
-              '<div class="k-card-foot"><span>Phase ' + esc(t.phase) + ' · ' + esc(featMap.get(t.feature) || t.feature) + '</span><span>' + (fileCnt > 0 ? fileCnt + ' file(s) · ' : '') + (t.acceptanceCriteria?.length || 0) + ' checks</span></div>' +
+              '<div class="k-card-foot"><span>Milestone ' + esc(t.phase) + ' · ' + esc(featMap.get(t.feature) || t.feature) + '</span><span>' + (fileCnt > 0 ? fileCnt + ' file(s) · ' : '') + (t.acceptanceCriteria?.length || 0) + ' checks</span></div>' +
             '</article>';
-          }).join("") : '<div class="brand-sub">No tasks in ' + esc(c.title) + '.</div>') +
+          }).join("") : '<div class="brand-sub">No sub-tasks in ' + esc(c.title) + '.</div>') +
         '</div>';
       }).join("");
 
@@ -3516,6 +3537,29 @@ ${renderStudioStyles()}
           b.addEventListener("click", () => { activeWikiIndex = Number(b.dataset.wiki); renderDocView("wiki"); });
         });
         bodyEl.innerHTML = idxBannerHtml + '<div class="doc-box">' + renderMarkdown(DATA.wikiPages[activeWikiIndex].content, { highlightQuery: q }) + '</div>';
+      } else if (mode === "adr") {
+        bodyEl.className = "prd-shell";
+        const adrDocs = DATA.adrDocs && Array.isArray(DATA.adrDocs.records) ? DATA.adrDocs : { indexMarkdown: "", records: [] };
+        const records = adrDocs.records || [];
+        if (!records.length && !adrDocs.indexMarkdown) {
+          bodyEl.innerHTML = renderEmptyGuideCard(
+            "No Architecture Decision Records (ADRs) Yet",
+            "ADRs capture why core technical decisions (database engine, auth model, hosting, frameworks) were selected and their trade-offs.",
+            "Please initialize ADRs using node studio.mjs adr --init and record our Stage 1 technical choices."
+          );
+          return;
+        }
+        const adrTabs = [];
+        if (adrDocs.indexMarkdown) adrTabs.push({ title: "ADR Index", content: adrDocs.indexMarkdown });
+        records.forEach((r) => adrTabs.push({ title: r.id + ": " + r.title, content: r.content || ("# " + r.id + ": " + r.title) }));
+        if (activeWikiIndex >= adrTabs.length) activeWikiIndex = 0;
+        tabsEl.innerHTML = adrTabs.map((a, i) =>
+          '<button type="button" class="' + (i === activeWikiIndex ? "active" : "") + '" data-adr-tab="' + i + '">' + esc(a.title) + '</button>'
+        ).join("");
+        tabsEl.querySelectorAll("button[data-adr-tab]").forEach((b) => {
+          b.addEventListener("click", () => { activeWikiIndex = Number(b.dataset.adrTab); renderDocView("adr"); });
+        });
+        bodyEl.innerHTML = '<div class="doc-box">' + renderMarkdown(adrTabs[activeWikiIndex].content, { highlightQuery: q }) + '</div>';
       }
     }
 
@@ -3540,21 +3584,23 @@ ${renderStudioStyles()}
       openGenericDrawer({
         ref: "FULLSTACK STUDIO GUIDE",
         title: "Glossary & Keyboard Shortcuts",
-        comment: "Fullstack Studio organizes every build step visually. Switch between Plain View, Motion toggle, and Themes in the side panel.",
+        comment: "Fullstack Studio organizes every software engineering stage visually. Switch between Plain View, Motion toggle, and Themes in the side panel.",
         hideNote: true,
         extraHtml:
-          '<div class="drawer-box"><strong>Plain-Language Glossary:</strong>' +
+          '<div class="drawer-box"><strong>Industry-Standard Glossary:</strong>' +
             '<ul style="margin:6px 0 0;padding-left:18px;display:grid;gap:6px;">' +
-              '<li><strong>PRD:</strong> The written blueprint describing business goals, features, and boundaries.</li>' +
-              '<li><strong>Roadmap:</strong> Feature-by-Phase matrix showing what gets built or revised in each phase.</li>' +
-              '<li><strong>Tech Stack:</strong> Connected map of frontend, server, database, and hosting choices.</li>' +
-              '<li><strong>ERD:</strong> Visual database map showing tables, columns, and table links (PK = unique ID, FK = link).</li>' +
-              '<li><strong>Kanban:</strong> Task board tracking To Do, In Progress, Done, and Failed recovery tasks.</li>' +
+              '<li><strong>PRD:</strong> Product Requirements Document describing business goals, users, Non-Goals, and flows.</li>' +
+              '<li><strong>Roadmap (Epic x Milestone):</strong> Delivery matrix tracking Epics, User Stories, Revisions, and Sprint 0 foundations across Milestones.</li>' +
+              '<li><strong>Architecture:</strong> Connected system topology showing frontend, API, backend, database, and CI/CD layers.</li>' +
+              '<li><strong>ERD:</strong> Entity-Relationship Diagram showing database tables, columns, primary/foreign keys, and DDL SQL.</li>' +
+              '<li><strong>ADR:</strong> Architecture Decision Record documenting technical choices, alternatives, and trade-offs.</li>' +
+              '<li><strong>Kanban (Sub-tasks):</strong> Execution board tracking To Do, In Progress, Done, and Failed Sub-tasks plus specialist workers.</li>' +
+              '<li><strong>Definition of Done &amp; Context Pack:</strong> Each code Sub-task requires test verification on close and can export a fresh-session Context Pack.</li>' +
               '<li><strong>Design:</strong> Interactive UI prototype screens synced from Stitch MCP plus design tokens.</li>' +
             '</ul>' +
           '</div>' +
           '<div class="drawer-box"><strong>Keyboard Shortcuts:</strong>' +
-            '<div class="cli-row"><span>1 to 7</span><span>Switch views (PRD, Roadmap, Tech Stack, ERD, Kanban, Design, Wiki)</span></div>' +
+            '<div class="cli-row"><span>1 to 7</span><span>Switch views (PRD, Roadmap, Architecture, ERD, Kanban, Design, Wiki)</span></div>' +
             '<div class="cli-row"><span>/</span><span>Focus project search</span></div>' +
             '<div class="cli-row"><span>] or Ctrl+B</span><span>Show or hide right panel</span></div>' +
             '<div class="cli-row"><span>Arrows / + / - / 0</span><span>Pan, zoom, or fit focused canvas</span></div>' +
@@ -3570,21 +3616,31 @@ ${renderStudioStyles()}
       const rcVar = getRoleCssVar(rMeta.id);
       const files = Array.isArray(t.files) ? t.files : [];
       const logs = Array.isArray(t.log) ? t.log : [];
+      const parentEpic = (DATA.features || []).find((f) => f.id === t.feature);
+      const matchedStory = t.story && parentEpic && Array.isArray(parentEpic.stories)
+        ? parentEpic.stories.find((s) => s.id === t.story || s.title === t.story)
+        : null;
+      const contextCmd = 'node studio.mjs context "' + t.ref + '"';
       const studioCmd = t.status === "todo"
         ? 'node studio.mjs start "' + t.ref + '" --parallel --role "' + rMeta.id + '"'
         : t.status === "failed"
           ? 'node studio.mjs retry "' + t.ref + '" --note "Fix the issue and retry" --role "' + rMeta.id + '"'
           : t.status === "doing"
-            ? 'node studio.mjs complete "' + t.ref + '" --note "Done"'
+            ? 'node studio.mjs complete "' + t.ref + '" --test-proof "Unit tests passed" --note "Done"'
             : 'node studio.mjs get "' + t.ref + '"';
-      const retryPrompt = 'Task "' + t.ref + '" failed. Analyze the root cause, run a retry to In Progress (node studio.mjs retry "' + t.ref + '"), fix the code, re-verify, then complete it.';
+      const retryPrompt = 'Sub-task "' + t.ref + '" failed. Analyze the root cause, run a retry to In Progress (node studio.mjs retry "' + t.ref + '"), fix the code, run tests, then complete it.';
+      const kindBadge = t.kind === "revision"
+        ? '<span class="rev-chip">Revision</span>'
+        : t.kind === "foundation"
+          ? '<span class="dep-chip">Foundation (Sprint 0)</span>'
+          : '<span class="layer-tag">Feature Work</span>';
 
       openGenericDrawer({
-        ref: t.ref + " · Phase " + t.phase + " · " + t.layer,
+        ref: t.ref + " · Milestone " + t.phase + " · " + t.layer,
         title: t.title,
-        comment: t.description || "Implementation task for feature " + t.feature,
+        comment: t.description || "Implementation sub-task for Epic " + (parentEpic?.name || t.feature),
         noteKey: "task:" + t.ref,
-        noteLabel: "Task (" + t.ref + ") - " + t.title,
+        noteLabel: "Sub-task (" + t.ref + ") - " + t.title,
         extraHtml:
           '<div class="drawer-box" style="display:flex;align-items:center;gap:11px;">' +
             '<div class="crew-avatar sm" style="--rc:' + rcVar + '">' + renderCrewCharacterSvg(rMeta.id, t.status) + '</div>' +
@@ -3592,7 +3648,7 @@ ${renderStudioStyles()}
               '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
                 '<span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.label) + '</span>' +
                 '<span class="gate-tag ' + esc(t.status) + '">' + esc(t.status.toUpperCase()) + '</span>' +
-                (t.kind === "revision" ? '<span class="rev-chip">Revision</span>' : '<span class="layer-tag">New Feature</span>') +
+                kindBadge +
                 (t.exclusive ? '<span class="rev-chip">Exclusive Lock</span>' : '') +
               '</div>' +
               '<div style="font-size:12px;color:var(--muted);margin-top:4px;">' +
@@ -3601,18 +3657,23 @@ ${renderStudioStyles()}
               '</div>' +
             '</div>' +
           '</div>' +
+          (t.story ? '<div class="drawer-box"><strong>User Story:</strong><p style="margin:6px 0 0;color:var(--muted);">' + esc(matchedStory?.userStory || t.story) + '</p></div>' : '') +
+          (t.testProof
+            ? '<div class="drawer-box" style="border-color:var(--done)"><strong>Definition of Done (Tests Verified):</strong><p style="margin:6px 0 0">' + esc(t.testProof.proof) + (t.testProof.cmd ? ' <span class="ref-txt">(' + esc(t.testProof.cmd) + ')</span>' : '') + '</p></div>'
+            : (t.testsSkippedReason ? '<div class="drawer-box" style="border-color:var(--doing)"><strong>Tests Skipped:</strong><p style="margin:6px 0 0">' + esc(t.testsSkippedReason) + '</p></div>' : '')) +
           ((t.status === "failed") ? '<div class="drawer-box" style="border-color:var(--failed)"><strong>Automatic Recovery:</strong><p style="margin:6px 0 8px;color:var(--muted);font-size:12.5px;">Copy this instruction so the AI immediately analyzes the failure, moves the status back to In Progress, and fixes it.</p><button type="button" class="btn-sm primary" id="copyRetryPromptBtn">Copy Retry &amp; Fix Command</button></div>' : '') +
           '<div class="drawer-box"><strong>Acceptance Criteria:</strong>' +
             ((t.acceptanceCriteria && t.acceptanceCriteria.length)
               ? '<ul style="margin:6px 0 0;padding-left:18px">' + t.acceptanceCriteria.map((c) => '<li>' + esc(c) + '</li>').join("") + '</ul>'
               : '<p style="margin:6px 0 0">None.</p>') +
           '</div>' +
+          '<div class="drawer-box"><strong>Fresh-Session Context Pack:</strong><p style="margin:6px 0 6px;color:var(--muted);font-size:12px;">Generate a self-contained PRD, ERD, ADR, and Acceptance Criteria brief for a clean AI session:</p><div class="cli-row"><span>' + esc(contextCmd) + '</span><button type="button" class="btn-sm" id="copyCtxBtn">Copy</button></div></div>' +
           '<details class="drawer-box"><summary style="font-weight:700;">Technical Details (Files, History &amp; CLI)</summary>' +
             '<div style="margin-top:10px;display:flex;flex-direction:column;gap:10px;">' +
               '<div><strong>Locked / Target Files (' + files.length + '):</strong>' +
                 (files.length
                   ? '<div class="task-files-list">' + files.map((f) => '<span class="crew-file-chip">' + esc(f) + '</span>').join("") + '</div>'
-                  : '<p style="margin:6px 0 0;color:var(--doing);font-size:12px;">No files[] declared. Add files[] in tasks.json so parallel subagents never collide on this task.</p>') +
+                  : '<p style="margin:6px 0 0;color:var(--doing);font-size:12px;">No files[] declared. Add files[] in tasks.json so parallel subagents never collide on this sub-task.</p>') +
               '</div>' +
               ((t.dependsOn && t.dependsOn.length) ? '<div><strong>Dependencies:</strong> ' + esc(t.dependsOn.join(", ")) + '</div>' : '') +
               (logs.length
@@ -3632,6 +3693,8 @@ ${renderStudioStyles()}
             '<button type="button" class="btn-sm" id="jumpRoadmapBtn">Highlight in Roadmap</button>' +
           '</div>',
         onMount: () => {
+          const ctxBtn = document.getElementById("copyCtxBtn");
+          if (ctxBtn) ctxBtn.addEventListener("click", (e) => copyText(contextCmd, e.target));
           const cliBtn = document.getElementById("copyCliBtn");
           if (cliBtn) cliBtn.addEventListener("click", (e) => copyText(studioCmd, e.target));
           const rBtn = document.getElementById("copyRetryPromptBtn");
@@ -3709,7 +3772,7 @@ ${renderStudioStyles()}
         { view: "prd", icon: "file", label: "PRD" },
         { view: "wiki", icon: "book", label: "Codebase Wiki" },
         { view: "roadmap", icon: "map", label: "Roadmap" },
-        { view: "kanban", icon: "checkSquare", label: "Task Kanban" },
+        { view: "kanban", icon: "checkSquare", label: "Kanban Sub-tasks" },
         { view: "design", icon: "brush", label: "Design" },
       ];
       host.innerHTML = items.map((it) =>
@@ -3814,7 +3877,7 @@ ${renderStudioStyles()}
         '<div class="toc-group' + (planOpen ? " open" : "") + '">' +
           '<div class="toc-row">' +
             '<button type="button" class="toc-section-btn" data-toc-toggle="plan" aria-expanded="' + (planOpen ? "true" : "false") + '">' +
-              '<span class="toc-row-main">' + tocIcon("chevron") + '<span class="toc-label">Plan</span><span class="toc-phase-pill" id="sidebarPhasePill">Phase ' + maxPhase + '</span></span>' +
+              '<span class="toc-row-main">' + tocIcon("chevron") + '<span class="toc-label">Plan</span><span class="toc-phase-pill" id="sidebarPhasePill">Milestone ' + maxPhase + '</span></span>' +
             '</button>' +
           '</div>' +
           '<div class="toc-children">' +
@@ -3828,6 +3891,10 @@ ${renderStudioStyles()}
                 '<button type="button" class="' + leafCls("prd") + '" data-nav="prd"' + (isActiveView("prd") ? ' aria-current="page"' : '') + '>' +
                   '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("file") + '</span><span class="toc-label">PRD ' + esc(DATA.project || "App") + '</span></span>' +
                   '<span class="toc-count" id="cntPrd"></span>' +
+                '</button>' +
+                '<button type="button" class="' + leafCls("adr") + '" data-nav="adr"' + (isActiveView("adr") ? ' aria-current="page"' : '') + '>' +
+                  '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("layers") + '</span><span class="toc-label">Architecture Decisions (ADR)</span></span>' +
+                  '<span class="toc-count" id="cntAdr">0</span>' +
                 '</button>' +
                 '<button type="button" class="' + leafCls("wiki") + '" data-nav="wiki"' + (isActiveView("wiki") ? ' aria-current="page"' : '') + '>' +
                   '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("book") + '</span><span class="toc-label">Codebase Wiki</span></span>' +
@@ -3858,9 +3925,9 @@ ${renderStudioStyles()}
 
         '<div class="toc-group' + (tsOpen ? " open" : "") + '">' +
           '<div class="toc-row">' +
-            '<button type="button" class="toc-chevron-btn" data-toc-toggle="techstack" aria-expanded="' + (tsOpen ? "true" : "false") + '" aria-label="Toggle Tech Stack">' + tocIcon("chevron") + '</button>' +
+            '<button type="button" class="toc-chevron-btn" data-toc-toggle="techstack" aria-expanded="' + (tsOpen ? "true" : "false") + '" aria-label="Toggle Architecture">' + tocIcon("chevron") + '</button>' +
             '<button type="button" class="' + leafCls("techstack") + ' toc-section-btn" data-nav="techstack"' + (isActiveView("techstack") ? ' aria-current="page"' : '') + '>' +
-              '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("layers") + '</span><span class="toc-label">Tech Stack</span></span>' +
+              '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("layers") + '</span><span class="toc-label">Architecture</span></span>' +
               '<span class="toc-count" id="cntTechStack">0 layers</span>' +
             '</button>' +
           '</div>' +
@@ -3869,11 +3936,11 @@ ${renderStudioStyles()}
 
         '<button type="button" class="' + leafCls("roadmap") + ' toc-section-btn" data-nav="roadmap"' + (isActiveView("roadmap") ? ' aria-current="page"' : '') + '>' +
           '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("map") + '</span><span class="toc-label">Roadmap</span></span>' +
-          '<span class="toc-count" id="cntRoadmap">0 phases</span>' +
+          '<span class="toc-count" id="cntRoadmap">0 milestones</span>' +
         '</button>' +
 
         '<button type="button" class="' + leafCls("kanban") + ' toc-section-btn" data-nav="kanban"' + (isActiveView("kanban") ? ' aria-current="page"' : '') + '>' +
-          '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("checkSquare") + '</span><span class="toc-label">Task Kanban</span></span>' +
+          '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("checkSquare") + '</span><span class="toc-label">Kanban Sub-tasks</span></span>' +
           '<span class="toc-count" id="cntTasks">0</span>' +
         '</button>' +
 
@@ -4050,9 +4117,9 @@ ${renderStudioStyles()}
       const phases = new Set(DATA.tasks.map((t) => t.phase || 1));
       const done = DATA.tasks.filter((t) => t.status === "done").length;
       document.getElementById("projectTitle").textContent = DATA.project;
-      document.getElementById("projectSub").textContent = DATA.features.length + " features · " + done + "/" + DATA.tasks.length + " tasks · " + ((DATA.erdData.tables || []).length) + " ERD tables";
+      document.getElementById("projectSub").textContent = DATA.features.length + " epics · " + done + "/" + DATA.tasks.length + " sub-tasks · " + ((DATA.erdData.tables || []).length) + " ERD tables";
       const phasePillEl = document.getElementById("sidebarPhasePill");
-      if (phasePillEl) phasePillEl.textContent = "Phase " + Math.max(1, ...phases);
+      if (phasePillEl) phasePillEl.textContent = "Milestone " + Math.max(1, ...phases);
 
       const searchQ = (document.getElementById("globalSearch").value || "").trim();
       const cntRoadmapEl = document.getElementById("cntRoadmap");
@@ -4062,7 +4129,7 @@ ${renderStudioStyles()}
           cntRoadmapEl.textContent = rmHits + " hits";
           cntRoadmapEl.classList.toggle("has-hits", rmHits > 0);
         } else {
-          cntRoadmapEl.textContent = Math.max(1, phases.size) + " phases";
+          cntRoadmapEl.textContent = Math.max(1, phases.size) + " milestones";
           cntRoadmapEl.classList.remove("has-hits");
         }
       }
@@ -4134,6 +4201,8 @@ ${renderStudioStyles()}
       }
       const cntWikiEl = document.getElementById("cntWiki");
       if (cntWikiEl) cntWikiEl.textContent = String(DATA.wikiPages.length);
+      const cntAdrEl = document.getElementById("cntAdr");
+      if (cntAdrEl) cntAdrEl.textContent = String((DATA.adrDocs && Array.isArray(DATA.adrDocs.records)) ? DATA.adrDocs.records.length : 0);
     }
 
     function syncHeaderAndCounts() {
@@ -4436,7 +4505,7 @@ ${renderStudioStyles()}
       let initialView = "roadmap";
       try {
         const lastView = localStorage.getItem(VIEW_KEY);
-        if (["roadmap", "techstack", "erd", "kanban", "design", "prd", "wiki"].includes(lastView)) {
+        if (["roadmap", "techstack", "erd", "kanban", "design", "prd", "wiki", "adr"].includes(lastView)) {
           initialView = lastView;
         }
       } catch {}

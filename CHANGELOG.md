@@ -2,6 +2,17 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.5.0] - 2026-12-13
+
+### Added
+- **Industry-Standard Agile & Architecture CLI (`epic`, `story`, `subtask`, `adr`, `context`):** Added `studio.mjs epic add` (alias `feature add`), `studio.mjs story add` (`"As a..., I want..., so that..."` User Stories with Acceptance Criteria), `studio.mjs subtask add --kind foundation|feature|revision` (alias `task add`), `studio.mjs adr [--init | add | list]` for Architecture Decision Records (`.studio/adr/` + `.studio/ADR.md`), and `studio.mjs context <subtask-ref|epic-id>` generating compact fresh-session Context Packs (`.studio/context/<ref>.md`) to prevent context poisoning.
+- **Definition of Done (DoD) Test Gate on `complete`:** Code-layer Sub-tasks (`frontend`, `backend`, `integration`, `testing`) now require `--test-proof "<summary>"` or `--test-cmd "<cmd>"` on completion (unless explicitly bypassed with `--skip-tests --skip-reason "<why>"`), recording verification metadata and displaying `Tests Verified` / `Tests Skipped` badges on Kanban cards and in the Sub-task drawer.
+- **ADR Document Viewer in `board.html`:** Surfaced `.studio/ADR.md` and individual ADR records under `Plan -> Documents -> Architecture Decisions (ADR)` in the right sidebar TOC and `#view-doc`.
+
+### Changed
+- **Unified Workflow Canvas & Node-Card Redesign (`render-studio-styles.mjs`, `render-studio-ui.mjs`):** Unified all 7 workspace views + ADR under a consistent warm-charcoal / light-slate dot-grid workflow canvas (`#1b1b22` dark / `#f6f6f9` light) and coral-vermilion accent palette (`#ff6d5a` / `#d93b27`), WCAG AA verified across every surface, text, border, and focus ring (`antislop` + `antislop-human` compliant).
+- **Industry-Standard UI & Workflow Terminology:** Standardized visible labels and guides across `Roadmap` (`Epics`, `User Stories`, `Milestones`, `Foundation (Sprint 0)`), `Architecture` (replacing generic `Tech Stack` label while preserving `data-view="techstack"` and internal aliases), `Kanban` (`Sub-tasks`, `Test Proof`), `Quality Gates` (`lib/gate.mjs`), and `SKILL.md` / reference guides (fresh-session context boundaries after PRD & Planning, plus early Stage 3 CI/CD setup).
+
 ## [1.4.1] - 2026-12-13
 
 ### Added

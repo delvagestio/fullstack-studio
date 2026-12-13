@@ -35,7 +35,9 @@ When executing tasks later, read the PRD in a token-efficient way using:
 - `node $STUDIO prd --outline` to list chapters and character counts.
 - `node $STUDIO prd --section <number|slug>` to read only the relevant chapter.
 
-## 1.3 7-Layer Tech Stack Consultation (Always Ask and Recommend)
+- **Context Boundary (Recommended):** After the user approves `.studio/PRD.md`, start a fresh AI session (or compact context) with the approved PRD as input before Architecture, ERD, ADR, and Backlog design so long brainstorming does not cause context poisoning.
+
+## 1.3 Architecture & 7-Layer Stack Consultation (Always Ask and Recommend)
 
 Before locking the architecture spec, consult [resources/techstack-presets.md](../resources/techstack-presets.md) to offer **2–3 tailored end-to-end combinations** (from Frontend through Deploy) along with mix-and-match options across all 7 components. Include pros, cons, estimated operating cost, and one primary recommendation:
 
@@ -58,7 +60,13 @@ When helping the user choose a database for item 3 above, ask 4 simple questions
 | **SQLite / LibSQL** | Local apps, browser extensions, personal tools, or early-traffic MVPs. | A single file with no separate DB server to install, fast, very easy backups. | Less suitable when many different servers write heavily at the same time. |
 | **NoSQL (MongoDB / Firebase)** | Free-form logs, temporary chat sessions, data without a fixed column shape. | Flexible, with no rigid schema up front. | Not recommended for financial/stock data because of the risk of orphaned or out-of-sync records. |
 
-## 1.4 Vibe Pack, Tech Stack Map, & Commented ERD
+## 1.3B Architecture Decision Records (ADRs in `.studio/adr/`)
+
+After agreeing on runtime, framework, database engine, and authentication approach, run `node $STUDIO adr --init` and record every non-trivial technical decision via `node $STUDIO adr add --title "<Title>" --context "..." --decision "..." --consequences "..."`:
+- Each ADR explains *why* a choice was made, what alternatives were considered, and expected trade-offs.
+- Records sync automatically into `.studio/ADR.md` and appear under `Plan -> Documents -> Architecture Decisions (ADR)` inside `.studio/board.html`.
+
+## 1.4 Vibe Pack, Architecture Map, & Commented ERD
 
 Complete the supporting project documents and interactive visual diagrams so they are published to `.studio/board.html`:
 
@@ -68,12 +76,16 @@ Complete the supporting project documents and interactive visual diagrams so the
 4. **Tech Stack Map (`.studio/techstack.json`):** Compose or adjust the technology layer summary using the [resources/techstack-schema.json](../resources/techstack-schema.json) format, including an icon for each tool and dynamic topology connections aligned with the project's real architecture (`fullstack-server`, `baas-serverless`, `monolith-ssr`, `static-site`, or `local-first`). Run `node $STUDIO techstack --detect` (or `node $STUDIO techstack --sync` to persist) to automatically extract versions, icons, and architecture nodes from local manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, `pubspec.yaml`, `pom.xml`, `composer.json`), `erd.json`, and `PRD.md`.
 5. **RDBMS ERD design (`.studio/erd.json` -> `.studio/ERD.md`):** Follow the [resources/erd-schema.json](../resources/erd-schema.json) format. Include `engine` and `engineReason`, the `tables[]` list with `pk`/`fk`/`unique` columns, and `relations[]` (`1:1`, `1:N`, `M:N`). **A plain-language `comment` is required on every table, column, and relation** before creating migrations or backend code.
 
-## 1.5 Atomic Kanban Task Breakdown & Synced Roadmap
+## 1.5 Atomic Kanban Breakdown (Epics, User Stories, Sub-tasks) & Synced Roadmap
 
 1. Initialize `.studio/` with `node $STUDIO init --name "<Project Name>"` if it does not exist yet (creates clean empty `techstack.json` and `erd.json` by default).
-2. Add features and tasks safely with `node $STUDIO feature add` and `node $STUDIO task add` (or edit `.studio/tasks.json` following [resources/tasks-schema.json](../resources/tasks-schema.json)), plus `node $STUDIO erd add-table` and `erd add-relation` as needed. Fill in the `subFeatures[]` list (2–6 concise sub-features) on each entry in `features[]` so the **Roadmap** map clearly shows the 4-column structure (*Project -> Feature -> Sub-Feature -> Tasks*). Set `phase` (1..N) and `layer` in order: `prototype` -> `frontend` -> `backend` -> `integration` -> `testing` -> `deploy` (plus `infra` if needed).
-3. If the project already has `done` tasks, keep them. Do not delete or reset them without confirmation. **Roadmap Phase & Revision Discipline:** Never create a new phase (`phase + 1`) solely for revisions, bug fixes, or polish tweaks; attach `"kind": "revision"` tasks to the existing feature's phase and open a new phase only for new features. Whenever a feature or revision changes behavior, UI, or schema, also update `.studio/PRD.md` (`prd --revise`), `DESIGN.md` (`design --revise`), and `.studio/erd.json` (when new tables or columns are needed).
-4. Run `node $STUDIO erd --check --strict`, `node $STUDIO validate`, then `node $STUDIO roadmap` and `node $STUDIO status` to sync `.studio/ROADMAP.md`, `.studio/ERD.md`, `.studio/BOARD.md`, and the interactive workspace `.studio/board.html` (Roadmap, Tech Stack, ERD with SQL DDL & integrity check, Kanban with 12-specialist Studio Crew Arena, and Stitch Design with sync status, device filters, color swatches, modal Prev/Next, and inline revision notes across Stitch screens, `DESIGN.md`, and `PRD.md`).
+2. Break the approved PRD into industry-standard work items without hand-editing JSON arrays:
+   - **Epics (`epic add`):** Broad business capabilities assigned to a target Milestone (`--milestone <n>`, stored internally as `phase`).
+   - **User Stories (`story add`):** User-facing slices written as *"As a [role], I want [action], so that [benefit]"* with explicit Acceptance Criteria (`--ac "c1|c2"`).
+   - **Sprint 0 / Foundation vs. Feature Sub-tasks (`subtask add`):** Separate initial project setup, CI/CD, and base table creation into `--kind foundation` Sub-tasks instead of mixing repository bootstrap steps inside user-facing Stories. Declare exact `files[]`, `--layer` (`prototype -> frontend -> backend -> integration -> testing -> deploy`), and `--ac` on every Sub-task.
+3. If the project already has `done` Sub-tasks, keep them. Do not delete or reset them without confirmation. **Roadmap Milestone & Revision Discipline:** Never create a new Milestone solely for revisions, bug fixes, or polish tweaks; attach `"kind": "revision"` Sub-tasks to the existing Epic's Milestone and open a new Milestone only for new Epics. Whenever an Epic or revision changes behavior, UI, architecture, or schema, also update `.studio/PRD.md` (`prd --revise`), `DESIGN.md` (`design --revise`), `.studio/adr/`, and `.studio/erd.json`.
+4. Run `node $STUDIO erd --check --strict`, `node $STUDIO validate`, `node $STUDIO gate --stage 2a --strict`, then `node $STUDIO roadmap` and `node $STUDIO status` to sync `.studio/ROADMAP.md`, `.studio/ERD.md`, `.studio/BOARD.md`, `.studio/ADR.md`, and `.studio/board.html`.
+5. **Fresh-Session Execution Prep:** Export a compact Context Pack (`node $STUDIO context <subtask-ref|epic-id>`) for each upcoming User Story or Milestone slice, then open a clean session (or dispatch a subagent) after Planning completes.
 
 ## 1.6 Anti-Slop & Business-Aligned `DESIGN.md` Generation (Ready for Stitch MCP Push)
 

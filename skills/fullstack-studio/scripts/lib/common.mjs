@@ -21,6 +21,9 @@ export const ERD_MD_FILE = "ERD.md";
 export const LESSONS_JSON_FILE = "lessons.json";
 export const LESSONS_MD_FILE = "LESSONS.md";
 export const NOTES_FILE = "notes.json";
+export const ADR_DIR = "adr";
+export const ADR_MD_FILE = "ADR.md";
+export const CONTEXT_DIR = "context";
 export const BOARD_HTML_FILE = "board.html";
 export const PENDING_FILE = "pending.json";
 export const SUMMARIES_FILE = "summaries.json";
@@ -76,6 +79,9 @@ export function getPaths(cwd = process.cwd(), preferInit = false) {
     lessonsJson: join(dir, LESSONS_JSON_FILE),
     lessonsMd: join(dir, LESSONS_MD_FILE),
     notes: join(dir, NOTES_FILE),
+    adrDir: join(dir, ADR_DIR),
+    adrMd: join(dir, ADR_MD_FILE),
+    contextDir: join(dir, CONTEXT_DIR),
     boardHtml: join(dir, BOARD_HTML_FILE),
     pending: join(dir, PENDING_FILE),
     summaries: join(dir, SUMMARIES_FILE),
@@ -164,7 +170,7 @@ const BOOLEAN_FLAGS = new Set([
   "dry-run", "yes", "if-changed", "init", "studio", "outline", "check",
   "history", "versions", "detect", "sync", "roles",
   "allow-unspecified-files", "synced", "use-env-ref", "help", "all", "with-samples", "exclusive",
-  "clear-all", "no-ui", "api-only", "skip-ui", "force",
+  "clear-all", "no-ui", "api-only", "skip-ui", "force", "skip-tests", "strict-dod",
 ]);
 
 export function sameResolvedPath(a, b) {

@@ -34,7 +34,9 @@ import {
   WIKI_DIR,
   writeFileAtomic,
 } from "./lib/common.mjs";
-import { cmdFeature, cmdTask, cmdErdMutate } from "./lib/crud.mjs";
+import { cmdAdr, loadAdrDocs } from "./lib/adr.mjs";
+import { cmdContext } from "./lib/context-pack.mjs";
+import { cmdEpic, cmdFeature, cmdStory, cmdSubtask, cmdTask, cmdErdMutate } from "./lib/crud.mjs";
 import { cmdDesign, auditDesignMd, findDesignMdPath } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
@@ -270,6 +272,7 @@ function loadWorkspaceExtras(paths, tasksData = null) {
   const prdVersionSync = syncPrdVersions(paths, prdMarkdown, { tasksData: resolvedTasks, source: "sync" });
   const designRevisionsRaw = readOptionalJson(paths.designRevisions, { entries: [] });
   const designRevisions = Array.isArray(designRevisionsRaw?.entries) ? designRevisionsRaw.entries : [];
+  const adrDocs = loadAdrDocs(paths);
 
   return {
     appVersion: prdVersionSync.appVersion,
@@ -277,6 +280,7 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     prdCheck,
     prdRevisions,
     prdVersions: prdVersionSync.versions,
+    adrDocs,
     wikiPages,
     indexProgress,
     workspaceNotes,
@@ -389,6 +393,7 @@ function buildLivePayload(paths, data, extras) {
     prdCheck: extras.prdCheck || null,
     prdRevisions: Array.isArray(extras.prdRevisions) ? extras.prdRevisions : [],
     prdVersions: Array.isArray(extras.prdVersions) ? extras.prdVersions : [],
+    adrDocs: extras.adrDocs || { indexMarkdown: "", records: [] },
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
     indexProgress: extras.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 },
     workspaceNotes: extras.workspaceNotes || {},
@@ -569,9 +574,9 @@ function writeBoard(paths, data) {
   lines.push("");
 
   if ((data.features ?? []).length > 0) {
-    lines.push("## Feature Summary");
+    lines.push("## Epic Summary");
     lines.push("");
-    lines.push("| Feature | Status | Progress |");
+    lines.push("| Epic | Status | Progress |");
     lines.push("| --- | --- | --- |");
     for (const f of data.features) {
       const ft = tasks.filter((t) => t.feature === f.id);
@@ -585,7 +590,7 @@ function writeBoard(paths, data) {
   for (const phase of phases) {
     const pt = tasks.filter((t) => (t.phase ?? 1) === phase);
     const pd = pt.filter((t) => t.status === "done").length;
-    lines.push(`## Phase ${phase} (${pd}/${pt.length})`);
+    lines.push(`## Milestone ${phase} (${pd}/${pt.length})`);
     lines.push("");
     for (const layer of LAYER_ORDER) {
       const lt = pt.filter((t) => t.layer === layer);
@@ -630,7 +635,7 @@ function writeRoadmap(paths, data) {
     const ft = tasks.filter((t) => t.feature === f.id);
     const fd = ft.filter((t) => t.status === "done").length;
     const fId = `F_${safeNode(f.id)}`;
-    lines.push(`    ${fId}["${safeLabel(f.name)} (Phase ${f.phase ?? 1} · ${fd}/${ft.length})"]`);
+    lines.push(`    ${fId}["${safeLabel(f.name)} (Milestone ${f.phase ?? 1} · ${fd}/${ft.length})"]`);
     lines.push(`    ROOT --> ${fId}`);
     for (const t of ft) {
       const tId = `T_${safeNode(t.ref)}`;
@@ -647,15 +652,15 @@ function writeRoadmap(paths, data) {
   ])].sort((a, b) => a - b);
 
   if (allPhases.length > 0 && (data.features ?? []).length > 0) {
-    lines.push("## Feature x Phase Matrix");
+    lines.push("## Epic x Milestone Matrix");
     lines.push("");
-    lines.push(`| Feature | ${allPhases.map((p) => `Phase ${p}`).join(" | ")} |`);
+    lines.push(`| Epic | ${allPhases.map((p) => `Milestone ${p}`).join(" | ")} |`);
     lines.push(`| --- | ${allPhases.map(() => "---").join(" | ")} |`);
     for (const f of data.features ?? []) {
       const fTasks = tasks.filter((t) => t.feature === f.id);
       const cells = allPhases.map((p) => {
         const pt = fTasks.filter((t) => (Number(t.phase) || 1) === p);
-        if (pt.length === 0) return "—";
+        if (pt.length === 0) return "-";
         const pd = pt.filter((t) => t.status === "done").length;
         const hasRev = pt.some((t) => t.kind === "revision");
         return `${pd}/${pt.length}${hasRev ? " [Rev]" : ""}`;
@@ -665,20 +670,20 @@ function writeRoadmap(paths, data) {
     lines.push("");
   }
 
-  lines.push("## Feature Details, Sub-Features, and Tasks");
+  lines.push("## Epic Details, User Stories, and Sub-tasks");
   lines.push("");
 
   for (const f of data.features ?? []) {
     const ft = tasks.filter((t) => t.feature === f.id);
     const fd = ft.filter((t) => t.status === "done").length;
     const fStatus = computeFeatureStatus(ft);
-    lines.push(`### ${f.name} — Phase ${f.phase ?? 1} (${fStatus}, ${fd}/${ft.length} tasks)`);
+    lines.push(`### ${f.name}: Milestone ${f.phase ?? 1} (${fStatus}, ${fd}/${ft.length} sub-tasks)`);
     if (f.description) lines.push(`- **Description:** ${f.description}`);
     if ((f.subFeatures ?? []).length > 0) {
-      lines.push("- **Sub-Features:**");
+      lines.push("- **User Stories:**");
       for (const sf of f.subFeatures) lines.push(`  - ${sf}`);
     }
-    lines.push("- **Tasks:**");
+    lines.push("- **Sub-tasks:**");
     if (ft.length === 0) {
       lines.push("  - *(No tasks yet)*");
     } else {
@@ -1373,14 +1378,45 @@ function cmdStart(paths, ref, flags) {
   ]);
 }
 
+const CODE_DOD_LAYERS = new Set(["frontend", "backend", "integration", "testing"]);
+
 function cmdComplete(paths, ref, flags) {
-  if (!ref) failExit("Usage: studio.mjs complete <ref> [--note \"...\"]");
+  if (!ref) failExit('Usage: studio.mjs complete <ref> [--test-proof "<summary>"] [--test-cmd "<cmd>"] [--skip-tests --skip-reason "<why>"] [--note "..."]');
   const data = readTasks(paths);
   const task = findTask(paths, data, ref);
+
+  const testProof = typeof flags["test-proof"] === "string" ? flags["test-proof"].trim() : "";
+  const testCmd = typeof flags["test-cmd"] === "string" ? flags["test-cmd"].trim() : "";
+  const skipTests = Boolean(flags["skip-tests"]) || Boolean(flags.force);
+  const skipReason = typeof flags["skip-reason"] === "string" ? flags["skip-reason"].trim() : "";
+
+  if (CODE_DOD_LAYERS.has(task.layer) && !testProof && !testCmd && !skipTests) {
+    failExit(
+      `Definition of Done requires unit/integration test verification for '${task.layer}' sub-task '${ref}'. `
+      + `Pass --test-proof "<summary>" (or --test-cmd "<command>"), or pass --skip-tests --skip-reason "<why>".`,
+    );
+  }
+
   task.status = "done";
   task.completedAt = nowIso();
-  const note = typeof flags.note === "string" ? flags.note : "Task completed and verified";
-  appendLog(task, "complete", note);
+  if (testProof || testCmd) {
+    task.testProof = {
+      ...(testCmd ? { cmd: testCmd } : {}),
+      proof: testProof || `Verified via ${testCmd}`,
+      verifiedAt: task.completedAt,
+    };
+    delete task.testsSkippedReason;
+  } else if (skipTests && CODE_DOD_LAYERS.has(task.layer)) {
+    task.testsSkippedReason = skipReason || "Bypassed via --skip-tests";
+  }
+
+  const proofSummary = task.testProof
+    ? `Tests: ${task.testProof.proof}`
+    : task.testsSkippedReason
+      ? `Tests skipped: ${task.testsSkippedReason}`
+      : "No code test required for this layer";
+  const note = typeof flags.note === "string" ? flags.note : "Sub-task completed and verified";
+  appendLog(task, "complete", `${note} (${proofSummary})`);
   data.lastCompleted = {
     ref: task.ref,
     phase: task.phase,
@@ -1390,8 +1426,9 @@ function cmdComplete(paths, ref, flags) {
   };
   saveTasks(paths, data);
   const doneCount = data.tasks.filter((t) => t.status === "done").length;
-  printVisualCard("TASK DONE", `${task.ref} — ${task.title}`, [
+  printVisualCard("SUB-TASK DONE", `${task.ref}: ${task.title}`, [
     `Progress: ${renderProgressBar(doneCount, data.tasks.length)}`,
+    `DoD     : ${proofSummary}`,
     `Note    : ${note}`,
   ]);
 }
@@ -1702,26 +1739,32 @@ Commands:
                                     Show, detect from code/PRD, or sync dynamic Tech Stack topology into techstack.json
   erd [--detect | --sync | --check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
   erd add-table|add-relation ...    Detect Prisma/Drizzle/SQL, validate/export DDL, or mutate erd.json safely
-  feature add --id <id> --name "<Name>" [--phase <n>] [--sub "a,b"]
-  task add --ref <feat/slug> --title "<Title>" [--layer <layer>] [--files "a,b"]
-                                    Add features or tasks atomically without hand-editing tasks.json
+  epic add --id <id> --name "<Name>" [--milestone <n>] [--stories "a,b"]
+  story add --epic <id> --title "<Title>" [--as "<role>"] [--want "<action>"] [--so "<benefit>"] [--ac "c1|c2"]
+  subtask add --ref <epic/slug> --title "<Title>" [--layer <layer>] [--kind feature|revision|foundation] [--files "a,b"]
+                                    Add Epics, User Stories, or Sub-tasks atomically (aliases: feature, task)
+  adr [--init | add --title "<Title>" --decision "..." | list] [--json]
+                                    Create or list Architecture Decision Records (.studio/adr/)
+  context <subtask-ref|epic-id> [--out <file>] [--json]
+                                    Generate a fresh-session Context Pack (.studio/context/<ref>.md)
   roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
   gate [--stage 2a|2b|3|4|5|6] [--skip-ui] [--strict] [--json]
-                                    Check readiness across all 6 workflow transition gates
+                                    Check readiness across all 6 workflow Quality Gates
   notes [--clear <key> | --clear-all] [--json]
                                     Inspect or clear feedback notes synced from board.html (.studio/notes.json)
   lesson add|list [options]         Log AI Self-Improve lessons to lessons.json + LESSONS.md
   validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html
-  status [--json]                   Show visual progress status & the next task
+  status [--json]                   Show visual progress status & the next Sub-task
   next [--parallel] [--max 4] [--allow-unspecified-files]
-                                    Get next task or specialist parallel batch with file-lock checks
+                                    Get next Sub-task or specialist parallel batch with file-lock checks
   workers [--roles] [--stale-minutes 20] [--json]
                                     Inspect active/stale/failed subagents or list all 12 specialist roles
-  get <ref> [--json]                Show full details & log of one task
+  get <ref> [--json]                Show full details & log of one Sub-task
   start <ref> [--parallel] [--agent] [--role]
-                                    Mark task 'doing' with specialist role & file-lock verification
-  retry <ref> [--note "..."]        Turn a 'failed' task back to 'doing' & log the fix
-  complete <ref> [--note "..."]     Mark task 'done' & update Roadmap + Board
+                                    Mark Sub-task 'doing' with specialist role & file-lock verification
+  retry <ref> [--note "..."]        Turn a 'failed' Sub-task back to 'doing' & log the fix
+  complete <ref> [--test-proof "..."] [--test-cmd "..."] [--skip-tests --skip-reason "..."] [--note "..."]
+                                    Mark Sub-task 'done' (requires test proof on code layers) & update Roadmap + Board
   fail <ref> "<reason>"             Mark task 'failed' & update Roadmap + Board
   reset <ref> ["reason"] [--yes]    Return task to 'todo' (--yes required if done)
   board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
@@ -1775,11 +1818,31 @@ async function main() {
         });
       }
       break;
+    case "epic":
+      cmdEpic(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      break;
     case "feature":
       cmdFeature(paths, positional[0] || "", flags, { readTasks, saveTasks });
       break;
+    case "story":
+      cmdStory(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      break;
+    case "subtask":
+      cmdSubtask(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      break;
     case "task":
       cmdTask(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      break;
+    case "adr":
+      cmdAdr(paths, positional[0] || "list", flags, {
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "context":
+      cmdContext(paths, positional[0] || "", flags, {
+        readTasks,
+        loadWorkspaceExtras,
+      });
       break;
     case "gate":
       cmdGate(paths, flags, {

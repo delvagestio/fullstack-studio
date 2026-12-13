@@ -26,12 +26,12 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
       <br />
       <strong>Roadmap</strong>
       <br />
-      <sub>Horizontal Feature &times; Phase matrix over a dotted navy canvas with animated flow wires, phase status filters, free drag-and-move, and Auto Align.</sub>
+      <sub>Horizontal Epic &times; Milestone matrix over a dotted workflow canvas with animated flow wires, milestone status filters, free drag-and-move, and Auto Align.</sub>
     </td>
     <td width="33%" valign="top">
-      <a href="./assets/screenshots/02-techstack.png"><img src="./assets/screenshots/02-techstack.png?v=3" alt="Tech Stack tab preview" width="100%" /></a>
+      <a href="./assets/screenshots/02-techstack.png"><img src="./assets/screenshots/02-techstack.png?v=3" alt="Architecture diagram tab preview" width="100%" /></a>
       <br />
-      <strong>Tech Stack</strong>
+      <strong>Architecture</strong>
       <br />
       <sub>Architecture layer node graph with original brand logos, animated connection wires, and plain-language explanations.</sub>
     </td>
@@ -70,17 +70,17 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
 
 ## Features
 
-- **Six-stage workflow:** Planning, Frontend Prototype, Frontend Code, Backend, Integration, Testing, Deploy. Stage guides load on demand to save tokens.
-- **Interactive board (`board.html`):** one offline HTML file with a Dark, Light or System theme.
-  - **Roadmap:** horizontal Feature × Phase swimlane matrix linking features across active phase columns with animated flow wires, `Revision`/`Rev` badges, status filters, free drag and move, Auto Align, and an `Open in PRD` drawer shortcut.
-  - **Tech Stack:** topology-aware architecture node canvas (adapting between `fullstack-server`, `baas-serverless`, `monolith-ssr`, `static-site`, and `local-first`) with 50+ brand icons and plain-language explanations, backed by an 8-preset PRD consultation catalog.
+- **Six-stage workflow:** Planning, Frontend Prototype, Frontend Code, Backend (with early CI/CD setup), Integration, Testing, Deploy. Stage guides load on demand, with explicit fresh-session Context Packs to prevent context poisoning.
+- **Interactive board (`board.html`):** one offline HTML file with a Dark, Light, or System theme unified over a subtle dot-grid workflow canvas and crisp WCAG AA node cards.
+  - **Roadmap:** horizontal Epic × Milestone swimlane matrix linking Epics, User Stories, Sprint 0 foundations, and Sub-tasks across Milestone columns with animated flow wires, `Revision`/`Rev` badges, status filters, free drag and move, Auto Align, and an `Open in PRD` drawer shortcut.
+  - **Architecture:** topology-aware architecture node canvas (adapting between `fullstack-server`, `baas-serverless`, `monolith-ssr`, `static-site`, and `local-first`) with 50+ brand icons and plain-language explanations, backed by an 8-preset PRD consultation catalog and tracked Architecture Decision Records (`ADR`).
   - **ERD:** relationship-colored table cards with plain-language table summaries in `Plain View`, self-relation & parallel multi-relation wire routing, table filters (`All`/`Connected`/`Isolated`), integrity status pill (`erd --check`), baseline SQL DDL preview drawer, table indexes, `ON DELETE` rules, clickable relation jump links, drag and move, Auto Align, and `#cntErd` search hits.
-  - **Kanban & Studio Crew Arena:** Task Created, In Progress, Task Done and Task Failed columns with transition animations, **Studio Crew & Subagent Arena** (compact standby bar that expands automatically when work is active, delegating colored SVG beams from **Studio Coordinator** to 12 distinct interactive animated robot specialists — Frontend, Backend, Full-Stack, Mobile, DevOps/Cloud, QA/Test, AI/ML, Game, Data Analyst, Analytics Engineer, BI Developer, Data Engineer — with click-to-filter Kanban cards, live elapsed timers, >20m stale alerts, full failed-task recovery list, interactive stat filters, worker/type filters, and automatic retry recovery).
-  - **Accessibility, Touch & shadcn/ui Collapsible Contents Panel:** Unified 7-view lifecycle navigation (`PRD` to `Wiki`) with a collapsible Table-of-Contents right sidebar (`Plan` with Documents + ERD + Design Pages, expandable `Tech Stack` breakdown with brand icons, `Roadmap`, `Task Kanban`, and `Deploy`, top `?` shortcuts trigger, and a pinned bottom `Theme` + `Motion` toggle + `Plain View` preferences panel), WCAG AA dark/light/system contrast tokens over a dotted navy canvas, Pointer Events touch panning/pinch-zoom/node-dragging, 44px mobile touch targets with a dismissible mobile drawer scrim, draft-safe SSE updates, and Keyboard Shortcuts (`1`–`7`, `/`, `]`, `Escape`).
+  - **Kanban & Studio Crew Arena:** Sub-task Created, In Progress, Sub-task Done, and Sub-task Failed columns with transition animations, **Studio Crew & Subagent Arena** (compact standby bar that expands automatically when work is active, delegating colored SVG beams from **Studio Coordinator** to 12 distinct interactive animated robot specialists — Frontend, Backend, Full-Stack, Mobile, DevOps/Cloud, QA/Test, AI/ML, Game, Data Analyst, Analytics Engineer, BI Developer, Data Engineer — with click-to-filter Kanban cards, live elapsed timers, >20m stale alerts, full failed-task recovery list, interactive stat filters, worker/type filters, `Tests Verified` / `Sprint 0` badges, and Definition of Done test enforcement).
+  - **Accessibility, Touch & Collapsible Contents Panel:** Unified 7-view lifecycle navigation (`PRD` to `Wiki`, plus `ADR` in Documents) with a collapsible Table-of-Contents right sidebar (`Plan` with PRD + ADR + Codebase Wiki + DESIGN.md + ERD + Design Pages, expandable `Architecture` breakdown with brand icons, `Roadmap`, `Kanban Sub-tasks`, and `Deploy`, top `?` shortcuts trigger, and a pinned bottom `Theme` + `Motion` toggle + `Plain View` preferences panel), WCAG AA dark/light/system contrast tokens over a unified dotted workflow canvas, Pointer Events touch panning/pinch-zoom/node-dragging, 44px mobile touch targets with a dismissible mobile drawer scrim, draft-safe SSE updates, and Keyboard Shortcuts (`1`–`7`, `/`, `]`, `Escape`).
   - **Design:** renders Stitch prototype screens automatically from `.stitch/designs/` with Stitch sync status detection, device filters, `Full Preview` Previous/Next + keyboard navigation, per-screen inline revision notes, visual color swatches with WCAG contrast badges, and an interactive `DESIGN.md` workspace.
-  - PRD and codebase wiki live in a collapsible sidebar with an interactive 7-chapter PRD workspace (sticky Table of Contents, compact dropdown version selector synced directly with the active application version such as `Version 0.2.1`, full-text search highlighting, and inline per-chapter revision notes). The last opened tab is restored on refresh.
+  - PRD, ADRs, and codebase wiki live in a collapsible sidebar with an interactive 7-chapter PRD workspace (sticky Table of Contents, compact dropdown version selector synced directly with the active application version such as `Version 0.2.1`, full-text search highlighting, and inline per-chapter revision notes). The last opened tab is restored on refresh.
   - **Stage 1.6 Business & Anti-Slop `DESIGN.md`:** Generates, revises (`design --revise`), and validates a business-aligned `DESIGN.md` (PRD goals, personas, WCAG 2.1 contrast math, and `miqdadbadjuber/anti-slop` guardrails) before pushing to Google Stitch MCP in Stage 2A.
-  - **Phase & Spec Sync Discipline:** Keeps bug fixes and refinements in their existing feature phase (`kind: "revision"`), advances Roadmap phases only when adding new features, keeps `.studio/PRD.md` + `DESIGN.md` updated on revisions, and updates `.studio/erd.json` whenever database schema changes are required.
+  - **Milestone & Spec Sync Discipline:** Keeps bug fixes and refinements in their existing Epic Milestone (`kind: "revision"`), separates initial setup into `kind: "foundation"`, advances Roadmap Milestones only when adding new Epics, keeps `.studio/PRD.md`, `.studio/adr/`, and `DESIGN.md` updated on revisions, and updates `.studio/erd.json` whenever database schema changes are required.
 - **Parallel subagent dispatch:** `next --parallel` and `start --parallel --agent` run independent tasks concurrently across 2–4 subagents with file-collision guards.
 - **Real-time watch mode (`watch`):** local SSE server (`http://127.0.0.1:4173`) pushes state updates straight to `board.html` so Kanban cards and active subagents update live without refreshing.
 - **Atomic task CLI:** start, complete, fail and retry tasks. A failed task is diagnosed, fixed and moved back to In Progress automatically.
@@ -397,20 +397,22 @@ node ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/s
 | `techstack [--detect \| --sync] [--json]` | Inspect, auto-detect dynamic topology, or sync `.studio/techstack.json` |
 | `erd [--detect \| --sync \| --check [--strict] \| --export-sql [--dialect postgres\|mysql\|sqlite] [--out <file>]]` | Auto-detect/sync Prisma, Drizzle, and SQL schemas, validate PK/FK integrity, or export DDL |
 | `erd add-table` / `erd add-relation` | Add or update ERD tables and relations atomically without hand-editing JSON |
-| `feature add` / `task add` | Add Roadmap features and Kanban tasks atomically with automatic position order |
-| `gate [--stage 2a\|2b\|3\|4\|5\|6] [--skip-ui] [--strict] [--json]` | Evaluate mode-aware and UI-aware 6-stage workflow transition gates |
+| `epic add` / `story add` / `subtask add` (aliases: `feature add`, `task add`) | Add Epics, structured User Stories (with Acceptance Criteria), and Sub-tasks (`feature`/`foundation`/`revision`) atomically |
+| `adr [--init \| add --title "..." --decision "..." \| list]` | Initialize, record, and list Architecture Decision Records (`.studio/adr/` + `.studio/ADR.md`) |
+| `context <subtask-ref\|epic-id> [--out <file>] [--json]` | Export a compact fresh-session Context Pack (`.studio/context/<ref>.md` with PRD, ERD, ADRs, AC, and DoD) |
+| `gate [--stage 2a\|2b\|3\|4\|5\|6] [--skip-ui] [--strict] [--json]` | Evaluate mode-aware and UI-aware 6-stage workflow Quality Gates |
 | `notes [--clear <key> \| --clear-all] [--json]` | Inspect or clear board feedback notes synced two-way from `.studio/notes.json` |
-| `roadmap [--json]` | Sync `ROADMAP.md` (`Feature x Phase Matrix`) and render the board |
+| `roadmap [--json]` | Sync `ROADMAP.md` (`Epic x Milestone Matrix`) and render the board |
 | `board` | Re-render `board.html` |
 | `watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]` | Start, inspect, or stop the live localhost SSE server |
 | `stop [--json]` | Stop the active watch server cleanly and remove `.watch.json` |
 | `doctor [--json]` | Check Node.js, Google Stitch MCP, and `anti-slop` companion skills |
 | `setup [--hook-target antigravity\|cursor\|claude\|codex] [--with-stitch] [--stitch-target antigravity\|cursor\|claude\|codex] [--use-env-ref] [--with-antislop] [--remove] [--hooks-file <path>]` | Merge/remove `SessionStart` hook, configure Stitch MCP, or install `anti-slop` |
 | `validate` / `status [--json]` | Validate and summarize the project |
-| `next [--parallel] [--max 4] [--allow-unspecified-files] [--json]` / `get <ref>` | Pick the next task, a collision-safe parallel batch, or inspect details |
+| `next [--parallel] [--max 4] [--allow-unspecified-files] [--json]` / `get <ref>` | Pick the next Sub-task, a collision-safe parallel batch, or inspect details |
 | `workers [--roles] [--stale-minutes 20] [--json]` | Monitor active/stale/failed subagents or inspect the 12 specialist roles |
-| `start <ref> [--parallel] [--agent "<name>"] [--role "<specialist>"]` | Start a single or parallel specialist subagent task with file-lock guard |
-| `complete` / `fail` / `retry` / `reset <ref>` | Manage task completion and failure recovery |
+| `start <ref> [--parallel] [--agent "<name>"] [--role "<specialist>"]` | Start a single or parallel specialist subagent Sub-task with file-lock guard |
+| `complete <ref> --test-proof "..."` / `fail` / `retry` / `reset <ref>` | Complete Sub-tasks with Definition of Done test verification or manage failure recovery |
 | `lesson add ...` | Record a self-improvement lesson |
 
 ## Repository layout
