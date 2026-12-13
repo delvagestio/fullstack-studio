@@ -1352,7 +1352,7 @@ test("Industry-standard terminology (epic, story, subtask, adr, context), DoD te
     assert.equal(/\bn8n\b/i.test(html), false, "board.html must not contain visible or internal 'n8n' strings");
     assert.ok(html.includes("--bg: #1b1b22;") && html.includes("--accent: #ff6d5a;"));
     assert.ok(html.includes("All Milestones") && html.includes("All Epics"));
-    assert.ok(html.includes("Architecture Decisions (ADR)") && html.includes("ADR-002"));
+    assert.ok(html.includes("ADR Decisions") && html.includes("ADR-002"));
     assert.ok(html.includes(">Architecture</button>") && html.includes("Kanban Sub-tasks"));
     assert.ok(html.includes(".kanban-scroll") && html.includes(".doc-scroll") && html.includes("background-image: radial-gradient"));
   } finally {

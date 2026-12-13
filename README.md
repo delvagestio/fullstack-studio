@@ -22,21 +22,21 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
 <table>
   <tr>
     <td width="33%" valign="top">
-      <a href="./assets/screenshots/01-roadmap.png"><img src="./assets/screenshots/01-roadmap.png?v=3" alt="Roadmap tab preview" width="100%" /></a>
+      <a href="./assets/screenshots/01-roadmap.png"><img src="./assets/screenshots/01-roadmap.png?v=4" alt="Roadmap tab preview" width="100%" /></a>
       <br />
       <strong>Roadmap</strong>
       <br />
       <sub>Horizontal Epic &times; Milestone matrix over a dotted workflow canvas with animated flow wires, milestone status filters, free drag-and-move, and Auto Align.</sub>
     </td>
     <td width="33%" valign="top">
-      <a href="./assets/screenshots/02-techstack.png"><img src="./assets/screenshots/02-techstack.png?v=3" alt="Architecture diagram tab preview" width="100%" /></a>
+      <a href="./assets/screenshots/02-techstack.png"><img src="./assets/screenshots/02-techstack.png?v=4" alt="Architecture diagram tab preview" width="100%" /></a>
       <br />
       <strong>Architecture</strong>
       <br />
       <sub>Architecture layer node graph with original brand logos, animated connection wires, and plain-language explanations.</sub>
     </td>
     <td width="33%" valign="top">
-      <a href="./assets/screenshots/03-erd.png"><img src="./assets/screenshots/03-erd.png?v=3" alt="ERD tab preview" width="100%" /></a>
+      <a href="./assets/screenshots/03-erd.png"><img src="./assets/screenshots/03-erd.png?v=4" alt="ERD tab preview" width="100%" /></a>
       <br />
       <strong>ERD</strong>
       <br />
@@ -45,21 +45,21 @@ Below is a sample showcase of `.studio/board.html` generated from a dummy SaaS p
   </tr>
   <tr>
     <td width="33%" valign="top">
-      <a href="./assets/screenshots/04-kanban.png"><img src="./assets/screenshots/04-kanban.png?v=3" alt="Kanban tab preview" width="100%" /></a>
+      <a href="./assets/screenshots/04-kanban.png"><img src="./assets/screenshots/04-kanban.png?v=4" alt="Kanban tab preview" width="100%" /></a>
       <br />
       <strong>Kanban &amp; Studio Crew Robots</strong>
       <br />
       <sub>Animated Studio Coordinator and specialist robot avatars with live dispatch beams, collapsed icon rail, 4-column Kanban board, and automatic retry recovery.</sub>
     </td>
     <td width="33%" valign="top">
-      <a href="./assets/screenshots/05-design.png"><img src="./assets/screenshots/05-design.png?v=3" alt="Design tab preview" width="100%" /></a>
+      <a href="./assets/screenshots/05-design.png"><img src="./assets/screenshots/05-design.png?v=4" alt="Design tab preview" width="100%" /></a>
       <br />
       <strong>Design (Stitch Prototypes)</strong>
       <br />
       <sub>Automatically renders desktop and mobile Stage 2A Stitch screens from <code>.stitch/designs/</code> alongside full-screen preview and <code>DESIGN.md</code>.</sub>
     </td>
     <td width="33%" valign="top">
-      <a href="./assets/screenshots/06-light-drawer.png"><img src="./assets/screenshots/06-light-drawer.png?v=3" alt="Light theme and PRD versions preview" width="100%" /></a>
+      <a href="./assets/screenshots/06-light-drawer.png"><img src="./assets/screenshots/06-light-drawer.png?v=4" alt="Light theme and PRD versions preview" width="100%" /></a>
       <br />
       <strong>Light Theme &amp; App-Synced PRD</strong>
       <br />

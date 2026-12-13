@@ -294,7 +294,7 @@ ${renderStudioStyles()}
 
     const expandedFeatures = new Set();
     const draftNotesMap = new Map();
-    const tocOpenState = { plan: true, "plan:docs": true, "plan:design": true, techstack: true, deploy: true };
+    const tocOpenState = { plan: true, "plan:docs": true, "plan:design": false, techstack: true, deploy: false };
     let currentView = "roadmap";
     let detailLens = "plain";
     let motionPaused = false;
@@ -3892,8 +3892,8 @@ ${renderStudioStyles()}
                   '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("file") + '</span><span class="toc-label">PRD ' + esc(DATA.project || "App") + '</span></span>' +
                   '<span class="toc-count" id="cntPrd"></span>' +
                 '</button>' +
-                '<button type="button" class="' + leafCls("adr") + '" data-nav="adr"' + (isActiveView("adr") ? ' aria-current="page"' : '') + '>' +
-                  '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("layers") + '</span><span class="toc-label">Architecture Decisions (ADR)</span></span>' +
+                '<button type="button" class="' + leafCls("adr") + '" data-nav="adr" title="Architecture Decision Records (ADR)"' + (isActiveView("adr") ? ' aria-current="page"' : '') + '>' +
+                  '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("layers") + '</span><span class="toc-label">ADR Decisions</span></span>' +
                   '<span class="toc-count" id="cntAdr">0</span>' +
                 '</button>' +
                 '<button type="button" class="' + leafCls("wiki") + '" data-nav="wiki"' + (isActiveView("wiki") ? ' aria-current="page"' : '') + '>' +
