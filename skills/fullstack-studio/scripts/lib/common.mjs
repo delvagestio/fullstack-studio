@@ -164,7 +164,7 @@ const BOOLEAN_FLAGS = new Set([
   "dry-run", "yes", "if-changed", "init", "studio", "outline", "check",
   "history", "versions", "detect", "sync", "roles",
   "allow-unspecified-files", "synced", "use-env-ref", "help", "all", "with-samples", "exclusive",
-  "clear-all",
+  "clear-all", "no-ui", "api-only", "skip-ui", "force",
 ]);
 
 export function sameResolvedPath(a, b) {

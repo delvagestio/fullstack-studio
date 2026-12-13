@@ -2,6 +2,16 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.4.1] - 2026-12-13
+
+### Added
+- **New vs. Existing Project Auto-Detection (`projectType` & `hasUi`):** `studio.mjs init` now detects greenfield vs. brownfield repositories automatically (`--mode new|existing`, `--no-ui`, `--api-only`) and persists `projectType` and `hasUi` in `tasks.json`, `status --json`, and live board payloads.
+- **Mode-Aware & UI-Aware Stage Gates (`lib/gate.mjs`):** `studio.mjs gate` now requires reverse-planning (`summaries.json` + `.studio/wiki/`) on `existing` repositories and cleanly bypasses `DESIGN.md`/Stitch screen blockers for non-UI or backend-only changes (or `--skip-ui`).
+- **Reverse-Engineering for Existing ERD & Design Tokens (`lib/erd.mjs`, `lib/design.mjs`):** Added zero-dependency `studio.mjs erd --detect` / `--sync` (extracting tables, columns, keys, and relations from Prisma, Drizzle, and SQL migration files) and `studio.mjs design --detect` (extracting CSS custom properties, Tailwind hex palettes, and fonts into `design --init`).
+
+### Changed
+- **Stage Workflow Guides (`stage-1-planning.md`, `stage-2-frontend.md`, `stage-3-6-build-ship.md`):** Added pre-edit baseline health check requirements for existing repositories, Stage 2B direct-to-API vs. mock data branching, and Stage 6 incremental `index --if-changed` + `.studio/wiki/` refresh before deployment.
+
 ## [1.4.0] - 2026-12-13
 
 ### Added

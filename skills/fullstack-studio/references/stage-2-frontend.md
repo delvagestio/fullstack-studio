@@ -27,9 +27,11 @@ Build the interface using the **frontend tech stack agreed in Stage 1** (not loc
 1. **Set up the frontend project:** Scaffold or verify the project for the chosen stack (Next.js, Vite + React/Vue/Svelte, Astro, Laravel Blade/Inertia, Nuxt, Flutter, or another stack) and apply the color, typography, and spacing tokens from `DESIGN.md`.
 2. **Build the UI per task (`layer: "frontend"`):**
    - Break the interface into clean, modular components that are responsive on desktop and mobile (optionally applying `responsive-design` and `frontend-tailwind`/`shadcn-ui` when installed).
-   - **Use local mock data only:** Keep sample data in separate mock files that are easy to remove later (for example `src/mocks/`), with a structure (*contract/DTO*) that matches the API design from Stage 1 & Stage 3.
+   - **Data strategy (`new` vs. `existing` project):**
+     - *New project:* Keep sample data in separate local mock files (`src/mocks/`) matching the Stage 1 & Stage 3 API contract, and do **not** create migrations or real server logic yet.
+     - *Existing project:* Connect UI changes directly to existing stable backend API endpoints when available, using isolated mocks only for net-new endpoints not yet built in Stage 3.
    - Include all real UI states: *loading skeleton*, *empty state*, *validation error*, and *success feedback*.
-   - **Do not** create database migrations or real server logic in this stage, so the interface can be tested and revised quickly by the user.
+   - **Do not** run destructive database or auth schema changes from frontend tasks.
 3. **Polish & Visual Audit (optional, depending on user choice):**
    - If the project is a SaaS dashboard or an interactive web app, optionally run `impeccable` (`/impeccable critique`, `polish`, `audit`) if installed, or manually audit layout hierarchy, spacing, and WCAG contrast.
    - If the project is a company profile page or landing page, optionally use `design-taste-frontend` if installed, or manually review typography, media framing, and responsive breakpoints.

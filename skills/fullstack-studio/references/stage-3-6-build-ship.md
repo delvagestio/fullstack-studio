@@ -68,6 +68,7 @@ This rule runs **automatically** in two situations: (a) when a task hits a probl
    Ask in detail where the app will run, then give 2–3 recommended options with cost estimates, ease of maintenance, and scaling readiness (e.g. Vercel + Managed Postgres, Linux VPS + Docker/Dokploy/Coolify on a home server, Cloudflare, or a PaaS such as Railway/Fly.io).
 2. **Pre-Launch Release Checklist:**
    - Make sure the production build is clean with no errors and `.env.example` is complete without any real secret values.
+   - Refresh `.studio/pending.json` and `.studio/summaries.json` incrementally (`node $STUDIO index --if-changed --json`) and update any affected `.studio/wiki/*.md` pages whenever new modules, API routes, or workflows shipped.
    - Review all project `.md` documentation files (`README.md`, `docs/`, `.studio/PRD.md`, `.studio/wiki/`) so they match the actual code (optionally using `repo-docs-audit` if installed; write project `.md` files in professional English if they will be published to GitHub).
    - Make sure no leftover temporary files, mock data, or fake seeds ship in the production build.
 3. **Save to Memory & Git Push:**

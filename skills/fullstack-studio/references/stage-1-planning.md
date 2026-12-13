@@ -2,13 +2,18 @@
 
 Complete all planning gates below in order before writing any feature code. Use `ask_question` or a numbered list that always includes a recommended option, so non-technical users can choose easily.
 
-## 1.1 New Project vs. Existing Project (Two-Pass Scan & Flexible Wiki)
+## 1.1 New Project vs. Existing Project (Auto-Detected Mode, Baseline Health & Reverse Planning)
 
-- **If the project is brand new:** Go straight to the PRD interview and Vibe Pack (steps 1.2–1.4).
-- **If the repository already contains code (Reverse Planning):**
-  1. **Pass 1 (Metadata Scan):** Run `node $STUDIO index --json` to generate `.studio/pending.json`. The script automatically skips `.env*`, secret keys, `node_modules`, `.git`, and build folders.
-  2. **Pass 2 (Summaries in the user's language):** Read the files listed in `pending.json`, then write `.studio/summaries.json` (a flat object keyed by file path, each entry holding a 1–3 sentence `summary` written in the user's language and an optional `sections[]` of key symbols; never store raw code or secrets).
-  3. **Project Wiki (`.studio/wiki/`):** Create 3 core pages by default (`01-repository-overview.md`, `02-app-overview.md`, `03-user-flows.md`). If the user asks for more pages (for example an API module, security architecture, payment schema, or operations guide), create as many additional pages as requested.
+Run `node $STUDIO init --name "<Project Name>"` (pass `--mode new|existing` to override auto-detection, or `--no-ui` / `--api-only` for backend/CLI services without frontend screens).
+
+- **If `projectType` is `new` (Greenfield Project):** Go straight to the PRD interview, 7-layer stack selection, clean ERD creation, and `DESIGN.md` (steps 1.2–1.6).
+- **If `projectType` is `existing` (Existing Repository / Reverse Planning):**
+  1. **Baseline Health Check First:** Run existing `lint`, `typecheck`, `test`, and `build` commands before editing any code so pre-existing failures are recorded separately from new regressions.
+  2. **Pass 1 (Secret-Safe Metadata Scan):** Run `node $STUDIO index --json` to generate `.studio/pending.json`. The script automatically skips `.env*`, `.npmrc`, private keys, `.tfstate`, `*credentials*`, `node_modules`, `.git`, and build folders.
+  3. **Pass 2 (Summaries in the user's language):** Read the files listed in `pending.json`, then write `.studio/summaries.json` (a flat object keyed by file path, each entry holding a 1–3 sentence `summary` written in the user's language and an optional `sections[]` of key symbols; never store raw code or secrets).
+  4. **Project Wiki (`.studio/wiki/`):** Create 3 core pages by default (`01-repository-overview.md`, `02-app-overview.md`, `03-user-flows.md`). Create additional pages if requested.
+  5. **Reverse-Map Architecture, ERD & Theme Tokens:** Run `node $STUDIO techstack --sync`, `node $STUDIO erd --sync` (extracts Prisma, Drizzle, and SQL migration schemas automatically), and `node $STUDIO design --detect` (plus `design --init` or `stitch::extract-design-md` if UI exists) before planning new changes. Record already-shipped features in Phase 1 (`status: "done"`) as the Roadmap baseline, then attach bug fixes (`kind: "revision"`) or new features cleanly without disturbing stable code.
+  6. **Backend-Only / API-Only Changes:** On existing projects where no UI change or screen addition is needed, `gate --stage 2a` / `2b` automatically bypasses Stitch/DESIGN.md blockers (or pass `--skip-ui`).
 
 ## 1.2 Comprehensive 7-Chapter PRD Interview, Check & Revision (`.studio/PRD.md`)
 

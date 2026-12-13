@@ -1,6 +1,106 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join, relative } from "node:path";
 import { failExit, nowIso, printVisualCard, readOptionalJson, RESOURCES_DIR } from "./common.mjs";
+
+function formatTokenName(raw) {
+  return String(raw || "")
+    .replace(/^--+/, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim();
+}
+
+function expandShortHex(hex) {
+  const clean = String(hex || "").trim();
+  if (/^#[0-9a-fA-F]{3}$/.test(clean)) {
+    return `#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`.toUpperCase();
+  }
+  return clean.slice(0, 7).toUpperCase();
+}
+
+/**
+ * Extracts CSS custom-property colors, Tailwind theme colors, and font families from an existing repository.
+ */
+export function detectDesignTokensFromCode(paths) {
+  const candidateDirs = [paths.root];
+  for (const d of ["frontend", "web", "client"]) {
+    const sub = join(paths.root, d);
+    if (existsSync(sub)) candidateDirs.push(sub);
+  }
+  const appsDir = join(paths.root, "apps");
+  if (existsSync(appsDir)) {
+    for (const ent of readdirSync(appsDir, { withFileTypes: true })) {
+      if (ent.isDirectory()) candidateDirs.push(join(appsDir, ent.name));
+    }
+  }
+
+  const cssFiles = ["src/index.css", "src/globals.css", "src/app/globals.css", "app/globals.css", "styles/globals.css", "src/styles.css", "src/App.css", "index.css"];
+  const twFiles = ["tailwind.config.ts", "tailwind.config.js", "tailwind.config.mjs", "tailwind.config.cjs"];
+
+  const sources = [];
+  const colors = [];
+  const seenColorKeys = new Set();
+  const fonts = [];
+  const seenFonts = new Set();
+  const genericFonts = new Set(["sans-serif", "serif", "monospace", "system-ui", "inherit", "initial", "ui-sans-serif", "ui-serif", "ui-monospace"]);
+
+  const pushColor = (name, hex, rel) => {
+    const cleanHex = expandShortHex(hex);
+    if (!/^#[0-9A-F]{6}$/.test(cleanHex)) return;
+    const key = `${name.toLowerCase()}@${cleanHex}`;
+    if (seenColorKeys.has(key) || colors.length >= 12) return;
+    seenColorKeys.add(key);
+    colors.push({ name, hex: cleanHex, role: `Detected from ${rel}` });
+  };
+
+  const pushFont = (rawFontList) => {
+    for (const part of String(rawFontList || "").split(",")) {
+      const clean = part.trim().replace(/^["']|["']$/g, "");
+      if (!clean || clean.startsWith("var(") || genericFonts.has(clean.toLowerCase())) continue;
+      if (!seenFonts.has(clean.toLowerCase())) {
+        seenFonts.add(clean.toLowerCase());
+        fonts.push(clean);
+      }
+      break;
+    }
+  };
+
+  for (const dir of candidateDirs) {
+    for (const relCss of cssFiles) {
+      const full = join(dir, relCss);
+      if (!existsSync(full)) continue;
+      const rel = relative(paths.root, full).replace(/\\/g, "/");
+      sources.push(rel);
+      const raw = readFileSync(full, "utf8").replace(/^\uFEFF/, "");
+      for (const m of raw.matchAll(/--([a-zA-Z0-9_-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\b/g)) {
+        pushColor(formatTokenName(m[1]), m[2], rel);
+      }
+      for (const fm of raw.matchAll(/(?:--font-[a-zA-Z0-9_-]+|font-family)\s*:\s*([^;{}\r\n]+);/gi)) {
+        pushFont(fm[1]);
+      }
+    }
+    for (const relTw of twFiles) {
+      const full = join(dir, relTw);
+      if (!existsSync(full)) continue;
+      const rel = relative(paths.root, full).replace(/\\/g, "/");
+      sources.push(rel);
+      const raw = readFileSync(full, "utf8").replace(/^\uFEFF/, "");
+      for (const m of raw.matchAll(/['"]?([a-zA-Z][a-zA-Z0-9_-]{1,30})['"]?\s*:\s*['"](#[0-9a-fA-F]{3,8})['"]/g)) {
+        pushColor(formatTokenName(m[1]), m[2], rel);
+      }
+      for (const fm of raw.matchAll(/fontFamily[\s\S]{0,200}?:\s*\[([^\]]+)\]/g)) {
+        pushFont(fm[1]);
+      }
+    }
+  }
+
+  return {
+    sources: [...new Set(sources)],
+    colors,
+    fonts,
+    hasPureBlack: colors.some((c) => c.hex === "#000000"),
+  };
+}
 import { parsePrdSections, resolvePrdPath, slugify } from "./prd.mjs";
 
 const DESIGN_SECTIONS = [
@@ -329,6 +429,27 @@ function buildDesignMdFromPrd(paths, projectName) {
     : "# Design System: <Project Name>\n\n## 1. Visual Theme, Atmosphere & Business Purpose\n- **Business & Conversion Goal:** ...\n";
 
   let out = baseTpl.replace(/<Project Name>/g, projectName);
+  const detected = detectDesignTokensFromCode(paths);
+  if (detected.colors.length >= 2) {
+    const tokenLines = detected.colors
+      .map((c) => `- **${c.name}** (\`${c.hex}\`): ${c.role}`)
+      .join("\n");
+    out = out.replace(
+      /(## 2\. Color Palette & Functional Roles[^\r\n]*\r?\n)/,
+      `$1### Detected Existing Theme Tokens\n${tokenLines}\n`,
+    );
+  }
+  if (detected.fonts.length > 0) {
+    out = out.replace(
+      "- **Display & Headings:** ...",
+      `- **Display & Headings:** ${detected.fonts[0]} (auto-detected from codebase)`,
+    );
+    out = out.replace(
+      "- **Body Copy:** ...",
+      `- **Body Copy:** ${detected.fonts[1] || detected.fonts[0]} (minimum \`14px\`/\`1rem\`, line height \`1.55\`, \`65ch\` max measure)`,
+    );
+  }
+
   const prdPath = resolvePrdPath(paths);
   if (prdPath) {
     const prdRaw = readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "");
@@ -421,6 +542,20 @@ export function reviseDesignSection(paths, designPath, options) {
 
 export function cmdDesign(paths, flags, helpers = {}) {
   const existingPath = findDesignMdPath(paths);
+
+  if (flags.detect) {
+    const detected = detectDesignTokensFromCode(paths);
+    if (flags.json) {
+      console.log(JSON.stringify(detected, null, 2));
+      return;
+    }
+    printVisualCard("DESIGN TOKENS DETECTED", `${detected.colors.length} color(s) · ${detected.fonts.length} font(s)`, [
+      `Sources : ${detected.sources.length > 0 ? detected.sources.join(", ") : "None found"}`,
+      ...detected.colors.slice(0, 6).map((c) => `  - ${c.name}: ${c.hex} (${c.role})`),
+      ...(detected.fonts.length > 0 ? [`Fonts   : ${detected.fonts.join(", ")}`] : []),
+    ]);
+    return;
+  }
 
   if (flags.init) {
     const targetPath = flags.studio ? paths.designMdStudio : (existingPath || paths.designMdRoot);

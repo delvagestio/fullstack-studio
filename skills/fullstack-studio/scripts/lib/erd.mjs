@@ -1,8 +1,447 @@
-import { existsSync, writeFileSync } from "node:fs";
-import { ERD_JSON_FILE, failExit, printVisualCard, readJsonObjectSafe, readOptionalJson } from "./common.mjs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { ERD_JSON_FILE, failExit, nowIso, printVisualCard, readJsonObjectSafe, readOptionalJson, writeFileAtomic } from "./common.mjs";
 
 const VALID_CARDINALITIES = new Set(["1:1", "1:N", "M:N"]);
 const VALID_ON_DELETE = new Set(["CASCADE", "RESTRICT", "SET NULL", "NO ACTION"]);
+
+function splitTopLevelCommas(text) {
+  const parts = [];
+  let cur = "";
+  let depth = 0;
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      cur += ch;
+      if (ch === quote && text[i - 1] !== "\\") quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      cur += ch;
+      continue;
+    }
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth > 0) depth--;
+    else if (ch === "," && depth === 0) {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = "";
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur.trim()) parts.push(cur.trim());
+  return parts;
+}
+
+function extractBalancedBlock(text, openBraceIdx) {
+  let depth = 0;
+  for (let i = openBraceIdx; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}") {
+      depth--;
+      if (depth === 0) return text.slice(openBraceIdx + 1, i);
+    }
+  }
+  return "";
+}
+
+function collectCandidateSchemaFiles(rootDir) {
+  const prismaFiles = [];
+  const drizzleFiles = [];
+  const sqlFiles = [];
+
+  const pushIfExists = (arr, absPath) => {
+    if (existsSync(absPath)) arr.push(absPath);
+  };
+
+  for (const rel of ["prisma/schema.prisma", "schema.prisma"]) {
+    pushIfExists(prismaFiles, join(rootDir, rel));
+  }
+  for (const rel of ["src/db/schema.ts", "src/db/schema.js", "db/schema.ts", "db/schema.js", "drizzle/schema.ts", "src/schema.ts"]) {
+    pushIfExists(drizzleFiles, join(rootDir, rel));
+  }
+  for (const subRoot of ["apps", "packages"]) {
+    const subDir = join(rootDir, subRoot);
+    if (!existsSync(subDir)) continue;
+    for (const d of readdirSync(subDir, { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      pushIfExists(prismaFiles, join(subDir, d.name, "prisma", "schema.prisma"));
+      pushIfExists(drizzleFiles, join(subDir, d.name, "src", "db", "schema.ts"));
+      pushIfExists(drizzleFiles, join(subDir, d.name, "db", "schema.ts"));
+    }
+  }
+
+  const walkSql = (dirPath, depth = 0) => {
+    if (!existsSync(dirPath) || depth > 2 || sqlFiles.length >= 30) return;
+    for (const entry of readdirSync(dirPath, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (sqlFiles.length >= 30) break;
+      const full = join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        walkSql(full, depth + 1);
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".sql")) {
+        sqlFiles.push(full);
+      }
+    }
+  };
+  for (const dirName of ["migrations", "prisma/migrations", "supabase/migrations", "drizzle", "db/migrations", "sql"]) {
+    walkSql(join(rootDir, dirName), 0);
+  }
+
+  return {
+    prismaFiles: [...new Set(prismaFiles)],
+    drizzleFiles: [...new Set(drizzleFiles)],
+    sqlFiles: [...new Set(sqlFiles)],
+  };
+}
+
+function parsePrismaSchema(raw, relPath, out) {
+  const providerMatch = /datasource\s+\w+\s*\{[\s\S]*?provider\s*=\s*"([^"]+)"/i.exec(raw);
+  if (providerMatch && !out.engine) {
+    const prov = providerMatch[1].toLowerCase();
+    if (prov.includes("postgres")) out.engine = "PostgreSQL";
+    else if (prov.includes("mysql")) out.engine = "MySQL / MariaDB";
+    else if (prov.includes("sqlite")) out.engine = "SQLite";
+  }
+
+  const modelBlocks = [];
+  const modelHeaderRe = /^model\s+(\w+)\s*\{/gm;
+  let m;
+  while ((m = modelHeaderRe.exec(raw)) !== null) {
+    const braceStart = m.index + m[0].length - 1;
+    const body = extractBalancedBlock(raw, braceStart);
+    const mapMatch = /@@map\(\s*"([^"]+)"\s*\)/.exec(body);
+    modelBlocks.push({
+      modelName: m[1],
+      tableName: mapMatch ? mapMatch[1] : m[1],
+      body,
+    });
+  }
+  const modelToTable = new Map(modelBlocks.map((mb) => [mb.modelName, mb.tableName]));
+
+  for (const mb of modelBlocks) {
+    const columns = [];
+    const relTargets = new Map();
+    const lines = mb.body.split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("//") || line.startsWith("@@")) continue;
+      const relMatch = /^(\w+)\s+(\w+)(?:\[\])?(\?)?\s+.*@relation\(([^)]+)\)/.exec(line);
+      if (relMatch) {
+        const targetTable = modelToTable.get(relMatch[2]) || relMatch[2];
+        const relArgs = relMatch[4];
+        const fieldsMatch = /fields:\s*\[([^\]]+)\]/.exec(relArgs);
+        const refsMatch = /references:\s*\[([^\]]+)\]/.exec(relArgs);
+        const delMatch = /onDelete:\s*(\w+)/.exec(relArgs);
+        if (fieldsMatch && refsMatch) {
+          const fkCols = fieldsMatch[1].split(",").map((s) => s.trim()).filter(Boolean);
+          const refCols = refsMatch[1].split(",").map((s) => s.trim()).filter(Boolean);
+          const onDelete = delMatch ? delMatch[1].toUpperCase().replace("SETNULL", "SET NULL").replace("NOACTION", "NO ACTION") : undefined;
+          fkCols.forEach((fkCol, idx) => {
+            const refCol = refCols[idx] || refCols[0] || "id";
+            relTargets.set(fkCol, { targetTable, refCol, onDelete });
+            out.relations.push({
+              from: targetTable,
+              fromCol: refCol,
+              to: mb.tableName,
+              toCol: fkCol,
+              cardinality: "1:N",
+              label: `${targetTable} -> ${mb.tableName}`,
+              ...(onDelete ? { onDelete } : {}),
+              comment: `Auto-detected Prisma relation in ${relPath}`,
+            });
+          });
+        }
+        continue;
+      }
+
+      const colMatch = /^(\w+)\s+([A-Za-z0-9_]+)(\[\])?(\?)?(.*)$/.exec(line);
+      if (!colMatch) continue;
+      if (colMatch[3] || modelToTable.has(colMatch[2])) continue;
+      const colName = colMatch[1];
+      const prismaType = colMatch[2].toLowerCase();
+      const rest = colMatch[5] || "";
+      const typeMap = {
+        string: "text",
+        int: "integer",
+        bigint: "bigint",
+        float: "real",
+        decimal: "numeric",
+        boolean: "boolean",
+        datetime: "timestamptz",
+        json: "jsonb",
+      };
+      const col = {
+        name: colName,
+        type: typeMap[prismaType] || prismaType,
+        ...(rest.includes("@id") ? { pk: true } : {}),
+        ...(rest.includes("@unique") ? { unique: true } : {}),
+        ...(colMatch[4] ? { nullable: true } : {}),
+        comment: `Auto-detected from ${relPath}`,
+      };
+      columns.push(col);
+    }
+
+    for (const c of columns) {
+      const fkInfo = relTargets.get(c.name);
+      if (fkInfo) {
+        c.fk = `${fkInfo.targetTable}.${fkInfo.refCol}`;
+        if (fkInfo.onDelete) c.onDelete = fkInfo.onDelete;
+      }
+    }
+
+    if (columns.length > 0) {
+      out.tables.push({
+        id: mb.tableName,
+        name: mb.tableName,
+        comment: `Auto-detected model from ${relPath}`,
+        columns,
+      });
+    }
+  }
+}
+
+function parseSqlSchema(raw, relPath, out) {
+  if (!out.engine) {
+    if (/ENGINE\s*=\s*InnoDB|AUTO_INCREMENT/i.test(raw)) out.engine = "MySQL / MariaDB";
+    else if (/AUTOINCREMENT/i.test(raw)) out.engine = "SQLite";
+    else if (/SERIAL|UUID|TIMESTAMPTZ|JSONB/i.test(raw)) out.engine = "PostgreSQL";
+  }
+
+  const clean = raw.replace(/--[^\r\n]*/g, "");
+  const tblRe = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:(?:"?[a-zA-Z0-9_]+"?\.)?["`]?([a-zA-Z0-9_]+)["`]?)\s*\(/gi;
+  let m;
+  while ((m = tblRe.exec(clean)) !== null) {
+    const tName = m[1];
+    let depth = 1;
+    let endIdx = -1;
+    for (let i = m.index + m[0].length; i < clean.length; i++) {
+      if (clean[i] === "(") depth++;
+      else if (clean[i] === ")") {
+        depth--;
+        if (depth === 0) {
+          endIdx = i;
+          break;
+        }
+      }
+    }
+    if (endIdx === -1) continue;
+    const body = clean.slice(m.index + m[0].length, endIdx);
+    const items = splitTopLevelCommas(body);
+    const columns = [];
+    const compositePks = new Set();
+    const tableFks = new Map();
+
+    for (const item of items) {
+      const pkConstraint = /^(?:CONSTRAINT\s+["`]?[a-zA-Z0-9_]+["`]?\s+)?PRIMARY\s+KEY\s*\(([^)]+)\)/i.exec(item);
+      if (pkConstraint) {
+        pkConstraint[1].split(",").forEach((c) => compositePks.add(c.replace(/["`\s]/g, "")));
+        continue;
+      }
+      const fkConstraint = /^(?:CONSTRAINT\s+["`]?[a-zA-Z0-9_]+["`]?\s+)?FOREIGN\s+KEY\s*\(["`]?([a-zA-Z0-9_]+)["`]?\)\s*REFERENCES\s+(?:["`]?[a-zA-Z0-9_]+["`]?\.)?["`]?([a-zA-Z0-9_]+)["`]?\s*\(["`]?([a-zA-Z0-9_]+)["`]?\)(?:\s+ON\s+DELETE\s+(CASCADE|RESTRICT|SET\s+NULL|NO\s+ACTION))?/i.exec(item);
+      if (fkConstraint) {
+        const [, fkCol, refTbl, refCol, onDelete] = fkConstraint;
+        const cleanDel = onDelete ? onDelete.replace(/\s+/g, " ").toUpperCase() : undefined;
+        tableFks.set(fkCol, { refTbl, refCol, onDelete: cleanDel });
+        out.relations.push({
+          from: refTbl,
+          fromCol: refCol,
+          to: tName,
+          toCol: fkCol,
+          cardinality: "1:N",
+          label: `${refTbl} -> ${tName}`,
+          ...(cleanDel ? { onDelete: cleanDel } : {}),
+          comment: `Auto-detected SQL FK in ${relPath}`,
+        });
+        continue;
+      }
+      if (/^(?:CONSTRAINT|UNIQUE|CHECK|INDEX|KEY)\b/i.test(item)) continue;
+
+      const colMatch = /^["`]?([a-zA-Z0-9_]+)["`]?\s+([A-Za-z0-9_]+(?:\([^)]*\))?)(.*)$/i.exec(item);
+      if (!colMatch) continue;
+      const [, colName, colType, rest] = colMatch;
+      const isPk = /\bPRIMARY\s+KEY\b/i.test(rest);
+      const isUnique = /\bUNIQUE\b/i.test(rest);
+      const isNotNull = /\bNOT\s+NULL\b/i.test(rest) || isPk;
+      const inlineRef = /\bREFERENCES\s+(?:["`]?[a-zA-Z0-9_]+["`]?\.)?["`]?([a-zA-Z0-9_]+)["`]?\s*\(["`]?([a-zA-Z0-9_]+)["`]?\)(?:\s+ON\s+DELETE\s+(CASCADE|RESTRICT|SET\s+NULL|NO\s+ACTION))?/i.exec(rest);
+      const col = {
+        name: colName,
+        type: colType.toLowerCase(),
+        ...(isPk ? { pk: true } : {}),
+        ...(isUnique ? { unique: true } : {}),
+        ...(!isNotNull ? { nullable: true } : {}),
+        comment: `Auto-detected from ${relPath}`,
+      };
+      if (inlineRef) {
+        const cleanDel = inlineRef[3] ? inlineRef[3].replace(/\s+/g, " ").toUpperCase() : undefined;
+        col.fk = `${inlineRef[1]}.${inlineRef[2]}`;
+        if (cleanDel) col.onDelete = cleanDel;
+        out.relations.push({
+          from: inlineRef[1],
+          fromCol: inlineRef[2],
+          to: tName,
+          toCol: colName,
+          cardinality: "1:N",
+          label: `${inlineRef[1]} -> ${tName}`,
+          ...(cleanDel ? { onDelete: cleanDel } : {}),
+          comment: `Auto-detected SQL FK in ${relPath}`,
+        });
+      }
+      columns.push(col);
+    }
+
+    for (const c of columns) {
+      if (compositePks.has(c.name)) {
+        c.pk = true;
+        delete c.nullable;
+      }
+      const fkInfo = tableFks.get(c.name);
+      if (fkInfo && !c.fk) {
+        c.fk = `${fkInfo.refTbl}.${fkInfo.refCol}`;
+        if (fkInfo.onDelete) c.onDelete = fkInfo.onDelete;
+      }
+    }
+
+    if (columns.length > 0) {
+      out.tables.push({
+        id: tName,
+        name: tName,
+        comment: `Auto-detected SQL table from ${relPath}`,
+        columns,
+      });
+    }
+  }
+}
+
+function parseDrizzleSchema(raw, relPath, out) {
+  const tblBlocks = [];
+  const drizzleRe = /(?:const\s+(\w+)\s*=\s*)?(pgTable|mysqlTable|sqliteTable)\s*\(\s*["'`]([^"'`]+)["'`]\s*,\s*\{/g;
+  let m;
+  while ((m = drizzleRe.exec(raw)) !== null) {
+    if (!out.engine) {
+      if (m[2] === "pgTable") out.engine = "PostgreSQL";
+      else if (m[2] === "mysqlTable") out.engine = "MySQL / MariaDB";
+      else if (m[2] === "sqliteTable") out.engine = "SQLite";
+    }
+    const braceIdx = m.index + m[0].length - 1;
+    tblBlocks.push({
+      varName: m[1] || m[3],
+      tableName: m[3],
+      body: extractBalancedBlock(raw, braceIdx),
+    });
+  }
+  const varToSqlTable = new Map(tblBlocks.map((tb) => [tb.varName, tb.tableName]));
+
+  for (const tb of tblBlocks) {
+    const columns = [];
+    const lines = tb.body.split(/\r?\n/);
+    for (const line of lines) {
+      const colMatch = /^\s*([a-zA-Z0-9_]+)\s*:\s*(uuid|text|varchar|char|integer|int|bigint|smallint|serial|bigserial|boolean|timestamp|timestamptz|date|numeric|decimal|real|doublePrecision|jsonb|json)\s*\([^)]*\)(.*)$/.exec(line);
+      if (!colMatch) continue;
+      const [, colName, dType, chain] = colMatch;
+      const isPk = /\.primaryKey\s*\(/.test(chain);
+      const isUnique = /\.unique\s*\(/.test(chain);
+      const isNotNull = /\.notNull\s*\(/.test(chain) || isPk;
+      const refMatch = /\.references\s*\(\s*\(\)\s*=>\s*([a-zA-Z0-9_]+)\.([a-zA-Z0-9_]+)/.exec(chain);
+      const delMatch = /onDelete\s*:\s*["'`](cascade|restrict|set null|no action)["'`]/i.exec(chain);
+      const col = {
+        name: colName,
+        type: dType === "doublePrecision" ? "real" : dType,
+        ...(isPk ? { pk: true } : {}),
+        ...(isUnique ? { unique: true } : {}),
+        ...(!isNotNull ? { nullable: true } : {}),
+        comment: `Auto-detected Drizzle column in ${relPath}`,
+      };
+      if (refMatch) {
+        const refTbl = varToSqlTable.get(refMatch[1]) || refMatch[1];
+        const refCol = refMatch[2];
+        const cleanDel = delMatch ? delMatch[1].toUpperCase() : undefined;
+        col.fk = `${refTbl}.${refCol}`;
+        if (cleanDel) col.onDelete = cleanDel;
+        out.relations.push({
+          from: refTbl,
+          fromCol: refCol,
+          to: tb.tableName,
+          toCol: colName,
+          cardinality: "1:N",
+          label: `${refTbl} -> ${tb.tableName}`,
+          ...(cleanDel ? { onDelete: cleanDel } : {}),
+          comment: `Auto-detected Drizzle FK in ${relPath}`,
+        });
+      }
+      columns.push(col);
+    }
+
+    if (columns.length > 0) {
+      out.tables.push({
+        id: tb.tableName,
+        name: tb.tableName,
+        comment: `Auto-detected Drizzle table from ${relPath}`,
+        columns,
+      });
+    }
+  }
+}
+
+/**
+ * Reverse-engineers database tables and relations from Prisma, Drizzle, and SQL migration files.
+ */
+export function detectErdFromCode(paths) {
+  const { prismaFiles, drizzleFiles, sqlFiles } = collectCandidateSchemaFiles(paths.root);
+  const out = { engine: "", engineReason: "", sources: [], tables: [], relations: [] };
+
+  for (const abs of prismaFiles) {
+    const rel = relative(paths.root, abs).replace(/\\/g, "/");
+    out.sources.push(rel);
+    parsePrismaSchema(readFileSync(abs, "utf8").replace(/^\uFEFF/, ""), rel, out);
+  }
+  for (const abs of drizzleFiles) {
+    const rel = relative(paths.root, abs).replace(/\\/g, "/");
+    out.sources.push(rel);
+    parseDrizzleSchema(readFileSync(abs, "utf8").replace(/^\uFEFF/, ""), rel, out);
+  }
+  for (const abs of sqlFiles) {
+    const rel = relative(paths.root, abs).replace(/\\/g, "/");
+    out.sources.push(rel);
+    parseSqlSchema(readFileSync(abs, "utf8").replace(/^\uFEFF/, ""), rel, out);
+  }
+
+  const dedupTables = new Map();
+  for (const t of out.tables) {
+    const key = String(t.name || t.id).toLowerCase();
+    if (!dedupTables.has(key)) {
+      dedupTables.set(key, t);
+    } else {
+      const existing = dedupTables.get(key);
+      const colNames = new Set((existing.columns || []).map((c) => c.name));
+      for (const c of t.columns || []) {
+        if (!colNames.has(c.name)) {
+          existing.columns.push(c);
+          colNames.add(c.name);
+        }
+      }
+    }
+  }
+
+  const relKeySet = new Set();
+  const dedupRelations = [];
+  for (const r of out.relations) {
+    const rk = `${r.from}.${r.fromCol}->${r.to}.${r.toCol}`.toLowerCase();
+    if (!relKeySet.has(rk)) {
+      relKeySet.add(rk);
+      dedupRelations.push(r);
+    }
+  }
+
+  if (!out.engine) out.engine = "PostgreSQL";
+  out.engineReason = out.sources.length > 0
+    ? `Auto-detected from repository schema files (${out.sources.slice(0, 3).join(", ")})`
+    : "No existing Prisma, Drizzle, or SQL schema files were detected.";
+  out.tables = [...dedupTables.values()];
+  out.relations = dedupRelations;
+  return out;
+}
 
 /**
  * Resolves a normalized SQL dialect key from an optional override or engine string.
@@ -335,7 +774,66 @@ export function exportErdSql(erdData, dialectOverride) {
 /**
  * CLI handler for `studio.mjs erd [--check [--strict]] [--export-sql [--dialect <d>] [--out <file>]] [--json]`.
  */
-export function cmdErd(paths, flags) {
+export function cmdErd(paths, flags, helpers = {}) {
+  if (flags.detect || flags.sync) {
+    const detected = detectErdFromCode(paths);
+    let mode = "detected";
+    if (flags.sync) {
+      const current = existsSync(paths.erdJson)
+        ? readOptionalJson(paths.erdJson, { updatedAt: nowIso(), engine: "Not chosen yet", engineReason: "", tables: [], relations: [] })
+        : { updatedAt: nowIso(), engine: "Not chosen yet", engineReason: "", tables: [], relations: [] };
+
+      const existingByName = new Map((current.tables || []).map((t) => [String(t.name || t.id).toLowerCase(), t]));
+      for (const dt of detected.tables) {
+        const key = String(dt.name || dt.id).toLowerCase();
+        const prev = existingByName.get(key);
+        if (!prev) {
+          if (!Array.isArray(current.tables)) current.tables = [];
+          current.tables.push(dt);
+          existingByName.set(key, dt);
+        } else {
+          const prevCols = new Map((prev.columns || []).map((c) => [c.name, c]));
+          for (const dc of dt.columns || []) {
+            const pc = prevCols.get(dc.name);
+            if (!pc) prev.columns.push(dc);
+            else Object.assign(pc, { ...dc, comment: pc.comment || dc.comment });
+          }
+        }
+      }
+
+      const relSeen = new Set((current.relations || []).map((r) => `${r.from}.${r.fromCol}->${r.to}.${r.toCol}`.toLowerCase()));
+      for (const dr of detected.relations) {
+        const rk = `${dr.from}.${dr.fromCol}->${dr.to}.${dr.toCol}`.toLowerCase();
+        if (!relSeen.has(rk)) {
+          if (!Array.isArray(current.relations)) current.relations = [];
+          current.relations.push(dr);
+          relSeen.add(rk);
+        }
+      }
+
+      if (!current.engine || current.engine === "Not chosen yet") current.engine = detected.engine;
+      if (!current.engineReason || current.engineReason.startsWith("Discuss the RDBMS")) current.engineReason = detected.engineReason;
+      current.updatedAt = nowIso();
+      writeFileAtomic(paths.erdJson, JSON.stringify(current, null, 2) + "\n");
+      if (typeof helpers.onChanged === "function") helpers.onChanged();
+      mode = "synced";
+    }
+
+    if (flags.json) {
+      console.log(JSON.stringify({ mode, ...detected }, null, 2));
+      return;
+    }
+    printVisualCard(
+      mode === "synced" ? "ERD SYNCED FROM CODE" : "ERD SCHEMA DETECTED",
+      `${detected.tables.length} table(s) · ${detected.relations.length} relation(s)`,
+      [
+        `Engine  : ${detected.engine}`,
+        `Sources : ${detected.sources.length > 0 ? detected.sources.join(", ") : "None found"}`,
+      ],
+    );
+    return;
+  }
+
   if (!existsSync(paths.erdJson)) {
     failExit(`File ${paths.dirName}/${ERD_JSON_FILE} does not exist yet. Run "init" first.`);
   }

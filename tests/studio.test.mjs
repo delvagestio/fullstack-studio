@@ -325,7 +325,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.4.0");
+    assert.equal(agManifest.version, "1.4.1");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -1095,5 +1095,141 @@ test("Workflow Wave 1 & 2: secret index guard, Stitch object map, fenced PRD, co
     assert.throws(() => runStudio(testDir, ["start", "billing/unspec-b", "--parallel", "--agent", "fe-2"]), /unspecified/i);
   } finally {
     rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("New vs Existing project mode detection, ERD/Design reverse-engineering, and no-UI/backend-only gates", () => {
+  const newDir = makeTempDir("studio-mode-new");
+  const existingDir = makeTempDir("studio-mode-existing");
+  const apiDir = makeTempDir("studio-mode-api");
+  try {
+    // 1. Greenfield empty folder -> auto-detects projectType: "new", hasUi: true
+    runStudio(newDir, ["init", "--name", "Fresh App"]);
+    const newStatus = JSON.parse(runStudio(newDir, ["status", "--json"]));
+    assert.equal(newStatus.projectType, "new");
+    assert.equal(newStatus.hasUi, true);
+
+    // 2. Brownfield existing repo with Prisma + SQL + Drizzle + globals.css
+    mkdirSync(join(existingDir, "prisma"), { recursive: true });
+    mkdirSync(join(existingDir, "migrations"), { recursive: true });
+    mkdirSync(join(existingDir, "src", "db"), { recursive: true });
+    mkdirSync(join(existingDir, "src", "app"), { recursive: true });
+
+    writeFileSync(join(existingDir, "prisma", "schema.prisma"), [
+      'datasource db { provider = "postgresql" }',
+      "model User {",
+      "  id    String @id",
+      "  email String @unique",
+      "}",
+      "model Order {",
+      "  id     String @id",
+      "  userId String",
+      "  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)",
+      "}",
+    ].join("\n"), "utf8");
+
+    writeFileSync(join(existingDir, "migrations", "001_audit.sql"), [
+      "CREATE TABLE audit_logs (",
+      '  "id" uuid PRIMARY KEY,',
+      '  "actor_id" uuid REFERENCES "User" ("id") ON DELETE SET NULL',
+      ");",
+    ].join("\n"), "utf8");
+
+    writeFileSync(join(existingDir, "src", "db", "schema.ts"), [
+      'const usersRef = pgTable("User", { id: uuid("id").primaryKey() });',
+      'export const sessions = pgTable("sessions", {',
+      '  id: uuid("id").primaryKey(),',
+      '  userId: uuid("user_id").notNull().references(() => usersRef.id, { onDelete: "cascade" }),',
+      "});",
+    ].join("\n"), "utf8");
+
+    writeFileSync(join(existingDir, "src", "app", "globals.css"), [
+      ":root {",
+      "  --canvas-bg: #F8FAFC;",
+      "  --primary-ink: #0F172A;",
+      "  --accent-brand: #0F766E;",
+      '  --font-sans: "Plus Jakarta Sans", sans-serif;',
+      "}",
+    ].join("\n"), "utf8");
+
+    runStudio(existingDir, ["init", "--name", "Brownfield SaaS"]);
+    const exStatus = JSON.parse(runStudio(existingDir, ["status", "--json"]));
+    assert.equal(exStatus.projectType, "existing");
+    assert.equal(exStatus.hasUi, true);
+
+    // ERD reverse detection & sync across Prisma, SQL, and Drizzle
+    const erdDetected = JSON.parse(runStudio(existingDir, ["erd", "--detect", "--json"]));
+    assert.equal(erdDetected.engine, "PostgreSQL");
+    const tblNames = erdDetected.tables.map((t) => t.name);
+    assert.ok(tblNames.includes("User") && tblNames.includes("Order") && tblNames.includes("audit_logs") && tblNames.includes("sessions"));
+    assert.ok(erdDetected.relations.some((r) => r.from === "User" && r.to === "Order" && r.onDelete === "CASCADE"));
+
+    runStudio(existingDir, ["erd", "--sync", "--json"]);
+    const syncedErdCheck = JSON.parse(runStudio(existingDir, ["erd", "--check", "--strict", "--json"]));
+    assert.equal(syncedErdCheck.ready, true);
+
+    // Design token reverse detection + enriched design --init
+    const desDetected = JSON.parse(runStudio(existingDir, ["design", "--detect", "--json"]));
+    assert.ok(desDetected.colors.some((c) => c.hex === "#0F766E"));
+    assert.ok(desDetected.fonts.includes("Plus Jakarta Sans"));
+    runStudio(existingDir, ["design", "--init"]);
+    const generatedDesign = readFileSync(join(existingDir, "DESIGN.md"), "utf8");
+    assert.ok(generatedDesign.includes("#0F766E") && generatedDesign.includes("Plus Jakarta Sans"));
+
+    // Existing project stage gate requires wiki + summaries before Stage 2A
+    runStudio(existingDir, ["feature", "add", "--id", "api-fix", "--name", "API Fix", "--phase", "1"]);
+    runStudio(existingDir, ["task", "add", "--ref", "api-fix/endpoint", "--title", "Patch endpoint", "--layer", "backend"]);
+    writeFileSync(join(existingDir, ".studio", "PRD.md"), [
+      "# PRD — Brownfield SaaS",
+      "## 1. Executive Summary & Business Goals",
+      "- API Fix improves invoice endpoint latency under heavy load.",
+      "## 2. Target Users, Personas & Roles",
+      "- Warehouse managers and finance operators.",
+      "## 3. Scope, Business Rules & Non-Goals",
+      "- **Explicit Non-Goals (Out of Scope for This Cycle):** UI redesign out of scope.",
+      "## 4. Functional Requirements & User Flows",
+      "- API Fix processes POST /api/invoices cleanly.",
+      "- [ ] Latency under 120ms p95",
+      "## 5. UX Direction & Visual Design (DESIGN.md -> Stitch)",
+      "- Preserves existing theme.",
+      "## 6. Technical Architecture, Data Model & Security",
+      "- Node.js + PostgreSQL + Drizzle ORM.",
+      "## 7. Release Milestones, Testing & Risks",
+      "- Run baseline regression suite before and after fix.",
+    ].join("\n"), "utf8");
+
+    const blockedGate = JSON.parse(runStudio(existingDir, ["gate", "--stage", "2a", "--json"]));
+    assert.equal(blockedGate.targetGate.ready, false);
+    assert.ok(blockedGate.targetGate.blockers.some((b) => b.includes("wiki")));
+
+    // Once wiki + summaries exist: --skip-ui bypasses unfinished DESIGN.md, and removing DESIGN.md auto-bypasses backend-only existing projects
+    writeFileSync(join(existingDir, ".studio", "wiki", "01-overview.md"), "# Repo Overview\nExpress + PostgreSQL\n", "utf8");
+    runStudio(existingDir, ["index", "--json"]);
+    writeFileSync(join(existingDir, ".studio", "summaries.json"), JSON.stringify({ "src/db/schema.ts": { summary: "Drizzle tables schema." } }), "utf8");
+    const skipUiGate = JSON.parse(runStudio(existingDir, ["gate", "--skip-ui", "--json"]));
+    assert.equal(skipUiGate.needsUiDesign, false);
+    assert.equal(skipUiGate.gates.find((g) => g.id === "2a").ready, true);
+    assert.equal(skipUiGate.gates.find((g) => g.id === "2b").ready, true);
+
+    rmSync(join(existingDir, "DESIGN.md"), { force: true });
+    const passedGate = JSON.parse(runStudio(existingDir, ["gate", "--json"]));
+    assert.equal(passedGate.needsUiDesign, false);
+    assert.equal(passedGate.gates.find((g) => g.id === "2a").ready, true);
+    assert.equal(passedGate.gates.find((g) => g.id === "2b").ready, true);
+
+    // 3. Explicit --no-ui API/CLI service project skips DESIGN.md & Stitch gates
+    runStudio(apiDir, ["init", "--name", "Worker CLI", "--no-ui"]);
+    runStudio(apiDir, ["feature", "add", "--id", "cli", "--name", "Worker CLI", "--phase", "1"]);
+    runStudio(apiDir, ["task", "add", "--ref", "cli/run", "--title", "Run CLI job", "--layer", "backend"]);
+    writeFileSync(join(apiDir, ".studio", "PRD.md"), readFileSync(join(existingDir, ".studio", "PRD.md"), "utf8").replace(/API Fix/g, "Worker CLI"), "utf8");
+    const apiGate = JSON.parse(runStudio(apiDir, ["gate", "--json"]));
+    assert.equal(apiGate.hasUi, false);
+    assert.equal(apiGate.needsUiDesign, false);
+    assert.equal(apiGate.gates.find((g) => g.id === "2a").ready, true);
+    assert.equal(apiGate.gates.find((g) => g.id === "2b").ready, true);
+  } finally {
+    rmSync(newDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    rmSync(existingDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    rmSync(apiDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

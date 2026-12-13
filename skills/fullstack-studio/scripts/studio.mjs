@@ -377,6 +377,8 @@ function writeLessonsMd(paths, lessonsData) {
 function buildLivePayload(paths, data, extras) {
   return {
     project: data.project || basename(paths.root),
+    projectType: data.projectType === "existing" ? "existing" : "new",
+    hasUi: data.hasUi !== false,
     dirName: paths.dirName,
     appVersion: extras.appVersion || "1.0.0",
     updatedAt: data.updatedAt || nowIso(),
@@ -691,8 +693,22 @@ function writeRoadmap(paths, data) {
   writeFileSync(paths.roadmap, lines.join("\n"), "utf8");
 }
 
+const EXISTING_CODE_MARKERS = [
+  "package.json", "Cargo.toml", "pyproject.toml", "go.mod", "pubspec.yaml", "composer.json", "pom.xml",
+  "src", "app", "apps", "packages", "lib", "server", "backend", "frontend", "cmd", "internal", "prisma", "drizzle",
+];
+
+function detectProjectProfile(paths, flags) {
+  const rawMode = typeof flags.mode === "string" ? flags.mode.trim().toLowerCase() : "";
+  const detectedExisting = EXISTING_CODE_MARKERS.some((entry) => existsSync(join(paths.root, entry)));
+  const projectType = rawMode === "existing" || rawMode === "new" ? rawMode : (detectedExisting ? "existing" : "new");
+  const hasUi = !(Boolean(flags["no-ui"]) || Boolean(flags["api-only"]));
+  return { projectType, hasUi };
+}
+
 function cmdInit(paths, flags) {
   const projectName = typeof flags.name === "string" ? flags.name : basename(paths.root);
+  const profile = detectProjectProfile(paths, flags);
   if (!existsSync(paths.dir)) mkdirSync(paths.dir, { recursive: true });
   if (!existsSync(paths.wiki)) mkdirSync(paths.wiki, { recursive: true });
 
@@ -794,6 +810,8 @@ function cmdInit(paths, flags) {
     const initial = {
       version: 2,
       project: projectName,
+      projectType: profile.projectType,
+      hasUi: profile.hasUi,
       executionMode: "checkpoint",
       createdAt: nowIso(),
       updatedAt: nowIso(),
@@ -804,10 +822,13 @@ function cmdInit(paths, flags) {
     saveTasks(paths, initial);
   } else {
     const existing = readTasks(paths);
+    if (!existing.projectType) existing.projectType = profile.projectType;
+    if (existing.hasUi === undefined) existing.hasUi = profile.hasUi;
     writeAllOutputs(paths, existing);
   }
 
   printVisualCard("INIT", `Fullstack Studio ready in ${paths.dirName}/`, [
+    `Mode      : ${profile.projectType} (${profile.projectType === "existing" ? "reverse-planning" : "greenfield"}) | UI: ${profile.hasUi ? "enabled" : "disabled (API/CLI)"}`,
     `PRD       : ${paths.dirName}/${PRD_FILE}`,
     `TechStack : ${paths.dirName}/${TECHSTACK_JSON_FILE}`,
     `ERD       : ${paths.dirName}/${ERD_JSON_FILE} & ${ERD_MD_FILE}`,
@@ -1461,12 +1482,16 @@ function cmdStatus(paths, flags) {
     ? Object.keys(notesRaw.entries).length
     : 0;
 
+  const projectType = data.projectType === "existing" ? "existing" : "new";
+  const hasUi = data.hasUi !== false;
+
   if (flags.json) {
-    console.log(JSON.stringify({ project: data.project, counts, next, indexProgress, notesCount, roadmap: paths.roadmap, boardHtml: paths.boardHtml }, null, 2));
+    console.log(JSON.stringify({ project: data.project, projectType, hasUi, counts, next, indexProgress, notesCount, roadmap: paths.roadmap, boardHtml: paths.boardHtml }, null, 2));
     return;
   }
 
   const lines = [
+    `Mode    : ${projectType} | UI: ${hasUi ? "enabled" : "disabled"}`,
     `Progress: ${renderProgressBar(counts.done, counts.total)}`,
     `Created: ${counts.todo} | In Progress: ${counts.doing} | Done: ${counts.done} | Failed: ${counts.failed}`,
   ];
@@ -1666,22 +1691,22 @@ function printHelp() {
 Usage: node studio.mjs <command> [args] [options]
 
 Commands:
-  init [--name "App"] [--with-samples] [--force]
+  init [--name "App"] [--mode new|existing] [--no-ui | --api-only] [--with-samples] [--force]
                                     Create .studio/ (7-chapter PRD, Tasks, Roadmap, Board, Wiki)
   index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
   prd [--outline | --section <id> | --check [--strict] | --revise <id> [--app-version <ver>] | --add-section <title> | --history | --versions]
                                     Read, audit, version, or revise the 7-chapter PRD to match user requirements
-  design [--init [--studio] | --outline | --revise <id> | --check [--strict] | --history] [--json]
-                                    Generate, revise, or audit an Anti-Slop DESIGN.md before pushing to Stitch MCP
+  design [--detect | --init [--studio] | --outline | --revise <id> | --check [--strict] | --history] [--json]
+                                    Detect existing CSS/Tailwind tokens, or generate/revise/audit DESIGN.md
   techstack [--detect | --sync] [--json]
                                     Show, detect from code/PRD, or sync dynamic Tech Stack topology into techstack.json
-  erd [--check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
-  erd add-table|add-relation ...    Validate/export SQL DDL or mutate .studio/erd.json safely via CLI
+  erd [--detect | --sync | --check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
+  erd add-table|add-relation ...    Detect Prisma/Drizzle/SQL, validate/export DDL, or mutate erd.json safely
   feature add --id <id> --name "<Name>" [--phase <n>] [--sub "a,b"]
   task add --ref <feat/slug> --title "<Title>" [--layer <layer>] [--files "a,b"]
                                     Add features or tasks atomically without hand-editing tasks.json
   roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
-  gate [--stage 2a|2b|3|4|5|6] [--strict] [--json]
+  gate [--stage 2a|2b|3|4|5|6] [--skip-ui] [--strict] [--json]
                                     Check readiness across all 6 workflow transition gates
   notes [--clear <key> | --clear-all] [--json]
                                     Inspect or clear feedback notes synced from board.html (.studio/notes.json)
@@ -1745,7 +1770,9 @@ async function main() {
           onChanged: () => syncBoardIfTasksExist(paths),
         });
       } else {
-        cmdErd(paths, flags);
+        cmdErd(paths, flags, {
+          onChanged: () => syncBoardIfTasksExist(paths),
+        });
       }
       break;
     case "feature":
