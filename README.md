@@ -27,8 +27,6 @@
 <p align="center">
   <img src="https://img.shields.io/badge/version-1.5.0-ff6d5a" alt="Version 1.5.0">
   <img src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=nodedotjs&logoColor=white" alt="Node.js 18 or newer">
-  <img src="https://img.shields.io/badge/dependencies-0-2ea44f" alt="Zero dependencies">
-  <img src="https://img.shields.io/badge/runs-100%25%20offline-555" alt="Runs 100% offline">
   <img src="https://img.shields.io/badge/license-MIT-f0c000" alt="MIT license">
 </p>
 
