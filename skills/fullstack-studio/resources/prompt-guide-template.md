@@ -2,11 +2,11 @@
 
 Use the prompts below in order so the AI agent works cleanly, asks before making major decisions, and always verifies its work.
 
-## Stage 1 — Planning & Locking the Tech Stack
-> "Use the fullstack-studio skill, Stage 1. Please interview me in detail to build a complete PRD, Non-Goals, flow diagrams, and to choose the 7-layer tech stack with your recommendations before creating the Kanban."
+## Stage 1 — Planning, Discovery Interview & Locking Specs
+> "Use the fullstack-studio skill, Stage 1. Run the 5-cluster PRD discovery interview (and confirm my Discovery Brief first), recommend the 7-layer tech stack with ERD and ADRs, run the 4-cluster intensive DESIGN.md interview (including visual references), build the Kanban backlog, and pass Gate 2A before any coding."
 
-## Stage 2A — Frontend Prototype (DESIGN.md -> Stitch)
-> "Enter Stage 2A. Please write DESIGN.md first based on my preferences, ask for my approval, then send it to Stitch MCP to create prototypes of the core screens."
+## Stage 2A — Frontend Prototype (Approved DESIGN.md -> Stitch)
+> "Stage 1 planning and DESIGN.md are approved. Enter Stage 2A: verify DESIGN.md with design --check --strict, push it to Stitch MCP to generate prototypes of the core screens, download all screens into .stitch/designs/, and wait for my visual approval."
 
 ## Stage 2B — Frontend Code (Mock Data)
 > "The Stitch prototype looks right. Enter Stage 2B: install the framework for our chosen tech stack, build all pages with mock data and no backend yet, then stop at a checkpoint so I can review the UI."

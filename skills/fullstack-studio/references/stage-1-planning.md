@@ -1,97 +1,133 @@
-# Stage 1 — Comprehensive Planning (Vibe Pack + Index + Wiki + PRD + 7-Layer Stack + Kanban)
+# Stage 1 — Comprehensive Planning (Phases 1A–1D: Discovery, Architecture, Design & Sign-Off)
 
-Complete all planning gates below in order before writing any feature code. Use `ask_question` or a numbered list that always includes a recommended option, so non-technical users can choose easily.
+**MANDATORY GUARDRAIL:** Never write application or feature code during Stage 1. Complete Phases **1A through 1D** in strict order, obtain explicit user confirmation on the **Discovery Brief** (1A), **Design Direction Summary** (1C), and **Final Stage 1 Plan** (1D), and pass `node $STUDIO gate --stage 2a --strict` before entering Stage 2A or 2B.
 
-## 1.1 New Project vs. Existing Project (Auto-Detected Mode, Baseline Health & Reverse Planning)
+Use `ask_question` or concise numbered choices (2–3 options plus 1 primary recommendation with its reason) so both non-technical and technical users can decide quickly without endless loops.
+
+---
+
+## Phase 1A — Context Scan & Structured Discovery Interview (Core PRD Chapters 1–4 & 7)
+
+### 1A.1 New Project vs. Existing Project (Auto-Detected Mode & Baseline Health)
 
 Run `node $STUDIO init --name "<Project Name>"` (pass `--mode new|existing` to override auto-detection, or `--no-ui` / `--api-only` for backend/CLI services without frontend screens).
 
-- **If `projectType` is `new` (Greenfield Project):** Go straight to the PRD interview, 7-layer stack selection, clean ERD creation, and `DESIGN.md` (steps 1.2–1.6).
+- **If `projectType` is `new` (Greenfield Project):** Proceed directly to the 5-cluster Discovery Interview (`1A.2`).
 - **If `projectType` is `existing` (Existing Repository / Reverse Planning):**
-  1. **Baseline Health Check First:** Run existing `lint`, `typecheck`, `test`, and `build` commands before editing any code so pre-existing failures are recorded separately from new regressions.
-  2. **Pass 1 (Secret-Safe Metadata Scan):** Run `node $STUDIO index --json` to generate `.studio/pending.json`. The script automatically skips `.env*`, `.npmrc`, private keys, `.tfstate`, `*credentials*`, `node_modules`, `.git`, and build folders.
-  3. **Pass 2 (Summaries in the user's language):** Read the files listed in `pending.json`, then write `.studio/summaries.json` (a flat object keyed by file path, each entry holding a 1–3 sentence `summary` written in the user's language and an optional `sections[]` of key symbols; never store raw code or secrets).
-  4. **Project Wiki (`.studio/wiki/`):** Create 3 core pages by default (`01-repository-overview.md`, `02-app-overview.md`, `03-user-flows.md`). Create additional pages if requested.
-  5. **Reverse-Map Architecture, ERD & Theme Tokens:** Run `node $STUDIO techstack --sync`, `node $STUDIO erd --sync` (extracts Prisma, Drizzle, and SQL migration schemas automatically), and `node $STUDIO design --detect` (plus `design --init` or `stitch::extract-design-md` if UI exists) before planning new changes. Record already-shipped features in Phase 1 (`status: "done"`) as the Roadmap baseline, then attach bug fixes (`kind: "revision"`) or new features cleanly without disturbing stable code.
+  1. **Baseline Health Check First:** Run existing `lint`, `typecheck`, `test`, and `build` commands before planning changes so pre-existing failures are recorded separately from new regressions.
+  2. **Pass 1 (Secret-Safe Metadata Scan):** Run `node $STUDIO index --json` to generate `.studio/pending.json`. The indexer automatically skips `.env*`, `.npmrc`, private keys, `.tfstate`, `*credentials*`, `node_modules`, `.git`, and build folders.
+  3. **Pass 2 (Summaries in the User's Language):** Read the files listed in `pending.json`, then write `.studio/summaries.json` (a flat object keyed by file path, each entry holding a 1–3 sentence `summary` in the user's language and an optional `sections[]` of key symbols; never store raw code or secrets).
+  4. **Project Wiki (`.studio/wiki/`):** Create 3 core pages by default (`01-repository-overview.md`, `02-app-overview.md`, `03-user-flows.md`), adding extra pages if needed.
+  5. **Reverse-Map Architecture, ERD & Theme Tokens:** Run `node $STUDIO techstack --sync`, `node $STUDIO erd --sync` (extracts Prisma, Drizzle, and SQL migration schemas automatically), and `node $STUDIO design --detect` (plus `design --init` or `stitch::extract-design-md` if UI exists) before planning changes. Record already-shipped features in Phase 1 (`status: "done"`) as the Roadmap baseline.
   6. **Backend-Only / API-Only Changes:** On existing projects where no UI change or screen addition is needed, `gate --stage 2a` / `2b` automatically bypasses Stitch/DESIGN.md blockers (or pass `--skip-ui`).
 
-## 1.2 Comprehensive 7-Chapter PRD Interview, Check & Revision (`.studio/PRD.md`)
+### 1A.2 Structured PRD Discovery Interview Protocol (`.studio/PRD.md`)
 
-Use [resources/prd-template.md](../resources/prd-template.md) as the 7-chapter product & software requirements structure (`1. Executive Summary & Business Goals` through `7. Release Milestones, Testing & Risks`, mapped to common requirements engineering practices), adding custom chapters (`8+`) only when extra regulatory, reporting, or integration flows require them. Always ask the user in-depth questions (`ask_question` or structured multiple-choice prompts, optionally using a `grilling` skill if installed) until every aspect is clear:
+Draft [resources/prd-template.md](../resources/prd-template.md) Chapters **1–4 and 7** first (Chapters **6** and **5** are completed after dedicated consultations in Phases **1B** and **1C**). Follow the calibrated interview cadence below (optionally using a `grilling` skill if installed):
 
-1. Background & business opportunity (why now), executive summary, core problem, measurable KPIs, and key glossary terms.
-2. User personas, roles, and access permissions matrix.
-3. In-scope MVP boundaries, business rules, **Explicit Non-Goals (what is intentionally NOT built yet)**, **Assumptions, Constraints & Dependencies**, and **Open Questions** (`[OQ-1]` with owner and target).
-4. Feature details per scenario (*"User taps X -> system does Y"*), edge cases, API contracts, and stable-ID acceptance criteria (`- [ ] \`F1-AC1\` ...`).
-5. UX direction & visual prototype plan (`DESIGN.md` -> Stitch screens).
-6. 7-layer technical architecture, main data entities, authentication, integrations, and **Measurable Non-Functional Requirements** (latency, security/privacy, uptime, WCAG accessibility).
-7. Release milestones, verification gates, and operational risks.
+#### Track A — New Projects & Major Epics (5 Mandatory Clusters, 3–5 Rounds, 2–3 Questions/Round)
 
-- **PRD Completeness Audit & User Revision Loop:**
-- Run `node $STUDIO prd --check` (or `--strict` and `node $STUDIO gate --stage 2a --strict` before leaving Stage 1) to verify all 7 PRD chapters, Non-Goals, Chapter 4 acceptance criteria, resolved Chapter 3 Open Questions, measurable Non-Functional Requirements when declared, zero unresolved `...` / `TBD` placeholders, and advisories for missing rigor sections, missing AC IDs, or vague unmeasured criteria.
-- Apply user-requested edits cleanly with `node $STUDIO prd --revise <chapter|slug> --content "..." [--title "..."] [--note "..."]` or add extra sections with `node $STUDIO prd --add-section "<Title>" --content "..."`, and review past changes via `node $STUDIO prd --history`. Users can also open the interactive **PRD** view in `.studio/board.html` to browse the Table of Contents, switch snapshots from the compact app-synced PRD version dropdown, search across chapters, and save inline revision notes directly per chapter (synced automatically into `.studio/notes.json` when Live Watch is active; inspect with `node $STUDIO notes`).
+Ask 2–3 focused questions per turn with 2–3 options and 1 recommendation until all 5 clusters are clear:
 
-When executing tasks later, read the PRD in a token-efficient way using:
-- `node $STUDIO prd --outline` to list chapters and character counts.
-- `node $STUDIO prd --section <number|slug>` to read only the relevant chapter.
+- **Cluster 1 — Purpose, Background & Success Metrics:** Why is this app needed now, what core pain point does it solve, who are the primary users and admin roles, and what 2–4 measurable KPIs define success?
+- **Cluster 2 — MVP Scope, Explicit Non-Goals & Dependencies:** Which capabilities ship in MVP vs. stay intentionally out of scope (`Non-Goals`), and what business assumptions, compliance rules, or third-party dependencies exist?
+- **Cluster 3 — Core User Flows, Rules & Open Questions:** Step-by-step journeys per feature (*"User taps X -> system does Y"*), error/edge cases, role permissions matrix, stable AC IDs (`F1-AC1`), and unresolved decisions tracked under **Open Questions** (`[OQ-1]` with owner and target).
+- **Cluster 4 — Measurable Quality & Security Targets:** Expected user volume/concurrency, target API latency, data sensitivity/privacy rules, uptime/backup needs, and primary user devices.
+- **Cluster 5 — Stop Rule & Discovery Brief Confirmation:** As soon as Clusters 1–4 are clear, **stop interviewing** and present a concise **1-page Discovery Brief** summarizing purpose, personas, MVP vs. Non-Goals, main flows, and measurable NFR targets. Ask the user to confirm or adjust before writing `.studio/PRD.md` (Chapters 1–4 & 7, leaving explicit `[OQ-x]` items only for genuinely pending stakeholder answers).
 
-- **Context Boundary (Recommended):** After the user approves `.studio/PRD.md`, start a fresh AI session (or compact context) with the approved PRD as input before Architecture, ERD, ADR, and Backlog design so long brainstorming does not cause context poisoning.
+#### Track B — Existing Projects: Small Features & Bug Fixes (2-Cluster Fast-Track)
 
-## 1.3 Architecture & 7-Layer Stack Consultation (Always Ask and Recommend)
+For scoped additions or bug fixes in an existing repository, avoid a multi-hour interview and run 2 focused rounds:
 
-Before locking the architecture spec, consult [resources/techstack-presets.md](../resources/techstack-presets.md) to offer **2–3 tailored end-to-end combinations** (from Frontend through Deploy) along with mix-and-match options across all 7 components. Include pros, cons, estimated operating cost, and one primary recommendation:
+- **Cluster 1 — Goal, Behavior & Verification:** Exact problem/feature goal, expected behavior step by step, edge cases, and stable-ID acceptance criteria (`F1-AC1`).
+- **Cluster 2 — Existing System Impact & Confirmation:** Affected existing screens, tables, or API routes, plus any Non-Goals; present a brief summary for confirmation before updating `.studio/PRD.md` via `node $STUDIO prd --revise`.
 
-1. **Frontend:** UI framework & styling (e.g. Next.js, Vite + React/Vue/Svelte, Astro, React Native/Flutter, etc.).
-2. **Backend:** Runtime & server-logic framework (e.g. Next.js Route Handlers/Server Actions, Express/Hono/Fastify, Laravel, Go/Rust, or a BaaS such as Supabase).
-3. **Database & ORM:** Primary storage & data-access tooling (e.g. PostgreSQL + Drizzle/Prisma, SQLite/LibSQL, MySQL, etc.; give a clear reason when choosing a non-RDBMS).
-4. **Backend API Layer:** Data communication style (e.g. REST JSON, end-to-end type-safe tRPC, GraphQL, or Server Actions).
-5. **Frontend & Backend Integration:** How the UI connects to the API (e.g. TanStack Query, SDK/OpenAPI client generator, tRPC client, fetch + shared Zod schemas).
-6. **Testing:** Automated testing & QA strategy (e.g. Vitest/Jest + Playwright/agent-browser, plus optional `k6` load testing & a basic pentest).
-7. **Deploy & Hosting:** Release target (e.g. Linux VPS/Docker + reverse proxy, Vercel/Cloudflare, Coolify/Dokploy on a home server, or a managed PaaS).
+#### PRD Revision & Token-Efficient Reading
 
-## 1.3A Non-Tech-Friendly RDBMS Selection Guide
+- Inspect existing chapters cheaply via `node $STUDIO prd --outline` and `node $STUDIO prd --section <number|slug>`.
+- Apply revisions cleanly via `node $STUDIO prd --revise <chapter|slug> --content "..." [--title "..."] [--note "..."]` or add custom chapters (`8+`) via `node $STUDIO prd --add-section "<Title>" --content "..."`. Review history with `node $STUDIO prd --history`, or inspect inline chapter feedback saved in `.studio/board.html` via `node $STUDIO notes`.
 
-When helping the user choose a database for item 3 above, ask 4 simple questions: (1) does the data involve transactions and relations between tables, such as users, stock, orders, or payments? (2) where will the app be hosted? (3) how much initial traffic is expected? (4) what is the main backend stack?
+---
+
+## Phase 1B — Architecture, Uniform 7-Layer Stack, Commented ERD & ADRs (Completes PRD Chapter 6)
+
+After the Discovery Brief and core PRD Chapters 1–4 & 7 are confirmed, consult on technical architecture and data storage so PRD Chapter 6 reflects real agreed decisions rather than guesses:
+
+### 1B.1 Uniform 7-Layer Tech Stack Consultation
+
+Consult [resources/techstack-presets.md](../resources/techstack-presets.md) to present **2–3 tailored end-to-end presets** (with pros, cons, estimated operating cost, and 1 primary recommendation) or mix and match across the exact 7 layers used in `techstack-presets.md`:
+
+1. **Frontend:** UI framework & styling (e.g., Next.js, Vite + React/Vue/Svelte, Astro, React Native/Flutter, Chrome Extension MV3).
+2. **Backend:** Server runtime & framework (e.g., Next.js Route Handlers/Hono/NestJS, Go, Rust, Python FastAPI/Django, Laravel, or Supabase/Firebase BaaS).
+3. **Database & Cache:** Primary storage, ORM, cache/queue, and media store (e.g., PostgreSQL + Drizzle/Prisma + Redis + S3/R2; state an explicit reason when picking non-RDBMS).
+4. **API Contract:** Data transport & schema contract (e.g., REST OpenAPI + JSON, tRPC, GraphQL, Server Actions/Inertia).
+5. **Frontend Integration:** Client data layer (e.g., TanStack Query + typed fetch, OpenAPI generated client, tRPC client).
+6. **Auth & Validation:** Authentication & input validation (e.g., HttpOnly cookie sessions + Argon2id + RBAC + Zod/Pydantic).
+7. **Testing & Deploy:** Automated QA & release target (e.g., Vitest/Pytest + Playwright/`agent-browser` + optional `k6`; Docker + Coolify/Dokploy VPS, Vercel, Cloudflare, or Railway/Fly.io).
+
+#### Non-Tech-Friendly RDBMS Selection Guide (Layer 3)
+
+Ask 4 simple questions before picking the database: (1) does the data involve transactions and relations between tables such as users, stock, orders, or payments? (2) where will the app be hosted? (3) how much initial traffic is expected? (4) what is the main backend stack?
 
 | Option | Best For | Key Strengths | Notes |
 | --- | --- | --- | --- |
-| **PostgreSQL** *(Primary Recommendation)* | Web/SaaS apps, warehouses, point of sale, strict access control, AI/search features. | Strongest relational integrity, feature-rich, supports JSONB columns when flexible data is needed. | A safe long-term choice for Next.js, Node.js, Go, and Docker home servers. |
-| **MySQL / MariaDB** | Laravel/PHP business systems, classic online stores, shared hosting. | Lightweight, widely known, with broad VPS/cPanel panel support. | Ideal when the backend stack uses Laravel or an existing server already runs MariaDB. |
-| **SQLite / LibSQL** | Local apps, browser extensions, personal tools, or early-traffic MVPs. | A single file with no separate DB server to install, fast, very easy backups. | Less suitable when many different servers write heavily at the same time. |
-| **NoSQL (MongoDB / Firebase)** | Free-form logs, temporary chat sessions, data without a fixed column shape. | Flexible, with no rigid schema up front. | Not recommended for financial/stock data because of the risk of orphaned or out-of-sync records. |
+| **PostgreSQL** *(Primary Recommendation)* | Web/SaaS apps, warehouses, point of sale, strict access control, AI/search features. | Strongest relational integrity, feature-rich, supports JSONB columns when flexible data is needed. | Safe long-term choice for Next.js, Node.js, Go, Python, and Docker servers. |
+| **MySQL / MariaDB** | Laravel/PHP business systems, classic online stores, shared hosting. | Lightweight, widely known, with broad VPS/cPanel support. | Ideal when the backend stack uses Laravel or an existing server runs MariaDB. |
+| **SQLite / LibSQL** | Local apps, browser extensions, personal tools, or early-traffic MVPs. | Single file with no separate DB server, fast, simple backups. | Less suitable when many separate servers write heavily at the same time. |
+| **NoSQL (MongoDB / Firebase)** | Free-form logs, temporary chat sessions, unfixed shapes. | Flexible without an upfront rigid schema. | Not recommended for financial or stock ledgers due to orphan/sync risk. |
 
-## 1.3B Architecture Decision Records (ADRs in `.studio/adr/`)
+### 1B.2 Architecture Decision Records (`.studio/adr/`)
 
-After agreeing on runtime, framework, database engine, and authentication approach, run `node $STUDIO adr --init` and record every non-trivial technical decision via `node $STUDIO adr add --title "<Title>" --context "..." --decision "..." --consequences "..."`:
-- Each ADR explains *why* a choice was made, what alternatives were considered, and expected trade-offs.
-- Records sync automatically into `.studio/ADR.md` and appear under `Plan -> Documents -> Architecture Decisions (ADR)` inside `.studio/board.html`.
+Once runtime, framework, database engine, and authentication are chosen, run `node $STUDIO adr --init` and log each non-trivial architectural trade-off via `node $STUDIO adr add --title "<Title>" --context "..." --decision "..." --consequences "..."`. Records sync automatically to `.studio/ADR.md` and `Plan -> Documents -> ADR Decisions` in `.studio/board.html`.
 
-## 1.4 Vibe Pack, Architecture Map, & Commented ERD
+### 1B.3 Architecture Map (`.studio/techstack.json`) & Commented ERD (`.studio/erd.json`)
 
-Complete the supporting project documents and interactive visual diagrams so they are published to `.studio/board.html`:
+1. **Tech Stack Map (`.studio/techstack.json`):** Compose or detect layers with brand icons and dynamic topology (`fullstack-server`, `baas-serverless`, `monolith-ssr`, `static-site`, or `local-first`) following [resources/techstack-schema.json](../resources/techstack-schema.json). Run `node $STUDIO techstack --detect` / `node $STUDIO techstack --sync` to extract versions from local manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, `pubspec.yaml`, `pom.xml`, `composer.json`), `erd.json`, and `PRD.md`.
+2. **Commented RDBMS ERD (`.studio/erd.json` -> `.studio/ERD.md`):** Follow [resources/erd-schema.json](../resources/erd-schema.json) (`engine`, `engineReason`, `tables[]` with `pk`/`fk`/`unique` columns, and `relations[]` `1:1`/`1:N`/`M:N`). **A plain-language `comment` is required on every table, column, and relation** before writing migrations. Verify integrity with `node $STUDIO erd --check --strict`.
+3. **Sync PRD Chapter 6:** Run `node $STUDIO prd --revise 6` to record the finalized 7-layer stack, main data entities, auth strategy, and measurable **Non-Functional Requirements (NFRs)** in `.studio/PRD.md`.
 
-1. **`docs/feature-map.md`** using [resources/feature-map-template.md](../resources/feature-map-template.md).
-2. **`docs/prompt-guide.md`** using [resources/prompt-guide-template.md](../resources/prompt-guide-template.md).
-3. **Root contract (`AGENTS.md` or `GEMINI.md`, target <= 120 lines):** Respect any contract file that already exists in the repository root (do not create a new `AGENTS.md`/`CLAUDE.md` if the repository already locks `GEMINI.md`). Use the structure in [resources/agents-template.md](../resources/agents-template.md).
-4. **Tech Stack Map (`.studio/techstack.json`):** Compose or adjust the technology layer summary using the [resources/techstack-schema.json](../resources/techstack-schema.json) format, including an icon for each tool and dynamic topology connections aligned with the project's real architecture (`fullstack-server`, `baas-serverless`, `monolith-ssr`, `static-site`, or `local-first`). Run `node $STUDIO techstack --detect` (or `node $STUDIO techstack --sync` to persist) to automatically extract versions, icons, and architecture nodes from local manifests (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, `pubspec.yaml`, `pom.xml`, `composer.json`), `erd.json`, and `PRD.md`.
-5. **RDBMS ERD design (`.studio/erd.json` -> `.studio/ERD.md`):** Follow the [resources/erd-schema.json](../resources/erd-schema.json) format. Include `engine` and `engineReason`, the `tables[]` list with `pk`/`fk`/`unique` columns, and `relations[]` (`1:1`, `1:N`, `M:N`). **A plain-language `comment` is required on every table, column, and relation** before creating migrations or backend code.
+---
 
-## 1.5 Atomic Kanban Breakdown (Epics, User Stories, Sub-tasks) & Synced Roadmap
+## Phase 1C — Intensive Design Interview & Anti-Slop `DESIGN.md` (Completes PRD Chapter 5)
 
-1. Initialize `.studio/` with `node $STUDIO init --name "<Project Name>"` if it does not exist yet (creates clean empty `techstack.json` and `erd.json` by default).
-2. Break the approved PRD into industry-standard work items without hand-editing JSON arrays:
-   - **Epics (`epic add`):** Broad business capabilities assigned to a target Milestone (`--milestone <n>`, stored internally as `phase`).
-   - **User Stories (`story add`):** User-facing slices written as *"As a [role], I want [action], so that [benefit]"* with explicit Acceptance Criteria (`--ac "c1|c2"`).
-   - **Sprint 0 / Foundation vs. Feature Sub-tasks (`subtask add`):** Separate initial project setup, CI/CD, and base table creation into `--kind foundation` Sub-tasks instead of mixing repository bootstrap steps inside user-facing Stories. Declare exact `files[]`, `--layer` (`prototype -> frontend -> backend -> integration -> testing -> deploy`), and `--ac` on every Sub-task.
-3. If the project already has `done` Sub-tasks, keep them. Do not delete or reset them without confirmation. **Roadmap Milestone & Revision Discipline:** Never create a new Milestone solely for revisions, bug fixes, or polish tweaks; attach `"kind": "revision"` Sub-tasks to the existing Epic's Milestone and open a new Milestone only for new Epics. Whenever an Epic or revision changes behavior, UI, architecture, or schema, also update `.studio/PRD.md` (`prd --revise`), `DESIGN.md` (`design --revise`), `.studio/adr/`, and `.studio/erd.json`.
-4. Run `node $STUDIO erd --check --strict`, `node $STUDIO validate`, `node $STUDIO gate --stage 2a --strict`, then `node $STUDIO roadmap` and `node $STUDIO status` to sync `.studio/ROADMAP.md`, `.studio/ERD.md`, `.studio/BOARD.md`, `.studio/ADR.md`, and `.studio/board.html`.
-5. **Fresh-Session Execution Prep:** Export a compact Context Pack (`node $STUDIO context <subtask-ref|epic-id>`) for each upcoming User Story or Milestone slice, then open a clean session (or dispatch a subagent) after Planning completes.
+Skip Phase 1C only for `--no-ui` / `--api-only` services or existing-project changes with zero UI edits.
 
-## 1.6 Anti-Slop & Business-Aligned `DESIGN.md` Generation (Ready for Stitch MCP Push)
+1. **Preflight & Initialize:** Run `node $STUDIO doctor` and `node $STUDIO design --init` (on existing UI codebases, run `node $STUDIO design --detect` first so detected CSS/Tailwind colors and fonts populate `DESIGN.md`, or use `stitch::extract-design-md` if installed).
+2. **Mandatory 4-Cluster Intensive Design Interview (2–3 Rounds, 2–3 Questions/Round):**
+   Never keep default template colors or generic screen descriptions without asking the user first. Interview across all 4 clusters:
+   - **Cluster 1 — Visual References, Anti-References & Brand Mood:** Ask for 1–2 real sites or apps the user likes (and *why*—layout, density, typography, or tone), styles/clichés to explicitly avoid (*Anti-References*), product personality, and **Default Theme Mode** (`Light`, `Dark`, or `System` + toggle policy).
+   - **Cluster 2 — Palette, Typography & Component Language:** Confirm a deliberate accent hex (never blindly keep the default `#0F766E` / `#F8FAFC` starter palette unless the user intentionally picks it), heading/body typeface pairing, calibrated taste dials (`Density 1-10`, `Variance 1-10`, `Motion 1-10`), border radius/elevation style, and UI copy tone.
+   - **Cluster 3 — Device & Real-World Usage Context:** Confirm target frames (`DESKTOP`, `MOBILE`, `TABLET`), field vs. desk ergonomics (lighting, one-handed tap frequency, glanceability), WCAG AA contrast (`>= 4.5:1`), `44px` tap targets, and `prefers-reduced-motion` rules.
+   - **Cluster 4 — Core Screen Priority & Summary Confirmation:** For each core screen from PRD Chapter 4, confirm what metric/info must appear at first glance, the single primary CTA, and required `loading`/`empty`/`error` states. Present a concise **Design Direction Summary** for user approval before finalizing `DESIGN.md`.
+3. **Author & Verify Anti-Slop `DESIGN.md`:**
+   Fill all 8 sections of [resources/design-md-template.md](../resources/design-md-template.md) (including `Visual References (Likes)`, `Anti-References (Dislikes)`, `Device & Real-World Context`, and `Default Theme Mode`). Apply `miqdadbadjuber/anti-slop` companion skills and optional `taste-design` when installed—otherwise apply the built-in anti-slop & WCAG AA contrast rules. Replace every placeholder and generic scaffold screen sentence, then run `node $STUDIO design --check --strict` until it passes with zero errors, zero warnings, and zero uncustomized template defaults.
+4. **Sync PRD Chapter 5 (`DESIGN.md` = Single Source of Truth):**
+   Run `node $STUDIO prd --revise 5` so PRD Chapter 5 captures only the high-level UX direction and core Stitch screen list, keeping `DESIGN.md` as the single source of truth for colors, typography, spacing, components, and motion.
 
-Before finishing Planning and moving to Stage 2A, generate an anti-slop, business-aligned `DESIGN.md` contract matching Chapters 1, 2, and 5 of the PRD so Google Stitch produces cohesive, high-trust interfaces:
+---
 
-1. **Scaffold from PRD & check companion skills:** Run `node $STUDIO doctor` and `node $STUDIO design --init` (creates `DESIGN.md` in the project root from [resources/design-md-template.md](../resources/design-md-template.md) with PRD screen headings pre-filled).
-2. **Apply Business & Anti-Slop Design Direction:** Confirm business conversion/operational goal, target persona fit, trust signals, visual mood, primary color accent, typography pairing, and target device frames (`DESKTOP`, `MOBILE`, `TABLET`) with the user. Apply `miqdadbadjuber/anti-slop` companion skills (`antislop`, `antislop-ui`, `antislop-human`, `antislop-layoutmobile`, `antislop-copywriting`) and optional `taste-design` when installed — otherwise follow the built-in business & anti-slop guardrails inside [resources/design-md-template.md](../resources/design-md-template.md) (no `#000000` pure black, no em dashes in UI copy, no generic AI neon gradients, no invented metrics or filler copy, mathematical WCAG AA `>= 4.5:1` ink/background contrast, `>= 44px` tap targets, single-column collapse below `768px`, and explicit `loading`/`empty`/`error` states).
-3. **Verify Anti-Slop & Contrast Readiness:** Run `node $STUDIO design --check --strict` until all 8 sections, business purpose, hex color tokens, mathematical WCAG contrast pairs, and screen inventory pass with zero placeholders or slop violations, then run `node $STUDIO board` so `DESIGN.md`, color swatches, and its audit score appear in `.studio/board.html`.
-4. Offer to let the user open `.studio/board.html` in a browser, review the PRD, Tech Stack, ERD, and `DESIGN.md` Design System tab, or send corrections before Stage 2A pushes `DESIGN.md` to Stitch MCP.
+## Phase 1D — Vibe Pack, Atomic Backlog, Final Stage 1 Gate & User Sign-Off
+
+Now that PRD (all 7 chapters), tech stack, ERD, ADRs, and `DESIGN.md` are all finalized and synchronized, finish planning and verify the Stage 2A gate:
+
+1. **Complete Vibe Pack Documents:**
+   - **`docs/feature-map.md`** using [resources/feature-map-template.md](../resources/feature-map-template.md).
+   - **`docs/prompt-guide.md`** using [resources/prompt-guide-template.md](../resources/prompt-guide-template.md).
+   - **Root contract (`AGENTS.md` or existing `GEMINI.md`, target <= 120 lines):** Respect whichever contract file already exists in the repository root (do not create `AGENTS.md`/`CLAUDE.md` if `GEMINI.md` is already locked), using [resources/agents-template.md](../resources/agents-template.md).
+2. **Atomic Backlog Breakdown (`Epics` -> `User Stories` -> `Sub-tasks`):**
+   - **Epics (`epic add`):** Business capabilities assigned to a target Milestone (`--milestone <n>`, stored internally as `phase`).
+   - **User Stories (`story add`):** User-facing slices written as *"As a [role], I want [action], so that [benefit]"* with Acceptance Criteria (`--ac "F1-AC1 ...|F1-AC2 ..."`).
+   - **Foundation vs. Feature Sub-tasks (`subtask add`):** Separate repository bootstrap, CI/CD, and base schema setup into `--kind foundation` Sub-tasks instead of mixing bootstrap work into user-facing Stories. Declare exact `files[]`, `--layer` (`prototype -> frontend -> backend -> integration -> testing -> deploy`), `--ac`, and `dependsOn`.
+   - Preserve any existing `done` Sub-tasks (`Milestone & Revision Discipline`: attach revisions/bug fixes to their existing Epic Milestone via `--kind revision` and only advance Milestones for new Epics).
+3. **Run All Stage 1 Closing Checks (All Artifacts Ready):**
+   ```bash
+   node $STUDIO prd --check --strict
+   node $STUDIO erd --check --strict
+   node $STUDIO design --check --strict   # skip when --no-ui / backend-only
+   node $STUDIO validate
+   node $STUDIO gate --stage 2a --strict
+   node $STUDIO roadmap
+   node $STUDIO status
+   ```
+4. **Final Stage 1 User Sign-Off & Fresh-Session Context Boundary:**
+   Offer `.studio/board.html` (`node $STUDIO watch --open` on `.studio/` projects) so the user can review the PRD, Architecture, ERD, Design System tokens, and Roadmap. Once the user gives **final Stage 1 sign-off**, export Context Packs (`node $STUDIO context <subtask-ref|epic-id>`) and recommend starting a **clean AI session** (or compacting context) before Stage 2A/2B execution so long planning brainstorming does not cause context poisoning.

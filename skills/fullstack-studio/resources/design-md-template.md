@@ -7,6 +7,10 @@
 - **Target Persona Fit:** ... (match information density and tone to the personas and roles defined in PRD Chapter 2)
 - **Trust & Credibility Signals:** ... (clear confirmation states, transparent pricing/metrics, predictable navigation, zero dark patterns)
 - **Product Personality & Mood:** ...
+- **Visual References (Likes):** ... (1-2 apps or sites the user admires and what specifically works)
+- **Anti-References (Dislikes):** ... (visual styles, layouts, or clichés the user wants to avoid)
+- **Device & Real-World Context:** ... (primary devices, field vs. desk ergonomics, and usage cadence)
+- **Default Theme Mode:** ... (Light, Dark, or System with theme toggle policy)
 - **Calibrated Taste Dials:** Density `[1-10]` · Variance `[1-10]` · Motion `[1-10]`
 - **Purpose & Logo-Swap Test:** ...
 

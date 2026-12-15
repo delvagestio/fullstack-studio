@@ -279,8 +279,9 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
       placeholders: [],
       slopViolations: [],
       warnings: [],
+      advisories: [],
       errors: ["DESIGN.md not found or empty. Run: node studio.mjs design --init"],
-      checks: { hasBusinessPurpose: false, hasWcagContrast: false, hasMobileReflow: false },
+      checks: { hasBusinessPurpose: false, hasVisualReferences: false, usesDefaultTemplatePalette: false, hasWcagContrast: false, hasMobileReflow: false },
     };
   }
 
@@ -361,11 +362,28 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
       (/\b(?:business|conversion|persona|trust|revenue|operational|kpi|workflow|checkout|retention|efficiency)\b/i.test(sec1Body) ||
         sec1Body.replace(/\.\.\./g, "").trim().length >= 120),
   );
+  const hasVisualReferences = Boolean(
+    sec1Body &&
+      /(visual\s+references?|anti-references?|likes|dislikes|reference\s+apps?)/i.test(sec1Body) &&
+      sec1Body.replace(/\.\.\./g, "").trim().length >= 80,
+  );
+  const sec8 = sections.find((s) => DESIGN_SECTIONS[7].pattern.test(s.rawTitle) || DESIGN_SECTIONS[7].pattern.test(s.title));
+  const sec8Body = sec8 ? sec8.content.replace(/^##\s+.*\r?\n?/, "") : "";
+  const hasGenericScreenScaffold = /clear primary CTA, business outcome check, and loading\/empty\/error states/i.test(sec8Body);
+  const defaultTemplateHexes = ["#F8FAFC", "#FFFFFF", "#0F172A", "#475569", "#E2E8F0"];
+  const usesDefaultTemplatePalette = defaultTemplateHexes.every((h) => hexSet.has(h)) && hexSet.size <= 6;
   const hasWcagContrast = /(wcag|4\.5:1|contrast)/i.test(raw) && failedPrimaryContrast.length === 0;
   const hasMobileReflow = /(44px|768px|mobile|responsive)/i.test(raw);
+  const advisories = [];
 
   if (!hasBusinessPurpose) {
     warnings.push("Section 1 should state a clear business goal, target persona fit, or user trust signal aligned with PRD Chapters 1-2.");
+  }
+  if (!hasVisualReferences) {
+    advisories.push("Section 1 is missing Visual References (Likes) and Anti-References (Dislikes) from the Stage 1C design interview.");
+  }
+  if (usesDefaultTemplatePalette) {
+    advisories.push("Section 2 retains all 5 default template palette hexes; confirm colors were chosen intentionally during the design interview.");
   }
   if (hexSet.size < 4) {
     warnings.push(`Color palette defines only ${hexSet.size} hex value(s); include at least 4 (background, surface, ink, muted/border, accent).`);
@@ -382,6 +400,9 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
   if (slopViolations.length > 0) {
     errors.push(`Anti-slop rule violation on line ${slopViolations[0].line}: ${slopViolations[0].label}.`);
   }
+  if (hasGenericScreenScaffold) {
+    warnings.push("Section 8 still contains generic auto-generated screen text; customize each screen's layout priority and primary CTA from the design interview.");
+  }
   if (prdMarkdown && !/##\s+8\./.test(raw)) {
     warnings.push("Verify Core Screen Inventory aligns with PRD functional requirements.");
   }
@@ -396,7 +417,10 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
         Math.min(30, slopViolations.length * 15) -
         Math.min(20, failedPrimaryContrast.length * 15) -
         (hexSet.size < 4 ? 10 : 0) -
-        (hasBusinessPurpose ? 0 : 8),
+        (hasBusinessPurpose ? 0 : 8) -
+        (hasGenericScreenScaffold ? 10 : 0) -
+        (hasVisualReferences ? 0 : 4) -
+        (usesDefaultTemplatePalette ? 4 : 0),
     ),
   );
 
@@ -413,9 +437,12 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
     placeholders,
     slopViolations,
     warnings,
+    advisories,
     errors,
     checks: {
       hasBusinessPurpose,
+      hasVisualReferences,
+      usesDefaultTemplatePalette,
       hasWcagContrast,
       hasMobileReflow,
     },
@@ -459,7 +486,7 @@ function buildDesignMdFromPrd(paths, projectName) {
       .slice(0, 8);
     if (featureHeadings.length > 0) {
       const screenLines = featureHeadings
-        .map((h) => `- **${h}**: Target \`DESKTOP\` / \`MOBILE\`, clear primary CTA, business outcome check, and loading/empty/error states`)
+        .map((h) => `- **${h}**: Target \`DESKTOP\` / \`MOBILE\`; ... (define primary user goal, first-glance metric, main CTA, and loading/empty/error states)`)
         .join("\n");
       out = out.replace(/## 8\. Core Screen Inventory[^\r\n]*\r?\n-\s*\.\.\.[^\r\n]*/, `## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)\n${screenLines}`);
     }
@@ -646,6 +673,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
       ];
       for (const e of report.errors) lines.push(`ERROR: ${e}`);
       for (const w of report.warnings) lines.push(`WARN : ${w}`);
+      for (const a of (report.advisories || [])) lines.push(`INFO : ${a}`);
       printVisualCard("DESIGN.MD ANTI-SLOP AUDIT", existingPath || paths.designMdRoot, lines);
     }
     if (!report.ok || (flags.strict && !report.ready)) {

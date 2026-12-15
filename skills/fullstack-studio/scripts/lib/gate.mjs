@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { printVisualCard } from "./common.mjs";
+import { printVisualCard, readOptionalJson } from "./common.mjs";
 
 function countLayer(tasks, layerName) {
   const list = (tasks || []).filter((t) => t.layer === layerName);
@@ -63,6 +63,9 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
     { ok: validateErrors.length === 0, message: `tasks.json validation has ${validateErrors.length} error(s)` },
     { ok: features.length > 0 && tasks.length > 0, message: "At least 1 Epic and 1 Sub-task are required in tasks.json" },
   ];
+  const persistedTechstack = readOptionalJson(paths.techstackJson, { layers: [] });
+  const hasTechstackLayers = Array.isArray(persistedTechstack?.layers) && persistedTechstack.layers.length > 0;
+  const featureMapExists = existsSync(join(paths.root, "docs", "feature-map.md"));
   const gate2aAdvisory = [];
   if (Array.isArray(prdCheck.advisories) && prdCheck.advisories.length > 0) {
     for (const adv of prdCheck.advisories.slice(0, 3)) {
@@ -71,6 +74,12 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   }
   if (adrCount === 0) {
     gate2aAdvisory.push("Run studio.mjs adr --init to record key Architecture Decision Records (ADRs).");
+  }
+  if (!hasTechstackLayers) {
+    gate2aAdvisory.push("Run studio.mjs techstack --sync (or fill .studio/techstack.json) so the 7-layer Architecture diagram is populated.");
+  }
+  if (!featureMapExists) {
+    gate2aAdvisory.push("Create docs/feature-map.md to map feature modules, data entities, and external integrations before coding.");
   }
   if (projectType === "existing") {
     gate2aChecks.push({
@@ -83,6 +92,11 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
       ok: Boolean(designCheck.ready),
       message: `DESIGN.md anti-slop check is ${designCheck.score}/100 (run design --check --strict)`,
     });
+    if (Array.isArray(designCheck.advisories) && designCheck.advisories.length > 0) {
+      for (const adv of designCheck.advisories.slice(0, 2)) {
+        gate2aAdvisory.push(adv);
+      }
+    }
   } else {
     gate2aAdvisory.push("Skipped DESIGN.md check (non-UI or backend-only existing project).");
   }

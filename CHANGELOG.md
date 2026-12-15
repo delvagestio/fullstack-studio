@@ -2,6 +2,16 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.5.2] - 2026-12-16
+
+### Added
+- **Ordered Stage 1 Planning (Phases 1A–1D) & Structured Interview Protocols (`stage-1-planning.md`):** Reorganized Stage 1 into forward-flowing Phases `1A` (Context Scan & 5-cluster Discovery Interview + 2-cluster fast-track -> Discovery Brief sign-off -> PRD Ch. 1–4 & 7), `1B` (Uniform 7-layer stack, commented ERD, ADRs -> PRD Ch. 6), `1C` (4-cluster intensive Design interview -> `DESIGN.md` -> PRD Ch. 5), and `1D` (Vibe Pack, atomic backlog, `gate --stage 2a --strict`, final sign-off, and fresh-session Context Packs).
+- **`DESIGN.md` Reference Fields & Custom Design Audit (`design-md-template.md`, `design.mjs`):** Added `Visual References (Likes)`, `Anti-References (Dislikes)`, `Device & Real-World Context`, and `Default Theme Mode` to Section 1; replaced generic auto-filled Section 8 screen text with placeholders in `design --init`; warned under `--strict` on uncustomized generic Section 8 scaffolds; and surfaced non-blocking advisories for missing references or untouched default palettes.
+- **Stage 2A Gate Artifact Advisories (`gate.mjs`):** Added non-blocking Stage 2A advisories when `.studio/techstack.json` layers are empty, `docs/feature-map.md` is missing, or `DESIGN.md` emits advisories.
+
+### Changed
+- **Workspace Rules & Prompt Guide Alignment:** Updated `SKILL.md`, `rules/AGENTS.md`, `cursor-rules/fullstack-studio.mdc`, `stage-2-frontend.md`, and `resources/prompt-guide-template.md` to enforce Stage 1 interviews and sign-off before coding, harmonize the 7 tech-stack layers across planning docs and `techstack-presets.md`, and treat `DESIGN.md` as already drafted in Phase 1C before Stage 2A.
+
 ## [1.5.1] - 2026-12-15
 
 ### Added

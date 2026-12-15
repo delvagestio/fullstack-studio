@@ -334,7 +334,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.5.1");
+    assert.equal(agManifest.version, "1.5.2");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -740,6 +740,8 @@ test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage
       "## 1. Visual Theme, Atmosphere & Business Purpose",
       "- **Business & Conversion Goal:** Reduce warehouse check-in errors with crisp scan confirmation.",
       "- **Product Personality & Mood:** Crisp operational cockpit.",
+      "- **Visual References (Likes):** Linear for high-signal tables.",
+      "- **Anti-References (Dislikes):** Avoid cluttered rainbow widget grids.",
       "## 2. Color Palette & Functional Roles",
       "- **Pure Ink** (`#000000`): Primary ink (WCAG AA 4.5:1)",
       "- **Canvas** (`#F8FAFC`): Background",
@@ -1476,6 +1478,154 @@ test("v1.5.1 Option A PRD quality checks: legacy compat, Open Questions strict g
     const ctxPack = JSON.parse(runStudio(dir, ["context", "invoices/create-api", "--json"]));
     assert.ok(ctxPack.markdown.includes("Explicit Non-Goals"), "Context pack must include Ch.3 Scope/Assumptions");
     assert.ok(ctxPack.markdown.includes("Non-Functional Requirements (Measurable)"), "Context pack must include Ch.6 NFRs");
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md scaffold/interview checks, and Gate 2A advisories", () => {
+  const dir = makeTempDir("studio-stage1-v152");
+  try {
+    runStudio(dir, ["init", "--name", "FieldOps"]);
+    runStudio(dir, ["epic", "add", "--id", "dispatch", "--name", "Field Dispatch", "--milestone", "1"]);
+    runStudio(dir, ["subtask", "add", "--ref", "dispatch/job-list", "--title", "Build job list", "--layer", "frontend", "--files", "src/Jobs.tsx"]);
+
+    const prd = [
+      "# PRD — FieldOps",
+      "## 1. Executive Summary & Business Goals",
+      "- **Background & Business Opportunity:** Field crews lose work orders on paper sheets every shift.",
+      "- **Problem Statement:** Dispatchers cannot verify arrival times in real time across 40 vans.",
+      "- **Proposed Solution:** Dispatch hub with mobile job cards and offline sync.",
+      "- **Target Impact & Measurable KPIs:** Cut dispatch missed SLA rate below 3% within 90 days.",
+      "- **Glossary (Key Terms):** SLA = Service Level Agreement.",
+      "## 2. Target Users, Personas & Roles",
+      "- Dispatch coordinator (desktop) and field technician (mobile).",
+      "## 3. Scope, Business Rules & Non-Goals",
+      "- **Explicit Non-Goals (Out of Scope for This Cycle):** Automated payroll invoicing deferred.",
+      "- **Assumptions, Constraints & Dependencies:** Technicians use Android 13 phones in sunlight.",
+      "- **Open Questions:**",
+      "  - [x] `[OQ-1]` Offline sync interval confirmed at 60 seconds.",
+      "## 4. Functional Requirements & User Flows",
+      "### Feature 1: Field Dispatch (`dispatch`) — Phase 1",
+      "- **Goal:** Assign and track van jobs cleanly.",
+      "- **Acceptance Criteria:**",
+      "  - [ ] `F1-AC1` Submitting a valid job updates queue under 300ms",
+      "## 5. UX Direction & Visual Design (DESIGN.md -> Stitch)",
+      "- High-contrast daylight ledger workspace for Desktop Dispatch and Mobile Crew screens.",
+      "## 6. Technical Architecture, Data Model & Security",
+      "- **Non-Functional Requirements (Measurable):**",
+      "  - Performance: p95 job dispatch API under 250ms and WCAG 2.1 AA contrast >= 4.5:1.",
+      "## 7. Release Milestones, Testing & Risks",
+      "- All tests and Gate 2A pass before Stitch prototyping.",
+    ].join("\n");
+    writeFileSync(join(dir, ".studio", "PRD.md"), prd, "utf8");
+    runStudio(dir, ["erd", "add-table", "--name", "jobs", "--cols", "id:uuid:pk,title:text", "--comment", "Dispatch work orders"]);
+
+    // 1. design --init scaffolds new Section 1 fields and placeholder Section 8 screen line
+    runStudio(dir, ["design", "--init"]);
+    const initDesignMd = readFileSync(join(dir, "DESIGN.md"), "utf8");
+    assert.ok(initDesignMd.includes("Visual References (Likes)"));
+    assert.ok(initDesignMd.includes("Anti-References (Dislikes)"));
+    assert.ok(initDesignMd.includes("Device & Real-World Context"));
+    assert.ok(initDesignMd.includes("Default Theme Mode"));
+    assert.ok(initDesignMd.includes("(define primary user goal, first-glance metric, main CTA, and loading/empty/error states)"));
+    assert.throws(() => runStudio(dir, ["design", "--check", "--strict"]));
+
+    // 2. Generic auto-generated Section 8 screen text FAILS design --check --strict
+    const genericDesignMd = [
+      "# Design System: FieldOps",
+      "## 1. Visual Theme, Atmosphere & Business Purpose",
+      "- **Business & Conversion Goal:** Help dispatchers verify field arrivals without delay.",
+      "- **Visual References (Likes):** Linear list density with high-contrast status pills.",
+      "- **Anti-References (Dislikes):** Avoid dark neon gradients and floating glass cards.",
+      "## 2. Color Palette & Functional Roles",
+      "- **Canvas Background** (`#FAFAF9`): Daylight stone background",
+      "- **Elevated Card** (`#FFFFFF`): Job card container",
+      "- **Primary Ink** (`#111827`): Main text (WCAG AA contrast >= 4.5:1)",
+      "- **Accent Amber** (`#B45309`): Primary assign button",
+      "## 3. Typography Rules",
+      "- Plus Jakarta Sans 14px body.",
+      "## 4. Component Stylings & Interactive States",
+      "- Crisp 1px borders, skeletal loaders, inline validation errors.",
+      "## 5. Layout, Rhythm & Mobile Responsiveness",
+      "- Single column below 768px with 44px touch targets.",
+      "## 6. Motion & Micro-Interactions",
+      "- Animate transform/opacity only and respect prefers-reduced-motion.",
+      "## 7. Anti-Slop Guardrails (Never-Do Rules)",
+      "- Zero pure black surfaces and zero neon gradients.",
+      "## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)",
+      "- **Feature 1: Field Dispatch**: Target `DESKTOP` / `MOBILE`, clear primary CTA, business outcome check, and loading/empty/error states",
+    ].join("\n");
+    writeFileSync(join(dir, "DESIGN.md"), genericDesignMd, "utf8");
+    const genericFailOut = runStudioExpectFail(dir, ["design", "--check", "--strict", "--json"]);
+    const genericReport = JSON.parse(genericFailOut);
+    assert.equal(genericReport.ready, false);
+    assert.ok(genericReport.warnings.some((w) => w.includes("generic auto-generated screen text")));
+
+    // 3. Legacy DESIGN.md lacking Visual References + keeping all 5 default template hexes stays ready:true with advisories & score < 100
+    const legacyPaletteDesignMd = [
+      "# Design System: FieldOps",
+      "## 1. Visual Theme, Atmosphere & Business Purpose",
+      "- **Business & Conversion Goal:** Help dispatchers verify field arrivals cleanly with measurable daily KPIs.",
+      "## 2. Color Palette & Functional Roles",
+      "- **Canvas Background** (`#F8FAFC`): Primary surface",
+      "- **Elevated Card Surface** (`#FFFFFF`): Card fill",
+      "- **Primary Ink** (`#0F172A`): High-contrast ink (WCAG AA >= 4.5:1)",
+      "- **Muted Steel** (`#475569`): Muted caption text",
+      "- **Hairline Border** (`#E2E8F0`): Divider line",
+      "- **Accent Teal** (`#0F766E`): Primary CTA button",
+      "## 3. Typography Rules",
+      "- Plus Jakarta Sans 14px body.",
+      "## 4. Component Stylings & Interactive States",
+      "- Crisp 1px borders and skeletal loading states.",
+      "## 5. Layout, Rhythm & Mobile Responsiveness",
+      "- Collapse below 768px with 44px touch targets.",
+      "## 6. Motion & Micro-Interactions",
+      "- Animate transform and opacity only.",
+      "## 7. Anti-Slop Guardrails (Never-Do Rules)",
+      "- Zero pure black surfaces.",
+      "## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)",
+      "- **Dispatch Board (`DESKTOP`)**: First-glance overdue van count; primary CTA Assign Van; loading skeleton and retry states.",
+    ].join("\n");
+    writeFileSync(join(dir, "DESIGN.md"), legacyPaletteDesignMd, "utf8");
+    const legacyDesignReport = JSON.parse(runStudio(dir, ["design", "--check", "--strict", "--json"]));
+    assert.equal(legacyDesignReport.ready, true);
+    assert.ok(legacyDesignReport.score < 100);
+    assert.equal(legacyDesignReport.checks.hasVisualReferences, false);
+    assert.equal(legacyDesignReport.checks.usesDefaultTemplatePalette, true);
+    assert.ok(legacyDesignReport.advisories.length >= 2);
+
+    // 4. Gate 2A advisories when techstack.json is empty or docs/feature-map.md missing, then cleared when populated
+    const gateWithMissing = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--json"]));
+    assert.ok(gateWithMissing.targetGate.advisory.some((a) => a.includes("techstack --sync")));
+    assert.ok(gateWithMissing.targetGate.advisory.some((a) => a.includes("docs/feature-map.md")));
+    assert.ok(gateWithMissing.targetGate.advisory.some((a) => a.includes("Visual References") || a.includes("default template palette")));
+
+    writeFileSync(join(dir, ".studio", "techstack.json"), JSON.stringify({
+      updatedAt: "2026-12-16T00:00:00Z",
+      summary: "React + Node",
+      layers: [{ name: "Frontend", summary: "React", tools: [{ name: "React", version: "19", role: "UI" }] }],
+      connections: [],
+    }), "utf8");
+    mkdirSync(join(dir, "docs"), { recursive: true });
+    writeFileSync(join(dir, "docs", "feature-map.md"), "# Feature Map\n", "utf8");
+
+    const gateResolved = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--json"]));
+    assert.equal(gateResolved.targetGate.advisory.some((a) => a.includes("techstack --sync")), false);
+    assert.equal(gateResolved.targetGate.advisory.some((a) => a.includes("docs/feature-map.md")), false);
+
+    // 5. Stage 1 Planning guide order & Prompt Guide alignment assertions
+    const stage1Guide = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
+    assert.ok(stage1Guide.includes("Phase 1A") && stage1Guide.includes("Phase 1B") && stage1Guide.includes("Phase 1C") && stage1Guide.includes("Phase 1D"));
+    assert.ok(stage1Guide.includes("5 Mandatory Clusters") && stage1Guide.includes("4-Cluster Intensive Design Interview"));
+    assert.ok(stage1Guide.includes("Auth & Validation"));
+    const designPhasePos = stage1Guide.indexOf("Phase 1C");
+    const gatePos = stage1Guide.indexOf("gate --stage 2a --strict", designPhasePos);
+    assert.ok(designPhasePos > 0 && gatePos > designPhasePos, "gate --stage 2a --strict must appear after Phase 1C DESIGN.md creation");
+
+    const promptTpl = readFileSync(join(SKILL_DIR, "resources", "prompt-guide-template.md"), "utf8");
+    assert.equal(/write DESIGN\.md first/i.test(promptTpl), false, "Stage 2A prompt guide must not tell the agent to draft DESIGN.md from scratch");
+    assert.ok(promptTpl.includes("Stage 1 planning and DESIGN.md are approved"));
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
