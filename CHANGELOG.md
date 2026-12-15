@@ -2,10 +2,16 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
-## [Unreleased]
+## [1.5.1] - 2026-12-15
+
+### Added
+- **PRD Engineering Rigor Sub-sections & Honest Quality Audit (`prd --check`):** Added `Background & Business Opportunity` + `Glossary` (Chapter 1), `Assumptions, Constraints & Dependencies` + tracked `Open Questions` (`[OQ-1]`) (Chapter 3), stable Requirement/AC IDs (`F1-AC1`) (Chapter 4), and measurable `Non-Functional Requirements` (Chapter 6) to `prd-template.md`, `studio.mjs init`, and `auditPrd()`.
+- **Strict Open-Question & Measurable-NFR Gates:** Unresolved Chapter 3 Open Questions and unmeasurable Chapter 6 NFR sections now fail `prd --check --strict` and `gate --stage 2a --strict` (without breaking legacy 7-chapter PRDs).
+- **Vague Criteria & Rigor Advisories:** Scoped Chapter 4 Acceptance Criteria parsing away from Chapter 3 checkboxes, flagged unmeasured subjective terms (`DEFAULT_VAGUE_AC_TERMS`) and missing traceability IDs as non-blocking advisories with transparent scoring (`< 100` until resolved), and surfaced open-question/vague counts in `board.html` PRD view.
 
 ### Changed
 - **Per-stage reference guides:** Split `stage-3-6-build-ship.md` into `stage-3-backend.md`, `stage-4-integration.md`, `stage-5-testing.md`, and `stage-6-deploy.md` (Stage 2A and 2B stay together in `stage-2-frontend.md`). The failed-task recovery and self-learning loop now lives in `stage-5-testing.md` and applies to Stages 2B to 5. `SKILL.md` links were updated.
+- **Context Pack (`context-pack.mjs`) & PRD Wording:** Included Chapters 3 and 6 automatically in fresh-session Context Pack PRD excerpts (`maxChars` increased to `2400`) and replaced "business/industry standard" 7-chapter phrasing with accurate requirements-engineering wording.
 
 ## [1.5.0] - 2026-12-13
 

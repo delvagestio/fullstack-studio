@@ -17,18 +17,18 @@ Run `node $STUDIO init --name "<Project Name>"` (pass `--mode new|existing` to o
 
 ## 1.2 Comprehensive 7-Chapter PRD Interview, Check & Revision (`.studio/PRD.md`)
 
-Use [resources/prd-template.md](../resources/prd-template.md) as the standard 7-chapter business & engineering baseline (`1. Executive Summary & Business Goals` through `7. Release Milestones, Testing & Risks`), adding custom chapters (`8+`) only when extra regulatory, reporting, or integration flows require them. Always ask the user in-depth questions (`ask_question` or structured multiple-choice prompts, optionally using a `grilling` skill if installed) until every aspect is clear:
+Use [resources/prd-template.md](../resources/prd-template.md) as the 7-chapter product & software requirements structure (`1. Executive Summary & Business Goals` through `7. Release Milestones, Testing & Risks`, mapped to common requirements engineering practices), adding custom chapters (`8+`) only when extra regulatory, reporting, or integration flows require them. Always ask the user in-depth questions (`ask_question` or structured multiple-choice prompts, optionally using a `grilling` skill if installed) until every aspect is clear:
 
-1. Executive summary, core business problem, and measurable KPI targets.
+1. Background & business opportunity (why now), executive summary, core problem, measurable KPIs, and key glossary terms.
 2. User personas, roles, and access permissions matrix.
-3. In-scope MVP boundaries, business rules, and **Explicit Non-Goals (what is intentionally NOT built yet)** to prevent scope creep.
-4. Feature details per scenario (*"User taps X -> system does Y"*), edge cases, API contracts, and `- [ ]` acceptance criteria checklists.
+3. In-scope MVP boundaries, business rules, **Explicit Non-Goals (what is intentionally NOT built yet)**, **Assumptions, Constraints & Dependencies**, and **Open Questions** (`[OQ-1]` with owner and target).
+4. Feature details per scenario (*"User taps X -> system does Y"*), edge cases, API contracts, and stable-ID acceptance criteria (`- [ ] \`F1-AC1\` ...`).
 5. UX direction & visual prototype plan (`DESIGN.md` -> Stitch screens).
-6. 7-layer technical architecture, main data entities, authentication, and integrations.
+6. 7-layer technical architecture, main data entities, authentication, integrations, and **Measurable Non-Functional Requirements** (latency, security/privacy, uptime, WCAG accessibility).
 7. Release milestones, verification gates, and operational risks.
 
 - **PRD Completeness Audit & User Revision Loop:**
-- Run `node $STUDIO prd --check` (or `--strict` and `node $STUDIO gate --stage 2a --strict` before leaving Stage 1) to verify all 7 business chapters, Non-Goals, concrete acceptance criteria, and zero unresolved `...` / `TBD` placeholders.
+- Run `node $STUDIO prd --check` (or `--strict` and `node $STUDIO gate --stage 2a --strict` before leaving Stage 1) to verify all 7 PRD chapters, Non-Goals, Chapter 4 acceptance criteria, resolved Chapter 3 Open Questions, measurable Non-Functional Requirements when declared, zero unresolved `...` / `TBD` placeholders, and advisories for missing rigor sections, missing AC IDs, or vague unmeasured criteria.
 - Apply user-requested edits cleanly with `node $STUDIO prd --revise <chapter|slug> --content "..." [--title "..."] [--note "..."]` or add extra sections with `node $STUDIO prd --add-section "<Title>" --content "..."`, and review past changes via `node $STUDIO prd --history`. Users can also open the interactive **PRD** view in `.studio/board.html` to browse the Table of Contents, switch snapshots from the compact app-synced PRD version dropdown, search across chapters, and save inline revision notes directly per chapter (synced automatically into `.studio/notes.json` when Live Watch is active; inspect with `node $STUDIO notes`).
 
 When executing tasks later, read the PRD in a token-efficient way using:

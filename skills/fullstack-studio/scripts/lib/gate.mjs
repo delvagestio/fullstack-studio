@@ -56,13 +56,19 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
     };
   };
 
+  const prdTopWarn = !prdCheck.ready && Array.isArray(prdCheck.warnings) && prdCheck.warnings[0] ? `: ${prdCheck.warnings[0]}` : "";
   const gate2aChecks = [
-    { ok: Boolean(prdCheck.ready), message: `PRD completeness check is ${prdCheck.score}/100 (run prd --check --strict)` },
+    { ok: Boolean(prdCheck.ready), message: `PRD completeness check is ${prdCheck.score}/100 (run prd --check --strict)${prdTopWarn}` },
     { ok: (erdCheck.errors || []).length === 0, message: `ERD has ${(erdCheck.errors || []).length} error(s) (run erd --check --strict)` },
     { ok: validateErrors.length === 0, message: `tasks.json validation has ${validateErrors.length} error(s)` },
     { ok: features.length > 0 && tasks.length > 0, message: "At least 1 Epic and 1 Sub-task are required in tasks.json" },
   ];
   const gate2aAdvisory = [];
+  if (Array.isArray(prdCheck.advisories) && prdCheck.advisories.length > 0) {
+    for (const adv of prdCheck.advisories.slice(0, 3)) {
+      gate2aAdvisory.push(adv);
+    }
+  }
   if (adrCount === 0) {
     gate2aAdvisory.push("Run studio.mjs adr --init to record key Architecture Decision Records (ADRs).");
   }

@@ -10,7 +10,7 @@ function sanitizeContextFilename(ref) {
     .toLowerCase() || "context";
 }
 
-function extractPrdExcerpt(prdMarkdown, keywords, maxChars = 1800) {
+function extractPrdExcerpt(prdMarkdown, keywords, maxChars = 2400) {
   const clean = String(prdMarkdown || "").trim();
   if (!clean) return "_No PRD.md found yet._";
 
@@ -20,7 +20,7 @@ function extractPrdExcerpt(prdMarkdown, keywords, maxChars = 1800) {
   for (const sec of sections) {
     const firstLine = sec.split(/\r?\n/)[0] || "";
     const low = sec.toLowerCase();
-    const isCoreScope = /^##\s*(1\.|4\.|executive|scope|functional|architecture)/i.test(firstLine);
+    const isCoreScope = /^##\s*(?:[1346]\.\s*)?(?:executive|scope|functional|technical\s+architecture|architecture)/i.test(firstLine);
     const hitsKeyword = kwLower.some((k) => low.includes(k));
     if (isCoreScope || hitsKeyword) {
       matched.push(sec.trim());

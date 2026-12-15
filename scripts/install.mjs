@@ -300,7 +300,7 @@ function main() {
 
   const postDeps = inspectDependencies({ home, cwd: home });
   const payload = {
-    version: "1.5.0",
+    version: "1.5.1",
     home,
     dryRun,
     targets,
@@ -322,7 +322,7 @@ function main() {
     `Stitch MCP : ${stitchResults.map((s) => s.target ? `${s.target}:${s.status}` : s.status).join(", ")}`,
     `Optional   : impeccable=${postDeps.optionalCompanions.impeccable.installed ? "OK" : "optional"}, Supermemory=${postDeps.optionalCompanions.supermemory.configured ? "OK" : "optional"}`,
   ];
-  printVisualCard("FULLSTACK STUDIO INSTALLED", `v1.5.0 -> ${home}`, cardLines);
+  printVisualCard("FULLSTACK STUDIO INSTALLED", `v1.5.1 -> ${home}`, cardLines);
 
   const actionNotes = [];
   for (const entry of installedAgents) {

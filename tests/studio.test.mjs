@@ -334,7 +334,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.5.0");
+    assert.equal(agManifest.version, "1.5.1");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -671,7 +671,7 @@ test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage
     writeFileSync(join(testDir, "package.json"), JSON.stringify({ name: "merchant-hub", version: "1.2.1" }), "utf8");
     runStudio(testDir, ["init", "--name", "Merchant Hub"]);
     const outline = JSON.parse(runStudio(testDir, ["prd", "--outline", "--json"]));
-    assert.equal(outline.length, 7, "init must scaffold exactly 7 standard business PRD chapters");
+    assert.equal(outline.length, 7, "init must scaffold exactly 7 PRD chapters");
 
     const ver1Info = JSON.parse(runStudio(testDir, ["prd", "--versions", "--json"]));
     assert.equal(ver1Info.appVersion, "1.2.1");
@@ -687,12 +687,12 @@ test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage
     assert.throws(() => runStudio(testDir, ["prd", "--check", "--strict"]));
 
     const revisions = [
-      ["1", "- **Problem Statement:** Merchants lose stock accuracy across warehouse branches.\n- **Proposed Solution:** Unified real-time inventory ledger with role-based audits.\n- **Target Impact & Measurable KPIs:** Reduce stockout rate below 2% within 60 days."],
+      ["1", "- **Background & Business Opportunity:** Multi-branch merchants currently reconcile inventory on error-prone spreadsheets.\n- **Problem Statement:** Merchants lose stock accuracy across warehouse branches.\n- **Proposed Solution:** Unified real-time inventory ledger with role-based audits.\n- **Target Impact & Measurable KPIs:** Reduce stockout rate below 2% within 60 days.\n- **Glossary (Key Terms):** SKU = Stock Keeping Unit; PO = Purchase Order."],
       ["2", "- **Primary User Segments:** Warehouse Staff, Branch Managers.\n- **Admin & Operations Roles:** Super Admin, Finance Auditor.\n- **Roles & Permissions Matrix:** Only Branch Managers can approve stock write-offs."],
-      ["3", "- **In-Scope MVP Deliverables:** Inbound receiving, SKU ledger, low-stock alerts.\n- **Core Business Rules & Compliance:** Negative inventory counts are blocked server-side.\n- **Explicit Non-Goals (Out of Scope for This Cycle):** Multi-currency accounting and automated customs filing are deferred to Phase 2."],
-      ["4", "### Feature 1: Inbound Receiving (`inbound-receiving`) — Phase 1\n- **Goal:** Record supplier shipments accurately against purchase orders.\n- **User Flow (Step-by-Step Scenario):**\n  1. Staff scans barcode.\n  2. System verifies PO quantity and saves stock ledger.\n- **Edge Cases & Error Handling:**\n  - Rejects duplicate invoice numbers.\n- **Data / API Contract:** `POST /api/inbound` returns HTTP 201 with ledger ID.\n- **Acceptance Criteria:**\n  - [ ] Duplicate invoice submits return HTTP 409\n  - [ ] Valid receipt increments SKU stock atomically"],
+      ["3", "- **In-Scope MVP Deliverables:** Inbound receiving, SKU ledger, low-stock alerts.\n- **Core Business Rules & Compliance:** Negative inventory counts are blocked server-side.\n- **Explicit Non-Goals (Out of Scope for This Cycle):** Multi-currency accounting and automated customs filing are deferred to Phase 2.\n- **Assumptions, Constraints & Dependencies:** Barcode scanners send USB HID keyboard input; supplier webhooks are out of scope.\n- **Open Questions:**\n  - [x] `[OQ-1]` Confirm ledger audit retention window with compliance (7 years confirmed)."],
+      ["4", "### Feature 1: Inbound Receiving (`inbound-receiving`) — Phase 1\n- **Goal:** Record supplier shipments accurately against purchase orders.\n- **User Flow (Step-by-Step Scenario):**\n  1. Staff scans barcode.\n  2. System verifies PO quantity and saves stock ledger.\n- **Edge Cases & Error Handling:**\n  - Rejects duplicate invoice numbers.\n- **Data / API Contract:** `POST /api/inbound` returns HTTP 201 with ledger ID.\n- **Acceptance Criteria:**\n  - [ ] `F1-AC1` Duplicate invoice submits return HTTP 409\n  - [ ] `F1-AC2` Valid receipt increments SKU stock atomically"],
       ["5", "- **Brand Atmosphere & Visual Direction:** Editorial daylight slate interface with crisp operational typography.\n- **Anti-Slop Design Guardrails (`DESIGN.md`):** Zero purple neon gradients, zero #000000 black, strict 4.5:1 WCAG contrast.\n- **Core Screens to Prototype in Stitch:** Login, Warehouse Dashboard, Inbound Receiving Form."],
-      ["6", "- **Frontend:** Vite + React + TypeScript.\n- **Backend:** Node.js + Hono REST API.\n- **Database & ORM:** PostgreSQL + Drizzle ORM.\n- **Backend API Layer:** Versioned REST JSON with Zod schemas.\n- **Frontend & Backend Integration:** TanStack Query + typed fetch client.\n- **Testing & QA Strategy:** Node test runner + Playwright smoke suite.\n- **Deploy & Hosting:** Docker Compose on Linux VPS.\n- **Main Data Entities & Relations:** users, warehouses, skus, inbound_receipts.\n- **Authentication, Privacy & External Integrations:** HttpOnly session cookies and Argon2id hashes."],
+      ["6", "- **Frontend:** Vite + React + TypeScript.\n- **Backend:** Node.js + Hono REST API.\n- **Database & ORM:** PostgreSQL + Drizzle ORM.\n- **Backend API Layer:** Versioned REST JSON with Zod schemas.\n- **Frontend & Backend Integration:** TanStack Query + typed fetch client.\n- **Testing & QA Strategy:** Node test runner + Playwright smoke suite.\n- **Deploy & Hosting:** Docker Compose on Linux VPS.\n- **Main Data Entities & Relations:** users, warehouses, skus, inbound_receipts.\n- **Authentication, Privacy & External Integrations:** HttpOnly session cookies and Argon2id hashes.\n- **Non-Functional Requirements (Measurable):**\n  - Performance: p95 inbound API response under 250ms for 1,000 SKUs.\n  - Security & Privacy: Argon2id password hashes, TLS 1.3 transport, zero PII in application logs.\n  - Availability & Reliability: 99.5% monthly uptime with automated daily database backups.\n  - Accessibility: WCAG 2.1 AA contrast >= 4.5:1 across all operator forms."],
       ["7", "- **Phase Rollout Plan:** Phase 1 covers auth, SKU catalog, and inbound receiving.\n- **Verification & Launch Readiness Criteria:** All lint, typecheck, and smoke tests pass.\n- **Key Risks & Mitigations:** Offline warehouse scans queued in IndexedDB with idempotency keys."],
     ];
     for (const [secId, body] of revisions) {
@@ -705,6 +705,7 @@ test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage
     assert.equal(readyCheck.ok, true);
     assert.equal(readyCheck.ready, true);
     assert.equal(readyCheck.score, 100);
+    assert.equal(readyCheck.advisories.length, 0);
     assert.equal(readyCheck.sectionCount, 8);
 
     const hist = JSON.parse(runStudio(testDir, ["prd", "--history", "--json"]));
@@ -1355,6 +1356,126 @@ test("Industry-standard terminology (epic, story, subtask, adr, context), DoD te
     assert.ok(html.includes("ADR Decisions") && html.includes("ADR-002"));
     assert.ok(html.includes(">Architecture</button>") && html.includes("Kanban Sub-tasks"));
     assert.ok(html.includes(".kanban-scroll") && html.includes(".doc-scroll") && html.includes("background-image: radial-gradient"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("v1.5.1 Option A PRD quality checks: legacy compat, Open Questions strict gate, measurable NFRs, vague ACs, and Context Pack Ch 3/6", () => {
+  const dir = makeTempDir("studio-prd-opt-a");
+  try {
+    runStudio(dir, ["init", "--name", "LedgerOps", "--no-ui"]);
+    runStudio(dir, ["epic", "add", "--id", "invoices", "--name", "Invoice Ledger", "--milestone", "1"]);
+    runStudio(dir, ["subtask", "add", "--ref", "invoices/create-api", "--title", "Create invoice API", "--layer", "backend", "--files", "src/api/invoices.ts"]);
+    runStudio(dir, ["erd", "add-table", "--name", "invoices", "--cols", "id:uuid:pk,total_cents:int", "--comment", "Customer invoices"]);
+    runStudio(dir, ["erd", "add-table", "--name", "payments", "--cols", "id:uuid:pk,invoice_id:uuid:fk->invoices.id", "--comment", "Invoice payments"]);
+    runStudio(dir, ["erd", "add-relation", "--from", "invoices", "--to", "payments", "--to-col", "invoice_id", "--cardinality", "1:N", "--comment", "Each invoice has many payments"]);
+
+    // 1. Legacy 7-chapter PRD without new sub-sections stays ready:true (--strict passes) with score < 100 + advisories
+    const legacyPrd = [
+      "# PRD — LedgerOps",
+      "## 1. Executive Summary & Business Goals",
+      "- Invoice Ledger automates B2B invoice billing and reconciliation.",
+      "## 2. Target Users, Personas & Roles",
+      "- Finance admins and auditors manage invoice approvals.",
+      "## 3. Scope, Business Rules & Non-Goals",
+      "- **Explicit Non-Goals (Out of Scope for This Cycle):** Multi-currency FX conversion deferred.",
+      "## 4. Functional Requirements & User Flows",
+      "- Invoice Ledger creates POST /api/invoices records.",
+      "- [ ] Duplicate invoice ID returns HTTP 409",
+      "## 5. UX Direction & Visual Design (DESIGN.md -> Stitch)",
+      "- Clean operational layout.",
+      "## 6. Technical Architecture, Data Model & Security",
+      "- Node.js REST API + PostgreSQL with Drizzle ORM.",
+      "## 7. Release Milestones, Testing & Risks",
+      "- Gate tests run before release.",
+    ].join("\n");
+    writeFileSync(join(dir, ".studio", "PRD.md"), legacyPrd, "utf8");
+
+    const legacyCheck = JSON.parse(runStudio(dir, ["prd", "--check", "--strict", "--json"]));
+    assert.equal(legacyCheck.ok, true);
+    assert.equal(legacyCheck.ready, true);
+    assert.ok(legacyCheck.score < 100, `Legacy bare PRD should score below 100, got ${legacyCheck.score}`);
+    assert.ok(legacyCheck.advisories.length >= 3, "Legacy PRD should surface non-blocking advisories");
+    const legacyGate = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--strict", "--json"]));
+    assert.equal(legacyGate.targetGate.ready, true);
+
+    // 2. Unresolved Open Question in Ch.3 must NOT count as Ch.4 AC, must trigger warning, and fail --strict + gate 2a
+    const openQuestionPrd = [
+      "# PRD — LedgerOps",
+      "## 1. Executive Summary & Business Goals",
+      "- **Background & Business Opportunity:** Manual billing delays monthly close by 5 days across teams.",
+      "- **Problem Statement:** Invoice Ledger eliminates manual billing spreadsheet errors.",
+      "- **Glossary (Key Terms):** VAT = Value Added Tax.",
+      "## 2. Target Users, Personas & Roles",
+      "- Finance admins and auditors manage invoice approvals.",
+      "## 3. Scope, Business Rules & Non-Goals",
+      "- **Explicit Non-Goals (Out of Scope for This Cycle):** Multi-currency FX conversion deferred.",
+      "- **Assumptions, Constraints & Dependencies:** Depends on Postgres 16 and internal SSO.",
+      "- **Open Questions:**",
+      "  - [ ] [OQ-1] Confirm tax rounding rule (Owner: Finance)",
+      "## 4. Functional Requirements & User Flows",
+      "- Invoice Ledger exposes POST /api/invoices.",
+      "- **Acceptance Criteria:**",
+      "  - [ ] `F1-AC1` Submitting a valid invoice returns HTTP 201",
+      "## 5. UX Direction & Visual Design (DESIGN.md -> Stitch)",
+      "- API-only service without UI screens.",
+      "## 6. Technical Architecture, Data Model & Security",
+      "- **Backend:** Node.js + Hono + PostgreSQL.",
+      "- **Non-Functional Requirements (Measurable):**",
+      "  - Performance: p95 POST /api/invoices under 200ms.",
+      "## 7. Release Milestones, Testing & Risks",
+      "- Gate tests run before release.",
+    ].join("\n");
+    writeFileSync(join(dir, ".studio", "PRD.md"), openQuestionPrd, "utf8");
+
+    const oqCheckFailOut = runStudioExpectFail(dir, ["prd", "--check", "--strict", "--json"]);
+    const oqReport = JSON.parse(oqCheckFailOut);
+    assert.equal(oqReport.ready, false);
+    assert.equal(oqReport.unresolvedOpenQuestions.length, 1);
+    assert.equal(oqReport.checks.hasOpenQuestionsResolved, false);
+    assert.equal(oqReport.sections.find((s) => s.slug.includes("scope")).openQuestionCount, 1);
+    assert.ok(runStudioExpectFail(dir, ["gate", "--stage", "2a", "--strict", "--json"]).includes("Open Question"));
+
+    // 3. Unmeasurable NFR sub-section in Ch.6 must FAIL --strict
+    const unmeasurableNfrPrd = openQuestionPrd
+      .replace("  - [ ] [OQ-1] Confirm tax rounding rule (Owner: Finance)", "  - [x] [OQ-1] Tax rounding rule confirmed (half-up).")
+      .replace("  - Performance: p95 POST /api/invoices under 200ms.", "  - Performance: System should feel very smooth without lag.");
+    writeFileSync(join(dir, ".studio", "PRD.md"), unmeasurableNfrPrd, "utf8");
+
+    const nfrFailOut = runStudioExpectFail(dir, ["prd", "--check", "--strict", "--json"]);
+    const nfrReport = JSON.parse(nfrFailOut);
+    assert.equal(nfrReport.ready, false);
+    assert.equal(nfrReport.checks.hasNonFunctionalRequirements, true);
+    assert.equal(nfrReport.checks.hasMeasurableNfrs, false);
+
+    // 4. Vague Acceptance Criteria in Ch.4 populates vagueCriteria + advisory + score < 100 without breaking --strict
+    const vagueAcPrd = openQuestionPrd
+      .replace("  - [ ] [OQ-1] Confirm tax rounding rule (Owner: Finance)", "  - [x] [OQ-1] Tax rounding rule confirmed (half-up).")
+      .replace("  - [ ] `F1-AC1` Submitting a valid invoice returns HTTP 201", "  - [ ] `F1-AC1` Invoice search must be fast and intuitive");
+    writeFileSync(join(dir, ".studio", "PRD.md"), vagueAcPrd, "utf8");
+
+    const vagueReport = JSON.parse(runStudio(dir, ["prd", "--check", "--strict", "--json"]));
+    assert.equal(vagueReport.ready, true);
+    assert.equal(vagueReport.vagueCriteria.length, 1);
+    assert.deepEqual(vagueReport.vagueCriteria[0].terms, ["fast", "intuitive"]);
+    assert.equal(vagueReport.checks.hasNoVagueCriteria, false);
+    assert.ok(vagueReport.score < 100);
+    assert.ok(vagueReport.advisories.some((a) => a.includes("vague acceptance")));
+
+    // 5. Full rigorous PRD reaches score === 100, advisories === [], and context pack captures Ch 3 & Ch 6
+    const cleanFullPrd = openQuestionPrd
+      .replace("  - [ ] [OQ-1] Confirm tax rounding rule (Owner: Finance)", "  - [x] [OQ-1] Tax rounding rule confirmed (half-up).");
+    writeFileSync(join(dir, ".studio", "PRD.md"), cleanFullPrd, "utf8");
+
+    const perfectReport = JSON.parse(runStudio(dir, ["prd", "--check", "--strict", "--json"]));
+    assert.equal(perfectReport.ready, true);
+    assert.equal(perfectReport.score, 100);
+    assert.equal(perfectReport.advisories.length, 0);
+
+    const ctxPack = JSON.parse(runStudio(dir, ["context", "invoices/create-api", "--json"]));
+    assert.ok(ctxPack.markdown.includes("Explicit Non-Goals"), "Context pack must include Ch.3 Scope/Assumptions");
+    assert.ok(ctxPack.markdown.includes("Non-Functional Requirements (Measurable)"), "Context pack must include Ch.6 NFRs");
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

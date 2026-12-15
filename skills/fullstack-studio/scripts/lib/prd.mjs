@@ -10,6 +10,31 @@ import {
   writeFileAtomic,
 } from "./common.mjs";
 
+export const DEFAULT_VAGUE_AC_TERMS = [
+  "fast",
+  "quick",
+  "quickly",
+  "easy",
+  "easily",
+  "intuitive",
+  "user-friendly",
+  "robust",
+  "seamless",
+  "seamlessly",
+  "efficient",
+  "efficiently",
+  "reliable",
+  "scalable",
+  "flexible",
+  "smooth",
+  "smoothly",
+  "cepat",
+  "mudah",
+  "intuitif",
+  "andal",
+  "lancar",
+];
+
 export const STANDARD_PRD_SECTIONS = [
   {
     number: 1,
@@ -319,11 +344,59 @@ function findPlaceholderToken(line, nextLine = "") {
   return null;
 }
 
+function extractLabeledSubBlock(sectionBody, headingRegex) {
+  const lines = String(sectionBody || "").split(/\r?\n/);
+  const captured = [];
+  let capturing = false;
+  let mode = "";
+  let baseIndent = 0;
+
+  for (const line of lines) {
+    if (!capturing) {
+      const bulletMatch = /^(\s*)(?:[-*]\s+)?\*\*([^*]+?)(?::)?\*\*:?(.*)$/.exec(line);
+      if (bulletMatch && headingRegex.test(bulletMatch[2])) {
+        capturing = true;
+        mode = /^\s*[-*]\s+/.test(line) ? "bullet" : "label";
+        baseIndent = bulletMatch[1].length;
+        if (bulletMatch[3] && bulletMatch[3].trim()) {
+          captured.push(bulletMatch[3].trim());
+        }
+        continue;
+      }
+      const subMatch = /^###+\s+(.+)$/.exec(line);
+      if (subMatch && headingRegex.test(subMatch[1])) {
+        capturing = true;
+        mode = "subheading";
+        continue;
+      }
+    } else {
+      if (/^##(?!#)\s+/.test(line)) break;
+      if (mode === "subheading") {
+        if (/^###+\s+/.test(line)) break;
+        captured.push(line);
+      } else {
+        if (/^###+\s+/.test(line)) break;
+        const nextLabeled = /^(\s*)(?:[-*]\s+)?\*\*[^*]+?\*\*/.exec(line);
+        if (nextLabeled && nextLabeled[1].length <= baseIndent) break;
+        if (mode === "bullet") {
+          const plainTopBullet = /^(\s*)[-*]\s+\S/.exec(line);
+          if (plainTopBullet && plainTopBullet[1].length <= baseIndent) break;
+        }
+        captured.push(line);
+      }
+    }
+  }
+  return capturing ? captured.join("\n").trim() : null;
+}
+
+const REQ_ID_RE = /^(?:`?\[?(?:[A-Z]{1,4}\d+[-_.]AC\d+|REQ[-_.]?\d+|AC[-_.]?\d+)\]?`?)(?=$|\s|[:.\-])/i;
+const MEASURABLE_NFR_RE = /\d+\s*(?:ms|s|sec|seconds?|min|minutes?|h|hr|hours?|%|rps|req\/s|kb|mb|gb|tb|users?|rows?|px|:\s*1)|\b(?:WCAG|TLS\s*1\.[23]|AES-\d+|Argon2|OWASP|HTTP\s*\d{3}|99\.\d+%)/i;
+
 /**
- * Audits PRD.md completeness against the 7 standard business sections,
- * unresolved placeholders, measurable acceptance criteria, Non-Goals, and feature alignment.
+ * Audits PRD.md completeness against the 7 PRD chapters,
+ * unresolved placeholders, measurable acceptance criteria, Non-Goals, NFRs, Open Questions, and feature alignment.
  */
-export function auditPrd(prdMarkdown, tasksData = null) {
+export function auditPrd(prdMarkdown, tasksData = null, options = {}) {
   const raw = String(prdMarkdown || "").replace(/^\uFEFF/, "");
   if (!raw.trim()) {
     return {
@@ -336,15 +409,25 @@ export function auditPrd(prdMarkdown, tasksData = null) {
       sections: [],
       missingStandardSections: STANDARD_PRD_SECTIONS.map((s) => s.title),
       placeholders: [],
+      unresolvedOpenQuestions: [],
+      vagueCriteria: [],
       errors: ["PRD.md is missing or empty. Run: node studio.mjs init"],
       warnings: [],
+      advisories: [],
       checks: {
         hasBusinessGoals: false,
+        hasBackgroundOpportunity: false,
         hasUsersRoles: false,
         hasNonGoals: false,
+        hasAssumptionsDependencies: false,
+        hasOpenQuestionsResolved: false,
         hasAcceptanceCriteria: false,
+        hasRequirementIds: false,
+        hasNoVagueCriteria: false,
         hasVisualDesign: false,
         hasArchitectureSecurity: false,
+        hasNonFunctionalRequirements: false,
+        hasMeasurableNfrs: false,
         hasMilestonesRisks: false,
         featureAlignment: false,
       },
@@ -354,6 +437,7 @@ export function auditPrd(prdMarkdown, tasksData = null) {
   const sections = parsePrdSections(raw);
   const errors = [];
   const warnings = [];
+  const advisories = [];
 
   if (sections.length === 0) {
     errors.push("PRD.md has no level-2 chapter headings (## 1. ...).");
@@ -368,7 +452,7 @@ export function auditPrd(prdMarkdown, tasksData = null) {
   }
 
   if (missingStandardSections.length > 0) {
-    errors.push(`Missing standard business chapter(s): ${missingStandardSections.join(", ")}`);
+    errors.push(`Missing required PRD chapter(s): ${missingStandardSections.join(", ")}`);
   }
 
   const lines = raw.split(/\r?\n/);
@@ -413,9 +497,37 @@ export function auditPrd(prdMarkdown, tasksData = null) {
     return s ? measureSubstantiveText(stripSectionBody(s.content)) : 0;
   };
 
-  const acceptanceMatches = [...raw.matchAll(/^\s*[-*]\s+\[[ xX]\]\s+(.+)$/gm)]
+  const funcSec = matchedByKey.get("functional-requirements");
+  const acSource = funcSec ? funcSec.content : raw;
+  const acceptanceMatches = [...acSource.matchAll(/^\s*[-*]\s+\[[ xX]\]\s+(.+)$/gm)]
     .map((m) => m[1].trim())
     .filter((txt) => txt.length > 3 && !/\.\.\.|^(?:TBD|TODO)$/i.test(txt));
+
+  const requirementIdCount = acceptanceMatches.filter((txt) => REQ_ID_RE.test(txt)).length;
+  const vagueTerms = Array.isArray(options?.vagueTerms) && options.vagueTerms.length > 0
+    ? options.vagueTerms
+    : DEFAULT_VAGUE_AC_TERMS;
+  const escapedVague = vagueTerms
+    .map((t) => String(t || "").trim())
+    .filter(Boolean)
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const vagueRe = escapedVague.length > 0 ? new RegExp(`\\b(${escapedVague.join("|")})\\b`, "gi") : null;
+  const vagueCriteria = [];
+  if (vagueRe) {
+    for (const txt of acceptanceMatches) {
+      const txtWithoutId = txt.replace(REQ_ID_RE, "").trim();
+      if (/\d|HTTP\s*\d{3}/i.test(txtWithoutId)) continue;
+      const matches = [...txtWithoutId.matchAll(vagueRe)].map((m) => m[1].toLowerCase());
+      if (matches.length > 0) {
+        vagueCriteria.push({ text: txt, terms: [...new Set(matches)] });
+      }
+    }
+  }
+
+  const execSec = matchedByKey.get("executive-summary");
+  const execBody = execSec ? stripSectionBody(execSec.content) : "";
+  const bgSubBlock = execBody ? extractLabeledSubBlock(execBody, /background|business\s+opportunity|why\s+now/i) : null;
+  const hasBackgroundOpportunity = Boolean(bgSubBlock && measureSubstantiveText(bgSubBlock) >= 15);
 
   const scopeSec = matchedByKey.get("scope-non-goals");
   const scopeBody = scopeSec ? stripSectionBody(scopeSec.content) : "";
@@ -424,6 +536,24 @@ export function auditPrd(prdMarkdown, tasksData = null) {
       /non-goals|out of scope/i.test(scopeSec.rawTitle + "\n" + scopeBody) &&
       measureSubstantiveText(scopeBody) >= 20,
   );
+  const assumptionsSubBlock = scopeBody ? extractLabeledSubBlock(scopeBody, /assumptions|constraints|dependencies/i) : null;
+  const hasAssumptionsDependencies = Boolean(assumptionsSubBlock && measureSubstantiveText(assumptionsSubBlock) >= 15);
+
+  const oqSubBlock = scopeBody ? extractLabeledSubBlock(scopeBody, /open\s+questions?/i) : null;
+  const unresolvedOpenQuestions = [];
+  if (oqSubBlock) {
+    for (const oqLine of oqSubBlock.split(/\r?\n/)) {
+      const m = /^\s*[-*]\s+\[\s\]\s+(.+)$/.exec(oqLine);
+      if (m) unresolvedOpenQuestions.push(m[1].trim());
+    }
+  }
+  const hasOpenQuestionsResolved = unresolvedOpenQuestions.length === 0;
+
+  const archSec = matchedByKey.get("architecture-security");
+  const archBody = archSec ? stripSectionBody(archSec.content) : "";
+  const nfrSubBlock = archBody ? extractLabeledSubBlock(archBody, /non-?functional\s+requirements?|nfrs?/i) : null;
+  const hasNonFunctionalRequirements = Boolean(nfrSubBlock && measureSubstantiveText(nfrSubBlock) >= 15);
+  const hasMeasurableNfrs = Boolean(hasNonFunctionalRequirements && MEASURABLE_NFR_RE.test(nfrSubBlock));
 
   const features = Array.isArray(tasksData?.features) ? tasksData.features : [];
   const lowerPrd = raw.toLowerCase();
@@ -438,11 +568,18 @@ export function auditPrd(prdMarkdown, tasksData = null) {
 
   const checks = {
     hasBusinessGoals: secBodyLen("executive-summary") >= 20,
+    hasBackgroundOpportunity,
     hasUsersRoles: secBodyLen("users-roles") >= 15,
     hasNonGoals,
+    hasAssumptionsDependencies,
+    hasOpenQuestionsResolved,
     hasAcceptanceCriteria: acceptanceMatches.length > 0,
+    hasRequirementIds: requirementIdCount > 0,
+    hasNoVagueCriteria: vagueCriteria.length === 0,
     hasVisualDesign: secBodyLen("ux-visual-design") >= 15,
     hasArchitectureSecurity: secBodyLen("architecture-security") >= 20,
+    hasNonFunctionalRequirements,
+    hasMeasurableNfrs,
     hasMilestonesRisks: secBodyLen("milestones-risks") >= 15,
     featureAlignment: missingFeatures.length === 0,
   };
@@ -453,11 +590,34 @@ export function auditPrd(prdMarkdown, tasksData = null) {
   if (!checks.hasNonGoals && matchedByKey.has("scope-non-goals")) {
     warnings.push("Chapter 3 (Scope & Non-Goals) must list concrete Non-Goals to prevent scope creep.");
   }
+  if (unresolvedOpenQuestions.length > 0) {
+    warnings.push(`Chapter 3 has ${unresolvedOpenQuestions.length} unresolved Open Question(s) (resolve or check off before Stage 2A).`);
+  }
   if (!checks.hasAcceptanceCriteria) {
     warnings.push("No concrete acceptance criteria checklist items (- [ ] ...) found in Chapter 4.");
   }
+  if (nfrSubBlock !== null && (!hasNonFunctionalRequirements || !hasMeasurableNfrs)) {
+    warnings.push("Chapter 6 Non-Functional Requirements must include measurable targets or verifiable standards (e.g., ms, %, WCAG, TLS 1.3).");
+  }
   if (missingFeatures.length > 0) {
     warnings.push(`Roadmap features missing from PRD text: ${missingFeatures.slice(0, 5).join(", ")}${missingFeatures.length > 5 ? "..." : ""}.`);
+  }
+
+  if (matchedByKey.has("executive-summary") && !checks.hasBackgroundOpportunity) {
+    advisories.push("Chapter 1 is missing a Background & Business Opportunity note explaining why this is needed now.");
+  }
+  if (matchedByKey.has("scope-non-goals") && !checks.hasAssumptionsDependencies) {
+    advisories.push("Chapter 3 is missing Assumptions, Constraints & Dependencies.");
+  }
+  if (checks.hasAcceptanceCriteria && !checks.hasRequirementIds) {
+    advisories.push("Chapter 4 Acceptance Criteria lack stable IDs (for example F1-AC1) for test traceability.");
+  }
+  if (matchedByKey.has("architecture-security") && nfrSubBlock === null) {
+    advisories.push("Chapter 6 is missing a measurable Non-Functional Requirements (NFR) sub-section.");
+  }
+  if (vagueCriteria.length > 0) {
+    const firstTerms = [...new Set(vagueCriteria.flatMap((v) => v.terms))].slice(0, 3).join(", ");
+    advisories.push(`Chapter 4 has ${vagueCriteria.length} vague acceptance criterion(a) using unmeasured term(s) (${firstTerms}); add numeric targets or observable states.`);
   }
 
   const thinPenalty = [
@@ -468,6 +628,12 @@ export function auditPrd(prdMarkdown, tasksData = null) {
     checks.hasMilestonesRisks,
   ].filter((ok) => !ok).length * 4;
 
+  const missingRigorPenalty =
+    (checks.hasBackgroundOpportunity ? 0 : 2) +
+    (checks.hasAssumptionsDependencies ? 0 : 2) +
+    (checks.hasRequirementIds ? 0 : 2) +
+    (checks.hasNonFunctionalRequirements ? 0 : 2);
+
   const rawScore =
     100 -
     Math.min(40, missingStandardSections.length * 10) -
@@ -475,11 +641,17 @@ export function auditPrd(prdMarkdown, tasksData = null) {
     (checks.hasAcceptanceCriteria ? 0 : 10) -
     (checks.hasNonGoals ? 0 : 10) -
     (checks.featureAlignment ? 0 : 8) -
-    thinPenalty;
+    thinPenalty -
+    Math.min(12, unresolvedOpenQuestions.length * 4) -
+    (nfrSubBlock !== null && !hasMeasurableNfrs ? 8 : 0) -
+    Math.min(12, vagueCriteria.length * 4) -
+    missingRigorPenalty;
 
   const score = Math.max(0, Math.min(100, rawScore));
   const ok = errors.length === 0;
   const ready = errors.length === 0 && warnings.length === 0;
+  const scopeSlug = scopeSec ? scopeSec.slug : "";
+  const funcSlug = funcSec ? funcSec.slug : "";
 
   return {
     exists: true,
@@ -492,11 +664,16 @@ export function auditPrd(prdMarkdown, tasksData = null) {
       ...meta,
       chars: content.length,
       placeholderCount: placeholders.filter((p) => p.sectionSlug === meta.slug).length,
+      openQuestionCount: meta.slug === scopeSlug ? unresolvedOpenQuestions.length : 0,
+      vagueCount: meta.slug === funcSlug ? vagueCriteria.length : 0,
     })),
     missingStandardSections,
     placeholders,
+    unresolvedOpenQuestions,
+    vagueCriteria,
     errors,
     warnings,
+    advisories,
     checks,
   };
 }
@@ -725,11 +902,12 @@ export function cmdPrd(paths, flags, helpers = {}) {
       console.log(JSON.stringify(report, null, 2));
     } else {
       const lines = [
-        `Completeness : ${report.score}/100 (${report.sectionCount}/${report.expectedSectionCount} standard business chapters)`,
+        `Completeness : ${report.score}/100 (${report.sectionCount}/${report.expectedSectionCount} PRD chapters)`,
         `Status       : ${report.ready ? "READY FOR PLANNING SIGN-OFF" : report.ok ? "DRAFT (needs details)" : "INCOMPLETE"}`,
       ];
       for (const e of report.errors) lines.push(`ERROR: ${e}`);
       for (const w of report.warnings) lines.push(`WARN : ${w}`);
+      for (const a of (report.advisories || [])) lines.push(`INFO : ${a}`);
       printVisualCard("PRD COMPLETENESS CHECK", prdPath, lines);
     }
     if (!report.ok || (flags.strict && !report.ready)) {

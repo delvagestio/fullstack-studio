@@ -3411,13 +3411,13 @@ ${renderStudioStyles()}
           const noteKey = "prd:sec-" + sec.slug;
           const hasNote = Boolean(notes[noteKey]);
           const meta = secMetaMap.get(sec.slug);
-          const hasWarn = Boolean(meta && meta.placeholderCount > 0);
+          const hasWarn = Boolean(meta && (meta.placeholderCount > 0 || meta.openQuestionCount > 0 || meta.vagueCount > 0));
           const hits = q ? countPrdMatches(sec.rawTitle + "\\n" + sec.bodyMarkdown, q) : 0;
           return '<button type="button" class="prd-toc-item ' + (activePrdSlug === sec.slug ? "active" : "") + '" data-toc-slug="' + esc(sec.slug) + '">' +
             '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(sec.rawTitle) + '</span>' +
             '<span class="prd-toc-badges">' +
               (hits > 0 ? '<span class="gate-tag note">' + hits + '</span>' : '') +
-              (hasWarn ? '<span class="prd-dot-warn" title="Contains unresolved placeholders" aria-label="Contains placeholders"></span>' : '') +
+              (hasWarn ? '<span class="prd-dot-warn" title="Contains placeholders, open questions, or vague criteria" aria-label="Needs PRD review"></span>' : '') +
               (hasNote ? '<span class="prd-dot-note" title="Has your revision note" aria-label="Has note"></span>' : '') +
             '</span>' +
           '</button>';
@@ -3453,6 +3453,8 @@ ${renderStudioStyles()}
               '<h2>' + formatMdInline(sec.rawTitle, q) + '</h2>' +
               '<div class="prd-sec-actions">' +
                 (meta && meta.placeholderCount > 0 ? '<span class="gate-tag doing">' + meta.placeholderCount + ' placeholder(s)</span>' : '') +
+                (meta && meta.openQuestionCount > 0 ? '<span class="gate-tag doing">' + meta.openQuestionCount + ' open question(s)</span>' : '') +
+                (meta && meta.vagueCount > 0 ? '<span class="gate-tag doing">' + meta.vagueCount + ' vague AC(s)</span>' : '') +
                 (hits > 0 ? '<span class="gate-tag note">' + hits + ' hit(s)</span>' : '') +
                 '<button type="button" class="prd-note-btn ' + (hasNote || openPrdEditors.has(noteKey) ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' +
                   (hasNote ? "Edit Note" : "+ Revise Note") +
