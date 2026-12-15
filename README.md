@@ -1,12 +1,42 @@
 <p align="center">
-  <img src="./assets/logo.svg" alt="Fullstack Studio logo" width="96" height="96">
+  <img src="./assets/logo.svg" alt="Fullstack Studio logo" width="112" height="112">
 </p>
 
 <h1 align="center">Fullstack Studio</h1>
 
+<h3 align="center">A Six-Stage Engineering Workflow for AI Coding Agents</h3>
+
 <p align="center">
-  Ship real apps with an AI coding agent, one verified stage at a time.<br>
-  A local, zero-dependency plugin for Antigravity, Claude Code, OpenAI Codex and Cursor.
+  Plan, design, build, test and ship real apps with your AI agent, one verified stage at a time.
+</p>
+
+<p align="center">
+  <code>npx --yes github:delvagestio/fullstack-studio</code>
+</p>
+
+<p align="center">
+  <a href="#workspace-preview">Preview</a> ·
+  <a href="#the-six-stage-workflow">Workflow</a> ·
+  <a href="#quick-start">Install</a> ·
+  <a href="#stitch-mcp-setup-required-for-stage-2a">Stitch MCP</a> ·
+  <a href="#common-commands">Commands</a> ·
+  <a href="#companions">Companions</a> ·
+  <a href="./CHANGELOG.md">Changelog</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-1.5.0-ff6d5a" alt="Version 1.5.0">
+  <img src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=nodedotjs&logoColor=white" alt="Node.js 18 or newer">
+  <img src="https://img.shields.io/badge/dependencies-0-2ea44f" alt="Zero dependencies">
+  <img src="https://img.shields.io/badge/runs-100%25%20offline-555" alt="Runs 100% offline">
+  <img src="https://img.shields.io/badge/license-MIT-f0c000" alt="MIT license">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Antigravity-supported-4285F4" alt="Antigravity">
+  <img src="https://img.shields.io/badge/Claude%20Code-supported-d97757" alt="Claude Code">
+  <img src="https://img.shields.io/badge/OpenAI%20Codex-supported-111" alt="OpenAI Codex">
+  <img src="https://img.shields.io/badge/Cursor-supported-333" alt="Cursor">
 </p>
 
 ## Why Fullstack Studio
