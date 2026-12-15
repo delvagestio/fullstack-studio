@@ -2,6 +2,11 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **Per-stage reference guides:** Split `stage-3-6-build-ship.md` into `stage-3-backend.md`, `stage-4-integration.md`, `stage-5-testing.md`, and `stage-6-deploy.md` (Stage 2A and 2B stay together in `stage-2-frontend.md`). The failed-task recovery and self-learning loop now lives in `stage-5-testing.md` and applies to Stages 2B to 5. `SKILL.md` links were updated.
+
 ## [1.5.0] - 2026-12-13
 
 ### Added
