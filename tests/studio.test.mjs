@@ -2015,8 +2015,51 @@ test("Stage 1 comprehensive gaps fix: Non-Goals sub-block, --no-ui PRD Ch.5, OKL
     assert.ok(stage1Guide.includes("vibepack --init") && stage1Guide.includes("signoff --stage 1"));
     assert.ok(stage1Guide.includes("local image or screenshot") && stage1Guide.includes("public website URL"));
     assert.ok(stage1Guide.includes("Theme Mode (Optional)") && stage1Guide.includes("Light + Dark + System"));
+    assert.ok(stage1Guide.includes("design-consultation-guide.md") && stage1Guide.includes("UI Component Library & Icon Set"));
     const designTplDoc = readFileSync(join(SKILL_DIR, "resources", "design-md-template.md"), "utf8");
-    assert.ok(designTplDoc.includes("Theme Mode (Optional)") && designTplDoc.includes("never copied 1:1"));
+    assert.ok(designTplDoc.includes("Theme Mode (Optional)") && designTplDoc.includes("never copied 1:1") && designTplDoc.includes("UI Library & Icon Set"));
+    const designConsultDoc = readFileSync(join(SKILL_DIR, "resources", "design-consultation-guide.md"), "utf8");
+    assert.ok(designConsultDoc.includes("Plain-Language Taste Dials") && designConsultDoc.includes("Warm Editorial Stone") && designConsultDoc.includes("Midnight Console"));
+    assert.ok(designConsultDoc.includes("shadcn/ui") && designConsultDoc.includes("Lucide") && designConsultDoc.includes("Phosphor") && designConsultDoc.includes("Tabler"));
+
+    // 6. board.html includes live theme preview specimen grid & dark mood starter passes strict contrast check
+    runStudio(dir, ["board"]);
+    const previewBoardHtml = readFileSync(join(dir, ".studio", "board.html"), "utf8");
+    assert.ok(previewBoardHtml.includes("design-live-preview-grid") && previewBoardHtml.includes("Light Mode Preview") && previewBoardHtml.includes("Dark Mode Preview"));
+
+    const darkMoodDesign = [
+      "# Design System: AuditStack Dark",
+      "## 1. Visual Theme, Atmosphere & Business Purpose",
+      "- **Business & Conversion Goal:** Help engineers spot failing jobs under dim server-room lighting.",
+      "- **Visual References (Likes):** Linear dark operations console for fast log scanning.",
+      "- **Anti-References (Dislikes):** Avoid pure #000000 black or glowing purple shadows.",
+      "- **Device & Real-World Context:** Desktop monitors in dark operations centers.",
+      "- **Theme Mode (Optional):** Dark only.",
+      "- **Calibrated Taste Dials:** Density 8, Variance 2, Motion 2.",
+      "## 2. Color Palette & Functional Roles",
+      "- **Canvas Background** (`#0B1120`): Midnight dark canvas",
+      "- **Elevated Card Surface** (`#111827`): Elevated panel container",
+      "- **Primary Ink** (`#F1F5F9`): High-contrast primary copy (WCAG AA >= 4.5:1)",
+      "- **Muted Steel** (`#94A3B8`): Secondary caption ink",
+      "- **Hairline Border** (`#1E293B`): Structural 1px divider",
+      "- **Accent Teal** (`#14B8A6`): Primary CTA button",
+      "## 3. Typography Rules",
+      "- **Display & Headings:** Instrument Sans",
+      "## 4. Component Stylings & Interactive States",
+      "- **UI Library & Icon Set:** shadcn/ui + Radix + Tabler Icons.",
+      "## 5. Layout, Rhythm & Mobile Responsiveness",
+      "- Responsive collapse below 768px with 44px tap targets.",
+      "## 6. Motion & Micro-Interactions",
+      "- Animate transform/opacity and honor prefers-reduced-motion.",
+      "## 7. Anti-Slop Guardrails (Never-Do Rules)",
+      "- No pure #000000 surfaces and no neon gradients.",
+      "## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)",
+      "- **Ops Console (`DESKTOP`)**: First-glance error counter, primary CTA Acknowledge Alert, skeletal loading/empty/error states.",
+    ].join("\n");
+    writeFileSync(join(dir, "DESIGN.md"), darkMoodDesign, "utf8");
+    const darkReport = JSON.parse(runStudio(dir, ["design", "--check", "--strict", "--json"]));
+    assert.equal(darkReport.ready, true);
+    assert.equal(darkReport.score, 100);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

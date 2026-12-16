@@ -29,6 +29,7 @@
 - **Monospace / Numeric Data:** ... (`tabular-nums` for dashboards, financial figures, and status timestamps)
 
 ## 4. Component Stylings & Interactive States
+- **UI Library & Icon Set:** ... (chosen component kit & icon library aligned with Phase 1B stack, e.g., shadcn/ui + Radix + Lucide)
 - **Buttons:** Primary CTA with clear tactile active feedback, keyboard `:focus-visible` ring, and consistent radius hierarchy (avoid uniform pill shapes on every control)
 - **Cards & Tables:** Crisp 1px structural borders with restrained elevation used only where hierarchy demands it; no smeared heavy drop shadows
 - **Forms & Inputs:** Visible label above input, helpful validation error message below, clear focus ring

@@ -807,6 +807,33 @@ export function renderStudioStyles() {
     .design-swatch-color { height: 42px; border-bottom: 1px solid var(--border); }
     .design-swatch-meta { padding: 9px 11px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
     .design-contrast-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .design-advisory-box {
+      border: 1px solid var(--border); background: var(--surface); border-radius: var(--r-md);
+      padding: 8px 12px; font-size: 12px; color: var(--muted); margin-bottom: 12px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .design-live-preview-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px; margin-bottom: 14px;
+    }
+    .design-live-card {
+      border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .design-live-card-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .design-live-surface {
+      border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px;
+    }
+    .design-live-cta {
+      display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 6px;
+      font-size: 12px; font-weight: 600; cursor: default; user-select: none;
+    }
+    .design-live-pill {
+      display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 6px;
+      font-size: 12px; font-weight: 600; border: 1px solid var(--border); cursor: default; user-select: none;
+    }
     .design-modal-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .design-modal-note-bar {
       padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface);

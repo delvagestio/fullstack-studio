@@ -2772,12 +2772,82 @@ ${renderStudioStyles()}
 
         const palette = dc && Array.isArray(dc.palette) ? dc.palette : [];
         const ccList = dc && Array.isArray(dc.contrastChecks) ? dc.contrastChecks : [];
+        const advisoriesHtml = dc && Array.isArray(dc.advisories) && dc.advisories.length
+          ? '<div class="design-advisory-box">' + dc.advisories.map((ad) => '<div>&#9432; ' + esc(ad) + '</div>').join("") + '</div>'
+          : '';
+        function swatchLum(hex) {
+          const clean = String(hex || "").replace("#", "");
+          if (clean.length !== 6) return 1;
+          const chans = [0, 2, 4].map((idx) => {
+            const v = parseInt(clean.slice(idx, idx + 2), 16) / 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * chans[0] + 0.7152 * chans[1] + 0.0722 * chans[2];
+        }
+        function buildThemePreviewCard(modeTitle, canvasSw, surfaceSw, inkSw, mutedSw, borderSw, accentSw) {
+          const cHex = (canvasSw && canvasSw.hex) || (surfaceSw && surfaceSw.hex) || "#F8FAFC";
+          const sHex = (surfaceSw && surfaceSw.hex) || cHex;
+          const iHex = (inkSw && inkSw.hex) || (swatchLum(sHex) < 0.35 ? "#F1F5F9" : "#0F172A");
+          const mHex = (mutedSw && mutedSw.hex) || (swatchLum(sHex) < 0.35 ? "#94A3B8" : "#475569");
+          const bHex = (borderSw && borderSw.hex) || (swatchLum(sHex) < 0.35 ? "#1E293B" : "#E2E8F0");
+          const aHex = (accentSw && accentSw.hex) || "#0F766E";
+          const aLabelHex = swatchLum(aHex) > 0.32 ? "#0F172A" : "#FFFFFF";
+          return '<div class="design-live-card" style="background:' + esc(cHex) + ';border-color:' + esc(bHex) + ';color:' + esc(iHex) + '">' +
+            '<div class="design-live-card-head">' +
+              '<span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:' + esc(mHex) + '">' + esc(modeTitle) + '</span>' +
+              '<code style="font-size:11px;color:' + esc(mHex) + '">' + esc(cHex + " / " + aHex) + '</code>' +
+            '</div>' +
+            '<div class="design-live-surface" style="background:' + esc(sHex) + ';border-color:' + esc(bHex) + '">' +
+              '<div style="font-size:14px;font-weight:700;color:' + esc(iHex) + ';margin-bottom:4px;">Live Token Specimen</div>' +
+              '<div style="font-size:12px;color:' + esc(mHex) + ';line-height:1.45;margin-bottom:10px;">Sample card hierarchy verifying readable ink, muted text, 1px hairline border, and CTA button legibility.</div>' +
+              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                '<div class="design-live-cta" style="background:' + esc(aHex) + ';color:' + esc(aLabelHex) + '">Primary Action</div>' +
+                '<div class="design-live-pill" style="border-color:' + esc(bHex) + ';color:' + esc(iHex) + '">Secondary</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        }
+        let previewHtml = "";
+        if (palette.length >= 3) {
+          const isBgSw = (p) => /\b(?:canvas|background|bg|surface|card|page|shell)\b/i.test((p.name || "") + " " + (p.role || ""));
+          const isFgSw = (p) => /\b(?:ink|text|foreground|copy|body|heading|muted)\b/i.test((p.name || "") + " " + (p.role || ""));
+          const isBrdSw = (p) => /\b(?:border|divider|line|hairline)\b/i.test((p.name || "") + " " + (p.role || ""));
+          const isAccSw = (p) => /\b(?:accent|cta|brand|primary\s+button)\b/i.test((p.name || "") + " " + (p.role || "")) && !isBgSw(p);
+          const bgList = palette.filter(isBgSw);
+          const fgList = palette.filter(isFgSw);
+          const brdList = palette.filter(isBrdSw);
+          const accSw = palette.find(isAccSw) || palette.find((p) => !isBgSw(p) && !isFgSw(p) && !isBrdSw(p)) || null;
+          const lightBgs = bgList.filter((p) => swatchLum(p.hex) >= 0.35);
+          const darkBgs = bgList.filter((p) => swatchLum(p.hex) < 0.35);
+          const lightFgs = fgList.filter((p) => swatchLum(p.hex) < 0.35);
+          const darkFgs = fgList.filter((p) => swatchLum(p.hex) >= 0.35);
+          const cards = [];
+          if (lightBgs.length > 0) {
+            const cSw = lightBgs.find((p) => /canvas|bg|background/i.test(p.name)) || lightBgs[0];
+            const sSw = lightBgs.find((p) => p !== cSw && /card|surface|elevated/i.test(p.name)) || lightBgs.find((p) => p !== cSw) || cSw;
+            const iSw = lightFgs.find((p) => !/muted|secondary/i.test(p.name)) || lightFgs[0] || null;
+            const mSw = lightFgs.find((p) => /muted|secondary/i.test(p.name)) || lightFgs.find((p) => p !== iSw) || null;
+            const bSw = brdList.find((p) => swatchLum(p.hex) >= 0.35) || brdList[0] || null;
+            cards.push(buildThemePreviewCard("Light Mode Preview", cSw, sSw, iSw, mSw, bSw, accSw));
+          }
+          if (darkBgs.length > 0) {
+            const cSw = darkBgs.find((p) => /canvas|bg|background/i.test(p.name)) || darkBgs[0];
+            const sSw = darkBgs.find((p) => p !== cSw && /card|surface|elevated/i.test(p.name)) || darkBgs.find((p) => p !== cSw) || cSw;
+            const iSw = darkFgs.find((p) => !/muted|secondary/i.test(p.name)) || darkFgs[0] || null;
+            const mSw = darkFgs.find((p) => /muted|secondary/i.test(p.name)) || darkFgs.find((p) => p !== iSw) || null;
+            const bSw = brdList.find((p) => swatchLum(p.hex) < 0.35) || brdList[0] || null;
+            cards.push(buildThemePreviewCard("Dark Mode Preview", cSw, sSw, iSw, mSw, bSw, accSw));
+          }
+          if (cards.length > 0) {
+            previewHtml = '<div class="design-live-preview-grid">' + cards.join("") + '</div>';
+          }
+        }
         const swatchesHtml = palette.length
           ? '<div class="design-swatches">' + palette.map((sw) => {
               const relatedChecks = ccList.filter((c) => c.fgHex === sw.hex || c.bgHex === sw.hex).slice(0, 2);
               const badgeHtml = relatedChecks.length
                 ? '<div class="design-contrast-row">' + relatedChecks.map((c) =>
-                    '<span class="gate-tag ' + (c.passesAA ? "done" : "failed") + '">' + esc(c.ratio + ":1 " + (c.passesAA ? "AA" : "Low")) + '</span>'
+                    '<span class="gate-tag ' + (c.passesAA ? "done" : "failed") + '">' + esc((c.isAccentCheck ? "CTA " : "") + c.ratio + ":1 " + (c.passesAA ? "AA" : "Low")) + '</span>'
                   ).join("") + '</div>'
                 : '';
               return '<div class="design-swatch-card">' +
@@ -2870,7 +2940,7 @@ ${renderStudioStyles()}
                 '</ul></details>'
             : '';
 
-          container.innerHTML = headerHtml + syncBannerHtml + dcBanner + swatchesHtml + searchBarHtml +
+          container.innerHTML = headerHtml + syncBannerHtml + dcBanner + advisoriesHtml + previewHtml + swatchesHtml + searchBarHtml +
             '<div class="prd-shell"><div class="prd-layout">' + dTocHtml + '<div class="prd-content">' + dIntroHtml + dSectionsHtml + emptySearchHtml + dRevHtml + '</div></div></div>';
 
           const auditBtn = document.getElementById("copyDesignAuditBtn");

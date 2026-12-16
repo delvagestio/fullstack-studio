@@ -3,7 +3,7 @@
 Use the prompts below in order so the AI agent works cleanly, asks before making major decisions, and always verifies its work.
 
 ## Stage 1 — Planning, Discovery Interview & Locking Specs
-> "Use the fullstack-studio skill, Stage 1. Run the 5-cluster PRD discovery interview (and confirm my Discovery Brief first), run the interactive layer-by-layer tech stack, database, and hosting consultation with commented ERD and ADRs, run the 4-cluster intensive DESIGN.md interview (including optional screenshot/URL visual references as inspiration and optional Light/Dark/System theme choice), complete the Vibe Pack and Kanban backlog, wait for my Stage 1 sign-off, and pass Gate 2A before any coding."
+> "Use the fullstack-studio skill, Stage 1. Run the 5-cluster PRD discovery interview (and confirm my Discovery Brief first), run the interactive layer-by-layer tech stack, database, and hosting consultation with commented ERD and ADRs, run the 4-cluster intensive DESIGN.md interview (including optional screenshot/URL visual references as inspiration, optional Light/Dark/System theme choice, plain-language taste dials, and UI library/icon options), complete the Vibe Pack and Kanban backlog, wait for my Stage 1 sign-off, and pass Gate 2A before any coding."
 
 ## Stage 2A — Frontend Prototype (Approved DESIGN.md -> Stitch)
 > "Stage 1 planning and DESIGN.md are approved. Enter Stage 2A: verify DESIGN.md with design --check --strict, push it to Stitch MCP to generate prototypes of the core screens, download all screens into .stitch/designs/, and wait for my visual approval."
