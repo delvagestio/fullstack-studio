@@ -317,6 +317,7 @@ ${renderStudioStyles()}
     let workflowSimRunning = false;
     let workflowSimTimer = 0;
     let workflowSimCol = -1;
+    let workflowHasFitted = false;
     let selectedTechLayerId = null;
     let selectedErdTableId = null;
     let selectedErdFilter = "all";
@@ -1552,6 +1553,7 @@ ${renderStudioStyles()}
           stopWorkflowSimulation(false);
           activeWorkflowFlowIdx = Number(b.dataset.wfFlowIdx) || 0;
           selectedWorkflowNodeId = null;
+          workflowHasFitted = false;
           renderWorkflowView();
         });
       });
@@ -1617,7 +1619,14 @@ ${renderStudioStyles()}
         });
       });
 
-      requestAnimationFrame(drawWorkflowWires);
+      requestAnimationFrame(() => {
+        if (!workflowHasFitted && canvasStates.workflow && typeof canvasStates.workflow.fit === "function") {
+          workflowHasFitted = true;
+          canvasStates.workflow.fit();
+        } else {
+          drawWorkflowWires();
+        }
+      });
     }
 
     /* ---------------- TECH STACK VIEW (ARCHITECTURE FLOW + BRAND ICONS) ---------------- */
@@ -2400,9 +2409,12 @@ ${renderStudioStyles()}
       }
       const sr = stage.getBoundingClientRect();
       const hr = hub.getBoundingClientRect();
-      const x1 = hr.right - sr.left;
+      const coordWrap = document.getElementById("crewCoordinator");
+      const x0 = hr.right - sr.left;
+      const coordRight = coordWrap ? (coordWrap.getBoundingClientRect().right - sr.left) : x0;
+      const x1 = Math.max(x0, coordRight + 8);
       const y1 = (hr.top + hr.bottom) / 2 - sr.top;
-      let html = "";
+      let html = '<circle cx="' + x1 + '" cy="' + y1 + '" r="3" fill="var(--role-coordinator)" />';
       nodes.forEach((c, idx) => {
         const cr = c.getBoundingClientRect();
         const x2 = cr.left - sr.left;
@@ -2411,8 +2423,8 @@ ${renderStudioStyles()}
         const ref = c.dataset.openTask || "";
         const isHot = Boolean(hoveredCrewRef && hoveredCrewRef === ref);
         const isDim = Boolean(hoveredCrewRef && hoveredCrewRef !== ref);
-        const dx = Math.max(28, Math.abs(x2 - x1) * 0.48);
-        const d = "M " + x1 + " " + y1 + " C " + (x1 + dx) + " " + y1 + ", " + (x2 - dx) + " " + y2 + ", " + x2 + " " + y2;
+        const dx = Math.max(24, Math.abs(x2 - x1) * 0.5);
+        const d = "M " + x0 + " " + y1 + " L " + x1 + " " + y1 + " C " + (x1 + dx) + " " + y1 + ", " + (x2 - dx) + " " + y2 + ", " + x2 + " " + y2;
         const pid = "swarmBeam_" + idx;
         html += '<path class="swarm-beam-base' + (isDim ? " dim" : "") + '" d="' + d + '" />';
         html += '<path id="' + pid + '" class="swarm-beam-flow' + (isHot ? " is-hot" : "") + (isDim ? " dim" : "") + '" style="stroke:' + esc(color) + '" d="' + d + '" />';
@@ -3115,10 +3127,10 @@ ${renderStudioStyles()}
         }
         let previewHtml = "";
         if (palette.length >= 3) {
-          const isBgSw = (p) => /\b(?:canvas|background|bg|surface|card|page|shell)\b/i.test((p.name || "") + " " + (p.role || ""));
-          const isFgSw = (p) => /\b(?:ink|text|foreground|copy|body|heading|muted)\b/i.test((p.name || "") + " " + (p.role || ""));
-          const isBrdSw = (p) => /\b(?:border|divider|line|hairline)\b/i.test((p.name || "") + " " + (p.role || ""));
-          const isAccSw = (p) => /\b(?:accent|cta|brand|primary\s+button)\b/i.test((p.name || "") + " " + (p.role || "")) && !isBgSw(p);
+          const isBgSw = (p) => /\\b(?:canvas|background|bg|surface|card|page|shell)\\b/i.test((p.name || "") + " " + (p.role || ""));
+          const isFgSw = (p) => /\\b(?:ink|text|foreground|copy|body|heading|muted)\\b/i.test((p.name || "") + " " + (p.role || ""));
+          const isBrdSw = (p) => /\\b(?:border|divider|line|hairline)\\b/i.test((p.name || "") + " " + (p.role || ""));
+          const isAccSw = (p) => /\\b(?:accent|cta|brand|primary\\s+button)\\b/i.test((p.name || "") + " " + (p.role || "")) && !isBgSw(p);
           const bgList = palette.filter(isBgSw);
           const fgList = palette.filter(isFgSw);
           const brdList = palette.filter(isBrdSw);
