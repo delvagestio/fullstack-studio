@@ -15,7 +15,7 @@ Align the whole implementation with the backend tech stack and database the user
 
 ## 3.2 Fresh-Session Context Pack & Incremental/Parallel Execution (`layer: "backend"`)
 
-Keep database migrations and auth changes sequential (`exclusive: true`), declare exact `files[]` on each Sub-task, export a Context Pack (`node $STUDIO context "<ref>"`) per User Story or Sub-task when running in a fresh session or subagent, then use `next --parallel` + `start <ref> --parallel --agent "<name>" --role "<specialist>"` to run independent API endpoints concurrently across specialist subagents (`backend`, `data`, `analytics`, `ai-ml`, etc.) with `workers` live monitoring.
+Keep database migrations and auth changes sequential (`exclusive: true`), declare exact `files[]` on each Sub-task, export a Context Pack (`node $STUDIO context "<ref>"`) per User Story or Sub-task when running in a fresh session or subagent, then use `next --parallel` + `start <ref> --parallel --agent "<name>" --role "<specialist>"` to run independent API endpoints concurrently across specialist subagents (`backend`, `data`, `ai-ml`, `qa`, `devops`, etc.) with `workers` live monitoring.
 
 Every code-layer Sub-task enforces Definition of Done by requiring unit/integration test proof on close: `node $STUDIO complete "<ref>" --test-proof "<summary>"` (or `--test-cmd "<cmd>"`).
 

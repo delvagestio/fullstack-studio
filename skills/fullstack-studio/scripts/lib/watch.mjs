@@ -309,7 +309,7 @@ export async function cmdWatch(paths, flags, callbacks) {
     );
   };
 
-  const WATCH_SOURCES = new Set(["tasks.json", "erd.json", "techstack.json", "lessons.json", "notes.json", "prd.md", "design.md"]);
+  const WATCH_SOURCES = new Set(["tasks.json", "erd.json", "techstack.json", "lessons.json", "notes.json", "prd.md", "design.md", "blueprint.md", "feature-map.md"]);
   const isSourceEvent = (filename) => {
     if (!filename) return true;
     const norm = String(filename).replace(/\\/g, "/").toLowerCase();
@@ -345,8 +345,13 @@ export async function cmdWatch(paths, flags, callbacks) {
 
   attachWatch(paths.dir, isSourceEvent, true);
   attachWatch(
+    join(paths.root, "docs"),
+    (f) => !f || new Set(["blueprint.md", "feature-map.md"]).has(basename(String(f)).toLowerCase()),
+    false,
+  );
+  attachWatch(
     paths.root,
-    (f) => !f || new Set(["design.md", "package.json", "cargo.toml", "pyproject.toml", "pubspec.yaml", "plugin.json", "manifest.json", ".stitch"]).has(basename(String(f)).toLowerCase()),
+    (f) => !f || new Set(["design.md", "blueprint.md", "feature-map.md", "package.json", "cargo.toml", "pyproject.toml", "pubspec.yaml", "plugin.json", "manifest.json", ".stitch"]).has(basename(String(f)).toLowerCase()),
     false,
   );
   ensureStitchWatchers();

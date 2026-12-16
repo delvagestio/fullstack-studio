@@ -44,6 +44,7 @@ import { cmdGate } from "./lib/gate.mjs";
 import { auditPrd, cmdPrd, resolvePrdPath, syncPrdVersions } from "./lib/prd.mjs";
 import { cmdTechStack, detectTechStack } from "./lib/techstack.mjs";
 import { auditVibePack, cmdVibePack } from "./lib/vibepack.mjs";
+import { loadBlueprintWorkflow } from "./lib/workflow.mjs";
 import { cmdStop, cmdWatch, cmdWatchStatus } from "./lib/watch.mjs";
 import {
   buildWorkersSummary,
@@ -275,6 +276,7 @@ function loadWorkspaceExtras(paths, tasksData = null) {
   const designRevisions = Array.isArray(designRevisionsRaw?.entries) ? designRevisionsRaw.entries : [];
   const adrDocs = loadAdrDocs(paths);
   const vibePackCheck = auditVibePack(paths);
+  const workflowData = loadBlueprintWorkflow(paths, prdMarkdown);
 
   return {
     appVersion: prdVersionSync.appVersion,
@@ -284,6 +286,7 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     prdVersions: prdVersionSync.versions,
     adrDocs,
     vibePackCheck,
+    workflowData,
     wikiPages,
     indexProgress,
     workspaceNotes,
@@ -399,6 +402,7 @@ function buildLivePayload(paths, data, extras) {
     prdRevisions: Array.isArray(extras.prdRevisions) ? extras.prdRevisions : [],
     prdVersions: Array.isArray(extras.prdVersions) ? extras.prdVersions : [],
     adrDocs: extras.adrDocs || { indexMarkdown: "", records: [] },
+    workflowData: extras.workflowData || { sourceFile: "", sourceLabel: "", flows: [], totalNodes: 0, totalEdges: 0 },
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
     indexProgress: extras.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 },
     workspaceNotes: extras.workspaceNotes || {},

@@ -2,8 +2,8 @@ export const COORDINATOR_ROLE = {
   id: "coordinator",
   label: "Studio Coordinator",
   shortLabel: "Coordinator",
-  color: "#7dd3fc",
-  lightColor: "#0369a1",
+  color: "#ff8b7b",
+  lightColor: "#c42e1b",
   description: "Splits work into independent atomic tasks, guards file locks, and delegates to specialist engineers.",
 };
 
@@ -14,23 +14,7 @@ export const SPECIALIST_ROLES = [
     shortLabel: "Frontend",
     color: "#7dd3fc",
     lightColor: "#0369a1",
-    description: "Develops user-facing layouts, components, and client interactions on web or app interfaces.",
-  },
-  {
-    id: "backend",
-    label: "Backend Engineer",
-    shortLabel: "Backend",
-    color: "#6ee7b7",
-    lightColor: "#047857",
-    description: "Builds business logic, APIs, server workflows, and database management behind the scenes.",
-  },
-  {
-    id: "fullstack",
-    label: "Full-Stack Engineer",
-    shortLabel: "Full-Stack",
-    color: "#a5b4fc",
-    lightColor: "#3730a3",
-    description: "Delivers end-to-end features across frontend interfaces, backend APIs, and live data integration.",
+    description: "Builds web UI layouts, components, styling, client state, accessibility, and browser API integration.",
   },
   {
     id: "mobile",
@@ -38,15 +22,31 @@ export const SPECIALIST_ROLES = [
     shortLabel: "Mobile",
     color: "#fdba74",
     lightColor: "#9a3412",
-    description: "Builds native and cross-platform applications for Android and iOS devices.",
+    description: "Builds native and cross-platform Android and iOS apps with Flutter, React Native, Swift, or Kotlin.",
   },
   {
-    id: "devops",
-    label: "DevOps / Cloud Engineer",
-    shortLabel: "DevOps",
+    id: "backend",
+    label: "Backend Engineer",
+    shortLabel: "Backend",
+    color: "#4ade80",
+    lightColor: "#0f7644",
+    description: "Builds server business logic, REST/GraphQL/RPC APIs, auth, relational database schemas, and integrations.",
+  },
+  {
+    id: "data",
+    label: "Data & Analytics Engineer",
+    shortLabel: "Data & BI",
+    color: "#5eead4",
+    lightColor: "#0f766e",
+    description: "Builds ETL/ELT pipelines, SQL/dbt warehouse models, business analytics, and BI reporting dashboards.",
+  },
+  {
+    id: "ai-ml",
+    label: "AI / ML Engineer",
+    shortLabel: "AI / ML",
     color: "#c4b5fd",
-    lightColor: "#5b21b6",
-    description: "Manages infrastructure, automated CI/CD pipelines, containers, and cloud deployments.",
+    lightColor: "#6b21a8",
+    description: "Builds LLM workflows, RAG systems, embeddings, vector search, model training, and inference pipelines.",
   },
   {
     id: "qa",
@@ -54,55 +54,15 @@ export const SPECIALIST_ROLES = [
     shortLabel: "QA / Test",
     color: "#f9a8d4",
     lightColor: "#9d174d",
-    description: "Designs and runs automated verification suites to guarantee product quality and catch bugs early.",
+    description: "Designs and runs automated unit, integration, E2E, load, and regression tests to verify behavior.",
   },
   {
-    id: "ai-ml",
-    label: "AI & Machine Learning Engineer",
-    shortLabel: "AI / ML",
-    color: "#d8b4fe",
-    lightColor: "#6b21a8",
-    description: "Builds large-scale AI workflows, machine learning models, embeddings, and inference pipelines.",
-  },
-  {
-    id: "game",
-    label: "Game Engineer",
-    shortLabel: "Game",
-    color: "#fca5a5",
-    lightColor: "#991b1b",
-    description: "Develops gameplay loops, physics, rendering, and interactive systems using a game engine.",
-  },
-  {
-    id: "data-analyst",
-    label: "Data Analyst",
-    shortLabel: "Data Analyst",
-    color: "#67e8f9",
-    lightColor: "#0e7490",
-    description: "Explores datasets, uncovers business insights, and builds analytical summaries and reports.",
-  },
-  {
-    id: "analytics",
-    label: "Analytics Engineer",
-    shortLabel: "Analytics",
-    color: "#5eead4",
-    lightColor: "#0f766e",
-    description: "Builds SQL and dbt transformation pipelines, models clean data warehouses, and enforces Git and testing discipline.",
-  },
-  {
-    id: "bi",
-    label: "BI Developer / Engineer",
-    shortLabel: "BI Dev",
-    color: "#fcd34d",
-    lightColor: "#92400e",
-    description: "Architects executive dashboards, automated reporting, and data models for real-time stakeholder metrics.",
-  },
-  {
-    id: "data",
-    label: "Data Engineer",
-    shortLabel: "Data Eng",
-    color: "#93c5fd",
-    lightColor: "#1d4ed8",
-    description: "Builds and maintains end-to-end data infrastructure (ETL/ELT, data lakes, warehouses, streaming) in Python, Scala, or Go.",
+    id: "devops",
+    label: "DevOps / Cloud Engineer",
+    shortLabel: "DevOps",
+    color: "#fbbf24",
+    lightColor: "#9a4a00",
+    description: "Manages infrastructure, Docker/Kubernetes containers, CI/CD pipelines, monitoring, and cloud deployments.",
   },
 ];
 
@@ -113,81 +73,114 @@ const ROLE_ALIASES = new Map([
   ["frontend-engineer", "frontend"],
   ["fe", "frontend"],
   ["ui", "frontend"],
-  ["backend", "backend"],
-  ["backend-engineer", "backend"],
-  ["be", "backend"],
-  ["api", "backend"],
-  ["fullstack", "fullstack"],
-  ["full-stack", "fullstack"],
-  ["full-stack-engineer", "fullstack"],
-  ["fullstack-engineer", "fullstack"],
+  ["web", "frontend"],
+  ["game", "frontend"],
+  ["game-engineer", "frontend"],
   ["mobile", "mobile"],
   ["mobile-engineer", "mobile"],
   ["android", "mobile"],
   ["ios", "mobile"],
-  ["devops", "devops"],
-  ["cloud", "devops"],
-  ["devops-engineer", "devops"],
-  ["cloud-engineer", "devops"],
-  ["infra", "devops"],
-  ["qa", "qa"],
-  ["test", "qa"],
-  ["tester", "qa"],
-  ["qa-engineer", "qa"],
-  ["test-engineer", "qa"],
+  ["backend", "backend"],
+  ["backend-engineer", "backend"],
+  ["be", "backend"],
+  ["api", "backend"],
+  ["server", "backend"],
+  ["db", "backend"],
+  ["fullstack", "backend"],
+  ["full-stack", "backend"],
+  ["full-stack-engineer", "backend"],
+  ["fullstack-engineer", "backend"],
+  ["data", "data"],
+  ["data-engineer", "data"],
+  ["data-analytics", "data"],
+  ["data-analyst", "data"],
+  ["analyst", "data"],
+  ["analytics", "data"],
+  ["analytics-engineer", "data"],
+  ["dbt", "data"],
+  ["bi", "data"],
+  ["bi-developer", "data"],
+  ["bi-engineer", "data"],
+  ["business-intelligence", "data"],
+  ["etl", "data"],
+  ["elt", "data"],
+  ["warehouse", "data"],
   ["ai", "ai-ml"],
   ["ml", "ai-ml"],
   ["ai-ml", "ai-ml"],
   ["ai-engineer", "ai-ml"],
   ["ml-engineer", "ai-ml"],
-  ["game", "game"],
-  ["game-engineer", "game"],
-  ["data-analyst", "data-analyst"],
-  ["analyst", "data-analyst"],
-  ["analytics", "analytics"],
-  ["analytics-engineer", "analytics"],
-  ["dbt", "analytics"],
-  ["bi", "bi"],
-  ["bi-developer", "bi"],
-  ["bi-engineer", "bi"],
-  ["business-intelligence", "bi"],
-  ["data", "data"],
-  ["data-engineer", "data"],
-  ["etl", "data"],
+  ["qa", "qa"],
+  ["test", "qa"],
+  ["tester", "qa"],
+  ["qa-engineer", "qa"],
+  ["test-engineer", "qa"],
+  ["devops", "devops"],
+  ["cloud", "devops"],
+  ["devops-engineer", "devops"],
+  ["cloud-engineer", "devops"],
+  ["infra", "devops"],
 ]);
 
 /**
- * Normalizes a role string or alias to one of the 12 canonical specialist role IDs.
+ * Normalizes a role string or alias to one of the 7 non-overlapping specialist role IDs.
  */
 export function normalizeRoleId(raw) {
   const key = String(raw || "").trim().toLowerCase().replace(/[\s_/]+/g, "-");
   if (!key) return "";
   if (ROLE_MAP.has(key)) return key;
-  return ROLE_ALIASES.get(key) || "fullstack";
+  return ROLE_ALIASES.get(key) || "backend";
 }
 
 /**
- * Looks up metadata (label, shortLabel, color, description) for a role ID.
+ * Looks up metadata (label, shortLabel, color, lightColor, description) for a role ID.
  */
 export function getSpecialistMeta(roleId) {
-  const normalized = normalizeRoleId(roleId || "fullstack") || "fullstack";
-  return ROLE_MAP.get(normalized) || ROLE_MAP.get("fullstack");
+  const normalized = normalizeRoleId(roleId || "backend") || "backend";
+  return ROLE_MAP.get(normalized) || ROLE_MAP.get("backend");
 }
 
 const KEYWORD_RULES = [
-  { role: "analytics", terms: ["dbt", "transformation pipeline", "data mart", "warehouse model", "analytics engineer"] },
-  { role: "bi", terms: ["powerbi", "tableau", "looker", "metabase", "kpi report", "executive dashboard", "bi dashboard", "bi developer"] },
-  { role: "data", terms: ["etl", "elt", "data lake", "airflow", "spark", "kafka", "streaming pipeline", "data pipeline", "scala"] },
-  { role: "data-analyst", terms: ["data analyst", "cohort", "business insight", "exploratory analysis", "funnel report"] },
+  {
+    role: "data",
+    terms: [
+      "dbt",
+      "transformation pipeline",
+      "data mart",
+      "warehouse model",
+      "analytics engineer",
+      "powerbi",
+      "tableau",
+      "looker",
+      "metabase",
+      "kpi report",
+      "executive dashboard",
+      "bi dashboard",
+      "bi developer",
+      "etl",
+      "elt",
+      "data lake",
+      "airflow",
+      "spark",
+      "kafka",
+      "streaming pipeline",
+      "data pipeline",
+      "scala",
+      "data analyst",
+      "cohort",
+      "business insight",
+      "exploratory analysis",
+      "funnel report",
+    ],
+  },
   { role: "ai-ml", terms: ["llm", "rag", "embedding", "pytorch", "tensorflow", "machine learning", "model training", "inference", "ai agent", "vector"] },
-  { role: "game", terms: ["unity", "godot", "unreal", "shader", "game engine", "gameplay", "physics loop", "sprite"] },
   { role: "mobile", terms: ["android", "ios", "flutter", "react native", "expo", "swift", "kotlin", "mobile app"] },
   { role: "devops", terms: ["docker", "kubernetes", "ci/cd", "github actions", "terraform", "cloud deploy", "nginx", "vercel", "cloudflare"] },
   { role: "qa", terms: ["playwright", "cypress", "vitest", "jest", "k6", "pentest", "e2e", "regression test", "unit test", "qa "] },
 ];
 
 /**
- * Infers the best-fit specialist role from explicit task.role, task keywords, or task.layer.
+ * Infers the best-fit non-overlapping specialist role from explicit task.role, task keywords, or task.layer.
  */
 export function inferSpecialistRole(task) {
   if (task?.role) {
@@ -205,16 +198,15 @@ export function inferSpecialistRole(task) {
     case "frontend":
       return "frontend";
     case "backend":
-      return "backend";
     case "integration":
-      return "fullstack";
+      return "backend";
     case "testing":
       return "qa";
     case "deploy":
     case "infra":
       return "devops";
     default:
-      return "fullstack";
+      return "backend";
   }
 }
 

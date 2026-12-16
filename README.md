@@ -73,8 +73,8 @@ Sample `.studio/board.html` from a dummy SaaS project (`PulseOps SaaS`).
   <tr>
     <td width="33%" valign="top">
       <a href="./assets/screenshots/04-kanban.png"><img src="./assets/screenshots/04-kanban.png?v=4" alt="Kanban tab preview" width="100%" /></a>
-      <br /><strong>Kanban and Studio Crew</strong><br />
-      <sub>12 animated specialist robots work in parallel under one coordinator.</sub>
+      <br /><strong>Kanban &amp; Swarm Arena</strong><br />
+      <sub>Interactive coordinator orchestrates 7 non-overlapping specialist roles.</sub>
     </td>
     <td width="33%" valign="top">
       <a href="./assets/screenshots/05-design.png"><img src="./assets/screenshots/05-design.png?v=4" alt="Design tab preview" width="100%" /></a>

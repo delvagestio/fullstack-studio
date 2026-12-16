@@ -43,6 +43,7 @@ export function renderStudioHtml(paths, data, extras = {}) {
     prdRevisions: Array.isArray(extras.prdRevisions) ? extras.prdRevisions : [],
     prdVersions: Array.isArray(extras.prdVersions) ? extras.prdVersions : [],
     adrDocs: extras.adrDocs && Array.isArray(extras.adrDocs.records) ? extras.adrDocs : { indexMarkdown: "", records: [] },
+    workflowData: extras.workflowData || { sourceFile: "", sourceLabel: "", flows: [], totalNodes: 0, totalEdges: 0 },
     wikiPages: Array.isArray(extras.wikiPages) ? extras.wikiPages : [],
     indexProgress: extras.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 },
     workspaceNotes: extras.workspaceNotes && typeof extras.workspaceNotes === "object" ? extras.workspaceNotes : {},
@@ -92,23 +93,21 @@ ${renderStudioStyles()}
             </svg>
           </button>
           <div style="min-width:0;">
-            <h1 class="brand-title" id="projectTitle"></h1>
+            <div class="brand-title-row">
+              <h1 class="brand-title" id="projectTitle"></h1>
+              <button type="button" class="live-pill" id="liveStatusBtn" title="Real-time watch connection"><span class="live-dot" aria-hidden="true"></span><span id="liveStatusText">Offline</span></button>
+            </div>
             <div class="brand-sub" id="projectSub"></div>
           </div>
         </div>
         <div class="top-actions">
           <nav class="segmented" id="mainSwitch" aria-label="Workspace views">
-            <button type="button" data-view="prd">PRD</button>
             <button type="button" data-view="roadmap" class="active" aria-current="page">Roadmap</button>
+            <button type="button" data-view="workflow">Workflow</button>
             <button type="button" data-view="techstack">Architecture</button>
             <button type="button" data-view="erd">ERD</button>
             <button type="button" data-view="kanban">Kanban</button>
-            <button type="button" data-view="design">Design</button>
-            <button type="button" data-view="wiki">Wiki</button>
           </nav>
-          <div class="top-controls-group">
-            <button type="button" class="live-pill" id="liveStatusBtn" title="Real-time watch connection"><span class="live-dot" aria-hidden="true"></span><span id="liveStatusText">Offline</span></button>
-          </div>
         </div>
       </header>
       <div class="sse-error-banner" id="sseErrorBanner" role="status" style="display:none;"></div>
@@ -121,6 +120,17 @@ ${renderStudioStyles()}
             <div class="roadmap-grid" id="roadmapGrid"></div>
           </div>
           ${renderZoomControls("roadmap", "Roadmap canvas controls")}
+        </div>
+      </section>
+
+      <section class="view-area" id="view-workflow" aria-label="Application workflow view">
+        <div class="canvas-subbar" id="workflowBar"></div>
+        <div class="canvas-viewport" id="workflowViewport" tabindex="0" aria-label="Workflow canvas. Use arrow keys to pan, plus and minus to zoom, 0 to fit.">
+          <div class="canvas-stage" id="workflowStage">
+            <svg class="canvas-svg" id="workflowSvg" aria-hidden="true"></svg>
+            <div class="flow-cols" id="wfCanvasCols"></div>
+          </div>
+          ${renderZoomControls("workflow", "Workflow canvas controls")}
         </div>
       </section>
 
@@ -287,6 +297,7 @@ ${renderStudioStyles()}
     const DESIGN_SUBTAB_KEY = "fullstack-studio-design-subtab::" + PROJECT_KEY;
     const NOTES_KEY = "fullstack-studio-notes::" + PROJECT_KEY;
     const ROADMAP_POS_KEY = "fullstack-studio-pos-roadmap::" + PROJECT_KEY;
+    const WORKFLOW_POS_KEY = "fullstack-studio-pos-workflow::" + PROJECT_KEY;
     const TECHSTACK_POS_KEY = "fullstack-studio-pos-techstack::" + PROJECT_KEY;
     const ERD_POS_KEY = "fullstack-studio-pos-erd::" + PROJECT_KEY;
     const KANBAN_STATE_KEY = "fullstack-studio-kanban-state::" + PROJECT_KEY;
@@ -301,14 +312,20 @@ ${renderStudioStyles()}
     let selectedFeatureId = null;
     let selectedPhaseFilter = "all";
     let selectedRoadmapStatus = "all";
+    let selectedWorkflowNodeId = null;
+    let activeWorkflowFlowIdx = 0;
+    let workflowSimRunning = false;
+    let workflowSimTimer = 0;
+    let workflowSimCol = -1;
     let selectedTechLayerId = null;
     let selectedErdTableId = null;
     let selectedErdFilter = "all";
     let selectedKanbanStatus = "all";
     let extraFiltersOpen = false;
-    let crewArenaExpanded = false;
+    let crewDispatchTrayOpen = false;
     let crewRosterOpen = false;
     let crewShowAllFailed = false;
+    let hoveredCrewRef = null;
     let selectedSpecialistRole = "all";
     let selectedPrdVersionNumber = null;
     let designSubTab = "screens";
@@ -914,6 +931,7 @@ ${renderStudioStyles()}
 
     function redrawActiveCanvas() {
       if (currentView === "roadmap") drawRoadmapWires();
+      else if (currentView === "workflow") drawWorkflowWires();
       else if (currentView === "erd") drawErdWires();
       else if (currentView === "techstack") drawTechStackWires();
       else if (currentView === "kanban") drawCrewBeams();
@@ -1286,6 +1304,322 @@ ${renderStudioStyles()}
       return total;
     }
 
+    /* ---------------- WORKFLOW VIEW (NODE-GRAPH FLOWCHART FROM BLUEPRINT.MD) ---------------- */
+    function countWorkflowMatches(wfData, q) {
+      const clean = String(q || "").trim().toLowerCase();
+      if (!clean || !wfData || !Array.isArray(wfData.flows)) return 0;
+      let total = 0;
+      for (const fl of wfData.flows) {
+        for (const n of fl.nodes || []) {
+          if ((String(n.label || "") + " " + String(n.group || "") + " " + String(n.kind || "")).toLowerCase().includes(clean)) total++;
+        }
+        for (const e of fl.edges || []) {
+          if (String(e.label || "").toLowerCase().includes(clean)) total++;
+        }
+      }
+      return total;
+    }
+
+    function workflowKindMeta(kind) {
+      const icons = {
+        trigger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>',
+        decision: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
+        database: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>',
+        external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M11.5 3a17 17 0 0 0 0 18"/><path d="M12.5 3a17 17 0 0 1 0 18"/></svg>',
+        endpoint: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>',
+        action: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m9 10 2 2-2 2"/><path d="M13 14h2"/></svg>',
+      };
+      const labels = {
+        trigger: "Trigger / Entry",
+        decision: "Branch / Condition",
+        database: "Data Store",
+        external: "External Service",
+        endpoint: "Output / Finish",
+        action: "App Step",
+      };
+      const k = icons[kind] ? kind : "action";
+      return { kind: k, icon: icons[k], label: labels[k] };
+    }
+
+    function stopWorkflowSimulation(rerender) {
+      if (workflowSimTimer) {
+        clearInterval(workflowSimTimer);
+        workflowSimTimer = 0;
+      }
+      const wasRunning = workflowSimRunning;
+      workflowSimRunning = false;
+      workflowSimCol = -1;
+      if (rerender && wasRunning && currentView === "workflow") renderWorkflowView();
+    }
+
+    function toggleWorkflowSimulation() {
+      if (workflowSimRunning) {
+        stopWorkflowSimulation(true);
+        return;
+      }
+      const wf = DATA.workflowData || { flows: [] };
+      const flows = Array.isArray(wf.flows) ? wf.flows : [];
+      const curFlow = flows[activeWorkflowFlowIdx] || flows[0];
+      if (!curFlow || !(curFlow.nodes || []).length) return;
+      const maxCol = Math.max(0, ...curFlow.nodes.map((n) => n.col || 0));
+      workflowSimRunning = true;
+      workflowSimCol = 0;
+      renderWorkflowView();
+      if (motionPaused) return;
+      workflowSimTimer = setInterval(() => {
+        if (!workflowSimRunning || currentView !== "workflow") {
+          stopWorkflowSimulation(false);
+          return;
+        }
+        workflowSimCol++;
+        if (workflowSimCol > maxCol) {
+          stopWorkflowSimulation(true);
+          return;
+        }
+        renderWorkflowView();
+      }, 950);
+    }
+
+    function drawWorkflowWires() {
+      const svg = document.getElementById("workflowSvg");
+      const stage = document.getElementById("workflowStage");
+      const wf = DATA.workflowData || { flows: [] };
+      const flows = Array.isArray(wf.flows) ? wf.flows : [];
+      const flow = flows[activeWorkflowFlowIdx] || flows[0];
+      const st = canvasStates.workflow;
+      const z = st ? st.zoom : 1;
+      if (!svg || !stage || !flow || !(flow.edges || []).length) {
+        if (svg) svg.innerHTML = "";
+        return;
+      }
+      const stageRect = stage.getBoundingClientRect();
+      const inv = 1 / z;
+      const nodeMap = new Map((flow.nodes || []).map((n) => [n.id, n]));
+      const rectOf = (id) => {
+        const node = stage.querySelector('[data-wf-node="' + cssEscapeAttr(id) + '"]');
+        if (!node) return null;
+        const pIn = node.querySelector(".flow-port.in");
+        const pOut = node.querySelector(".flow-port.out");
+        const rn = node.getBoundingClientRect();
+        const rIn = (pIn || node).getBoundingClientRect();
+        const rOut = (pOut || node).getBoundingClientRect();
+        return {
+          inX: ((pIn ? (rIn.left + rIn.right) / 2 : rn.left) - stageRect.left) * inv,
+          inY: ((rn.top + rn.bottom) / 2 - stageRect.top) * inv,
+          outX: ((pOut ? (rOut.left + rOut.right) / 2 : rn.right) - stageRect.left) * inv,
+          outY: ((rn.top + rn.bottom) / 2 - stageRect.top) * inv,
+          top: (rn.top - stageRect.top) * inv,
+          bottom: (rn.bottom - stageRect.top) * inv,
+          midX: ((rn.left + rn.right) / 2 - stageRect.left) * inv,
+        };
+      };
+
+      let html = "<defs>" + ensureSvgMarker("wfArrow", false) + ensureSvgMarker("wfArrowActive", true) + "</defs>";
+      (flow.edges || []).forEach((e, idx) => {
+        const a = rectOf(e.from);
+        const b = rectOf(e.to);
+        if (!a || !b) return;
+        const srcNode = nodeMap.get(e.from);
+        const dstNode = nodeMap.get(e.to);
+        const srcCol = srcNode ? (srcNode.col || 0) : 0;
+        const dstCol = dstNode ? (dstNode.col || 0) : 0;
+        const isSelActive = selectedWorkflowNodeId && (e.from === selectedWorkflowNodeId || e.to === selectedWorkflowNodeId);
+        const isSimHot = workflowSimRunning && srcCol <= workflowSimCol && dstCol <= workflowSimCol + 1;
+        const active = Boolean(isSelActive || isSimHot);
+        const dim = Boolean(selectedWorkflowNodeId && !isSelActive);
+        const back = Boolean(e.isBackEdge || dstCol <= srcCol);
+
+        let d = "";
+        let lx = 0;
+        let ly = 0;
+        if (back && e.from === e.to) {
+          const x = a.midX;
+          const y = a.top;
+          d = "M " + (x + 22) + " " + y + " C " + (x + 48) + " " + (y - 44) + ", " + (x - 48) + " " + (y - 44) + ", " + (x - 22) + " " + y;
+          lx = x;
+          ly = y - 36;
+        } else if (back) {
+          const x1 = a.midX;
+          const y1 = a.bottom;
+          const x2 = b.midX;
+          const y2 = b.bottom + 3;
+          const drop = Math.max(y1, y2) + 46 + (idx % 3) * 14;
+          d = "M " + x1 + " " + y1 + " C " + x1 + " " + drop + ", " + x2 + " " + drop + ", " + x2 + " " + y2;
+          lx = (x1 + x2) / 2;
+          ly = drop - 10;
+        } else {
+          const x1 = a.outX;
+          const y1 = a.outY;
+          const x2 = b.inX - 3;
+          const y2 = b.inY;
+          const dx = Math.max(40, Math.abs(x2 - x1) * 0.48);
+          d = "M " + x1 + " " + y1 + " C " + (x1 + dx) + " " + y1 + ", " + (x2 - dx) + " " + y2 + ", " + x2 + " " + y2;
+          lx = (x1 + x2) / 2;
+          ly = (y1 + y2) / 2 - 11;
+        }
+
+        const pid = "wfPath_" + idx;
+        const styleCls = (e.style === "dashed" ? " dashed" : "") + (back ? " back" : "") + (isSimHot ? " is-hot" : "") + (active ? " active" : "") + (dim ? " dim" : "");
+        const marker = active ? "url(#wfArrowActive)" : "url(#wfArrow)";
+        html += '<path class="flow-wire-base' + (dim ? " dim" : "") + '" d="' + d + '" />';
+        html += '<path id="' + pid + '" class="flow-wire-flow' + styleCls + '" marker-end="' + marker + '" d="' + d + '" />';
+        if (!motionPaused && (isSimHot || active || !selectedWorkflowNodeId)) {
+          const dur = isSimHot ? "0.95s" : "2.4s";
+          html += '<circle class="flow-packet' + (isSimHot ? " is-hot" : "") + '" r="' + (isSimHot ? "4.5" : "3") + '"><animateMotion dur="' + dur + '" repeatCount="indefinite" begin="' + ((idx % 4) * 0.35) + 's"><mpath href="#' + pid + '"/></animateMotion></circle>';
+        }
+        if (e.label) {
+          const w = Math.max(54, e.label.length * 7.1 + 16);
+          html += '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 10) + '" width="' + w + '" height="20"></rect>';
+          html += '<text class="wire-label-txt' + (active ? " active" : "") + '" x="' + lx + '" y="' + ly + '">' + esc(e.label) + '</text>';
+        }
+      });
+      svg.innerHTML = html;
+    }
+
+    function openWorkflowNodeDrawer(node, flow) {
+      if (!node || !flow) return;
+      const incoming = (flow.edges || []).filter((e) => e.to === node.id);
+      const outgoing = (flow.edges || []).filter((e) => e.from === node.id);
+      const nodeLabelById = new Map((flow.nodes || []).map((n) => [n.id, n.label]));
+      const meta = workflowKindMeta(node.kind);
+      openGenericDrawer({
+        ref: "WORKFLOW NODE · " + meta.label.toUpperCase(),
+        title: node.label,
+        comment: (node.group ? "Group: " + node.group + " · " : "") + "Source: " + ((DATA.workflowData && DATA.workflowData.sourceFile) || "blueprint.md"),
+        noteKey: "workflow:" + flow.id + ":" + node.id,
+        noteLabel: "Workflow Node - " + node.label,
+        extraHtml:
+          '<div class="drawer-box"><strong>Incoming Transitions (' + incoming.length + '):</strong>' +
+            (incoming.length ? '<ul style="margin:6px 0 0;padding-left:18px;">' + incoming.map((e) =>
+              '<li><strong>' + esc(nodeLabelById.get(e.from) || e.from) + '</strong>' + (e.label ? ' (' + esc(e.label) + ')' : '') + '</li>'
+            ).join("") + '</ul>' : '<p style="margin:6px 0 0;color:var(--muted);">Entry trigger node (no upstream dependency).</p>') +
+          '</div>' +
+          '<div class="drawer-box"><strong>Outgoing Transitions (' + outgoing.length + '):</strong>' +
+            (outgoing.length ? '<ul style="margin:6px 0 0;padding-left:18px;">' + outgoing.map((e) =>
+              '<li>&rarr; <strong>' + esc(nodeLabelById.get(e.to) || e.to) + '</strong>' + (e.label ? ' (' + esc(e.label) + ')' : '') + '</li>'
+            ).join("") + '</ul>' : '<p style="margin:6px 0 0;color:var(--muted);">Terminal flow output node.</p>') +
+          '</div>'
+      });
+    }
+
+    function renderWorkflowView() {
+      const bar = document.getElementById("workflowBar");
+      const colsEl = document.getElementById("wfCanvasCols");
+      if (!bar || !colsEl) return;
+      const wf = DATA.workflowData || { sourceFile: "", sourceLabel: "", flows: [] };
+      const flows = Array.isArray(wf.flows) ? wf.flows : [];
+      if (activeWorkflowFlowIdx >= flows.length) activeWorkflowFlowIdx = 0;
+      const curFlow = flows[activeWorkflowFlowIdx] || null;
+      const qRaw = (document.getElementById("globalSearch").value || "").trim();
+      const q = qRaw.toLowerCase();
+      const notes = loadNotes();
+
+      const allNodes = curFlow ? (curFlow.nodes || []) : [];
+      const filteredNodes = allNodes.filter((n) => {
+        if (!q) return true;
+        return (String(n.label || "") + " " + String(n.group || "") + " " + String(n.kind || "")).toLowerCase().includes(q);
+      });
+
+      const connected = new Set();
+      if (selectedWorkflowNodeId && curFlow) {
+        connected.add(selectedWorkflowNodeId);
+        for (const e of curFlow.edges || []) {
+          if (e.from === selectedWorkflowNodeId) connected.add(e.to);
+          if (e.to === selectedWorkflowNodeId) connected.add(e.from);
+        }
+      }
+
+      const flowTabsHtml = flows.length > 1
+        ? flows.map((f, idx) =>
+            '<button type="button" class="phase-chip' + (idx === activeWorkflowFlowIdx ? " active" : "") + '" data-wf-flow-idx="' + idx + '">' + esc(f.title) + '</button>'
+          ).join("")
+        : (curFlow ? '<span class="gate-tag done">' + esc(curFlow.title) + '</span>' : '');
+
+      bar.innerHTML = searchBannerHtml(qRaw, filteredNodes.length) +
+        '<div class="pill-row">' +
+          flowTabsHtml +
+          '<span class="gate-tag">' + (curFlow ? (curFlow.nodes || []).length + ' nodes · ' + (curFlow.edges || []).length + ' steps' : 'No flow') + '</span>' +
+          (wf.sourceLabel ? '<span class="gate-tag">' + esc(wf.sourceLabel) + '</span>' : '') +
+        '</div>' +
+        '<div class="pill-row">' +
+          (curFlow && (curFlow.nodes || []).length ? '<button type="button" class="btn-sm primary' + (workflowSimRunning ? " active" : "") + '" id="wfRunFlowBtn">' + (workflowSimRunning ? "Stop Simulation" : "Run Flow") + '</button>' : '') +
+          (selectedWorkflowNodeId ? '<button type="button" class="btn-sm" id="wfResetSelBtn">Show All</button>' : '') +
+        '</div>';
+      bindSearchBannerClear(bar);
+
+      bar.querySelectorAll("[data-wf-flow-idx]").forEach((b) => {
+        b.addEventListener("click", () => {
+          stopWorkflowSimulation(false);
+          activeWorkflowFlowIdx = Number(b.dataset.wfFlowIdx) || 0;
+          selectedWorkflowNodeId = null;
+          renderWorkflowView();
+        });
+      });
+      const runBtn = document.getElementById("wfRunFlowBtn");
+      if (runBtn) runBtn.addEventListener("click", toggleWorkflowSimulation);
+      const resetBtn = document.getElementById("wfResetSelBtn");
+      if (resetBtn) resetBtn.addEventListener("click", () => { selectedWorkflowNodeId = null; renderWorkflowView(); });
+
+      if (!curFlow || !allNodes.length) {
+        colsEl.innerHTML = renderEmptyGuideCard(
+          "No Blueprint Workflow Detected Yet",
+          "Create a blueprint.md file in your project root (or docs/blueprint.md or docs/feature-map.md) containing a Mermaid flowchart diagram to visualize application steps here.",
+          "Create blueprint.md in the project root with a Mermaid flowchart LR/TD showing the user entry flow, decisions, API steps, and database actions, then sync Fullstack Studio."
+        );
+        const svg = document.getElementById("workflowSvg");
+        if (svg) svg.innerHTML = "";
+        return;
+      }
+
+      const nodesToRender = q ? filteredNodes : allNodes;
+      const colNums = [...new Set(nodesToRender.map((n) => n.col || 0))].sort((a, b) => a - b);
+      const minCol = colNums.length ? colNums[0] : 0;
+      const maxCol = colNums.length ? colNums[colNums.length - 1] : 0;
+
+      colsEl.innerHTML = colNums.map((cNum) => {
+        const colNodes = nodesToRender.filter((n) => (n.col || 0) === cNum).sort((a, b) => (a.row || 0) - (b.row || 0));
+        return '<div class="flow-col">' + colNodes.map((n) => {
+          const meta = workflowKindMeta(n.kind);
+          const isSel = selectedWorkflowNodeId === n.id;
+          const isDim = Boolean(selectedWorkflowNodeId && !connected.has(n.id));
+          const isRunning = workflowSimRunning && (n.col || 0) === workflowSimCol;
+          const isVisited = workflowSimRunning && (n.col || 0) < workflowSimCol;
+          const noteTxt = notes["workflow:" + curFlow.id + ":" + n.id] ? notes["workflow:" + curFlow.id + ":" + n.id].text : "";
+          return '<article class="flow-node kind-' + esc(meta.kind) + (isSel ? " selected" : "") + (isDim ? " dim" : "") + (isRunning ? " is-running" : "") + (isVisited ? " is-visited" : "") + '" data-drag-id="wf:' + esc(curFlow.id + ":" + n.id) + '" data-wf-node="' + esc(n.id) + '" aria-label="Workflow step: ' + esc(n.label) + '. Press Enter for details">' +
+            (isVisited ? '<span class="flow-exec-badge">Done</span>' : (isRunning ? '<span class="flow-exec-badge" style="background:var(--doing);color:#18181b;">Active</span>' : '')) +
+            (cNum > minCol ? '<span class="flow-port in" aria-hidden="true"></span>' : '') +
+            (cNum < maxCol ? '<span class="flow-port out" aria-hidden="true"></span>' : '') +
+            '<div class="flow-top">' +
+              '<div class="flow-ico">' + meta.icon + '</div>' +
+              '<div class="flow-meta">' +
+                '<div class="flow-kind">' + esc(meta.label) + '</div>' +
+                '<div class="flow-title">' + esc(n.label) + '</div>' +
+              '</div>' +
+            '</div>' +
+            (n.group ? '<div class="flow-group">' + esc(n.group) + '</div>' : '') +
+            (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 40)) + '</div>' : '') +
+          '</article>';
+        }).join("") + '</div>';
+      }).join("") || '<div class="node-card">No workflow steps match the current search.</div>';
+
+      setupDraggableNodes("workflowStage", WORKFLOW_POS_KEY, "workflow", drawWorkflowWires);
+      bindKeyboardActivation(colsEl, "[data-wf-node]");
+
+      colsEl.querySelectorAll("[data-wf-node]").forEach((el) => {
+        el.addEventListener("click", (e) => {
+          if (Date.now() < suppressNextClickUntil) return;
+          e.stopPropagation();
+          const nid = el.dataset.wfNode;
+          selectedWorkflowNodeId = nid;
+          renderWorkflowView();
+          const node = allNodes.find((x) => x.id === nid);
+          if (node) openWorkflowNodeDrawer(node, curFlow);
+        });
+      });
+
+      requestAnimationFrame(drawWorkflowWires);
+    }
+
     /* ---------------- TECH STACK VIEW (ARCHITECTURE FLOW + BRAND ICONS) ---------------- */
     function techIcon(key) {
       const icons = ${safeJsonEmbed(BRAND_ICONS)};
@@ -1300,15 +1634,15 @@ ${renderStudioStyles()}
         extension: "var(--role-qa)",
         api: "var(--role-ai-ml)",
         "api-auth": "var(--role-ai-ml)",
-        auth: "var(--role-bi)",
-        backend: "var(--role-fullstack)",
-        "external-api": "var(--role-data-analyst)",
+        auth: "var(--role-devops)",
+        backend: "var(--role-backend)",
+        "external-api": "var(--role-data)",
         database: "var(--role-backend)",
         "deploy-testing": "var(--role-deploy)",
         deploy: "var(--role-deploy)",
-        "integration-testing": "var(--role-analytics)",
+        "integration-testing": "var(--role-qa)",
         cache: "var(--role-mobile)",
-        storage: "var(--role-data-analyst)",
+        storage: "var(--role-data)",
       };
       return map[layerId] || "var(--accent-fg)";
     }
@@ -1884,29 +2218,24 @@ ${renderStudioStyles()}
       requestAnimationFrame(drawErdWires);
     }
 
-    /* ---------------- KANBAN VIEW (STUDIO CREW STAGE + 12 SPECIALIST EMBLEMS) ---------------- */
+    /* ---------------- KANBAN VIEW (INTERACTIVE SWARM ARENA + 7 NON-OVERLAPPING SPECIALISTS) ---------------- */
     const DEFAULT_COORDINATOR = {
       id: "coordinator",
       label: "Studio Coordinator",
       shortLabel: "Coordinator",
-      color: "#7dd3fc",
-      lightColor: "#0369a1",
+      color: "#ff8b7b",
+      lightColor: "#c42e1b",
       description: "Splits work into independent atomic tasks, guards file locks, and delegates to specialist engineers.",
     };
 
     const DEFAULT_SPECIALISTS = [
-      { id: "frontend", label: "Frontend Engineer", shortLabel: "Frontend", color: "#7dd3fc", lightColor: "#0369a1", description: "Develops user-facing layouts, components, and client interactions on web or app interfaces." },
-      { id: "backend", label: "Backend Engineer", shortLabel: "Backend", color: "#6ee7b7", lightColor: "#047857", description: "Builds business logic, APIs, server workflows, and database management behind the scenes." },
-      { id: "fullstack", label: "Full-Stack Engineer", shortLabel: "Full-Stack", color: "#a5b4fc", lightColor: "#3730a3", description: "Delivers end-to-end features across frontend interfaces, backend APIs, and live data integration." },
-      { id: "mobile", label: "Mobile Engineer", shortLabel: "Mobile", color: "#fdba74", lightColor: "#9a3412", description: "Builds native and cross-platform applications for Android and iOS devices." },
-      { id: "devops", label: "DevOps / Cloud Engineer", shortLabel: "DevOps", color: "#c4b5fd", lightColor: "#5b21b6", description: "Manages infrastructure, automated CI/CD pipelines, containers, and cloud deployments." },
-      { id: "qa", label: "QA / Test Engineer", shortLabel: "QA / Test", color: "#f9a8d4", lightColor: "#9d174d", description: "Designs and runs automated verification suites to guarantee product quality and catch bugs early." },
-      { id: "ai-ml", label: "AI & Machine Learning Engineer", shortLabel: "AI / ML", color: "#d8b4fe", lightColor: "#6b21a8", description: "Builds large-scale AI workflows, machine learning models, embeddings, and inference pipelines." },
-      { id: "game", label: "Game Engineer", shortLabel: "Game", color: "#fca5a5", lightColor: "#991b1b", description: "Develops gameplay loops, physics, rendering, and interactive systems using a game engine." },
-      { id: "data-analyst", label: "Data Analyst", shortLabel: "Data Analyst", color: "#67e8f9", lightColor: "#0e7490", description: "Explores datasets, uncovers business insights, and builds analytical summaries and reports." },
-      { id: "analytics", label: "Analytics Engineer", shortLabel: "Analytics", color: "#5eead4", lightColor: "#0f766e", description: "Builds SQL and dbt transformation pipelines, models clean data warehouses, and enforces Git and testing discipline." },
-      { id: "bi", label: "BI Developer / Engineer", shortLabel: "BI Dev", color: "#fcd34d", lightColor: "#92400e", description: "Architects executive dashboards, automated reporting, and data models for real-time stakeholder metrics." },
-      { id: "data", label: "Data Engineer", shortLabel: "Data Eng", color: "#93c5fd", lightColor: "#1d4ed8", description: "Builds and maintains end-to-end data infrastructure (ETL/ELT, data lakes, warehouses, streaming) in Python, Scala, or Go." },
+      { id: "frontend", label: "Frontend Engineer", shortLabel: "Frontend", color: "#7dd3fc", lightColor: "#0369a1", description: "Builds web UI layouts, components, styling, client state, accessibility, and browser API integration." },
+      { id: "mobile", label: "Mobile Engineer", shortLabel: "Mobile", color: "#fdba74", lightColor: "#9a3412", description: "Builds native and cross-platform Android and iOS apps with Flutter, React Native, Swift, or Kotlin." },
+      { id: "backend", label: "Backend Engineer", shortLabel: "Backend", color: "#4ade80", lightColor: "#0f7644", description: "Builds server business logic, REST/GraphQL/RPC APIs, auth, relational database schemas, and integrations." },
+      { id: "data", label: "Data & Analytics Engineer", shortLabel: "Data & BI", color: "#5eead4", lightColor: "#0f766e", description: "Builds ETL/ELT pipelines, SQL/dbt warehouse models, business analytics, and BI reporting dashboards." },
+      { id: "ai-ml", label: "AI / ML Engineer", shortLabel: "AI / ML", color: "#c4b5fd", lightColor: "#6b21a8", description: "Builds LLM workflows, RAG systems, embeddings, vector search, model training, and inference pipelines." },
+      { id: "qa", label: "QA / Test Engineer", shortLabel: "QA / Test", color: "#f9a8d4", lightColor: "#9d174d", description: "Designs and runs automated unit, integration, E2E, load, and regression tests to verify behavior." },
+      { id: "devops", label: "DevOps / Cloud Engineer", shortLabel: "DevOps", color: "#fbbf24", lightColor: "#9a4a00", description: "Manages infrastructure, Docker/Kubernetes containers, CI/CD pipelines, monitoring, and cloud deployments." },
     ];
 
     function getCrewCatalog() {
@@ -1918,38 +2247,37 @@ ${renderStudioStyles()}
     }
 
     function getRoleCssVar(roleId) {
-      const valid = ["coordinator", "frontend", "backend", "fullstack", "mobile", "devops", "qa", "ai-ml", "game", "data-analyst", "analytics", "bi", "data"];
-      return valid.includes(roleId) ? "var(--role-" + roleId + ")" : "var(--role-fullstack)";
+      const valid = ["coordinator", "frontend", "mobile", "backend", "data", "ai-ml", "qa", "devops"];
+      return valid.includes(roleId) ? "var(--role-" + roleId + ")" : "var(--role-backend)";
     }
 
     function inferClientRole(task) {
       if (task && task.role) {
         const clean = String(task.role).trim().toLowerCase();
+        if (clean === "fullstack" || clean === "full-stack") return "backend";
+        if (clean === "game") return "frontend";
+        if (clean === "analytics" || clean === "bi" || clean === "data-analyst") return "data";
         if (clean) return clean;
       }
       const hay = ((task && task.title ? task.title : "") + " " + (task && task.description ? task.description : "") + " " + ((task && Array.isArray(task.files) ? task.files : []).join(" "))).toLowerCase();
-      if (hay.includes("dbt") || hay.includes("transformation pipeline") || hay.includes("data mart") || hay.includes("warehouse model")) return "analytics";
-      if (hay.includes("powerbi") || hay.includes("tableau") || hay.includes("looker") || hay.includes("metabase") || hay.includes("kpi report") || hay.includes("executive dashboard")) return "bi";
-      if (hay.includes("etl") || hay.includes("elt") || hay.includes("data lake") || hay.includes("airflow") || hay.includes("spark") || hay.includes("kafka") || hay.includes("streaming pipeline")) return "data";
-      if (hay.includes("data analyst") || hay.includes("cohort") || hay.includes("business insight") || hay.includes("exploratory analysis")) return "data-analyst";
+      if (hay.includes("dbt") || hay.includes("transformation pipeline") || hay.includes("data mart") || hay.includes("warehouse model") || hay.includes("powerbi") || hay.includes("tableau") || hay.includes("looker") || hay.includes("metabase") || hay.includes("kpi report") || hay.includes("executive dashboard") || hay.includes("etl") || hay.includes("elt") || hay.includes("data lake") || hay.includes("airflow") || hay.includes("spark") || hay.includes("kafka") || hay.includes("streaming pipeline") || hay.includes("data analyst") || hay.includes("cohort") || hay.includes("business insight") || hay.includes("exploratory analysis")) return "data";
       if (hay.includes("llm") || hay.includes("rag") || hay.includes("embedding") || hay.includes("pytorch") || hay.includes("tensorflow") || hay.includes("machine learning") || hay.includes("inference")) return "ai-ml";
-      if (hay.includes("unity") || hay.includes("godot") || hay.includes("unreal") || hay.includes("shader") || hay.includes("game engine") || hay.includes("gameplay")) return "game";
       if (hay.includes("android") || hay.includes("ios") || hay.includes("flutter") || hay.includes("react native") || hay.includes("expo") || hay.includes("swift") || hay.includes("kotlin")) return "mobile";
       if (hay.includes("docker") || hay.includes("kubernetes") || hay.includes("ci/cd") || hay.includes("github actions") || hay.includes("terraform") || hay.includes("nginx")) return "devops";
       if (hay.includes("playwright") || hay.includes("cypress") || hay.includes("vitest") || hay.includes("jest") || hay.includes("k6") || hay.includes("pentest") || hay.includes("e2e")) return "qa";
       const layer = String((task && task.layer) || "").toLowerCase();
       if (layer === "prototype" || layer === "frontend") return "frontend";
-      if (layer === "backend") return "backend";
+      if (layer === "backend" || layer === "integration") return "backend";
       if (layer === "testing") return "qa";
       if (layer === "deploy" || layer === "infra") return "devops";
-      return "fullstack";
+      return "backend";
     }
 
     function getClientSpecialistMeta(taskOrRole) {
       const cat = getCrewCatalog();
       if (taskOrRole === "coordinator") return cat.coordinator;
       const roleId = typeof taskOrRole === "string" ? taskOrRole : inferClientRole(taskOrRole);
-      return cat.roles.find((r) => r.id === roleId) || cat.roles.find((r) => r.id === "fullstack") || DEFAULT_SPECIALISTS[2];
+      return cat.roles.find((r) => r.id === roleId) || cat.roles.find((r) => r.id === "backend") || DEFAULT_SPECIALISTS[2];
     }
 
     function renderCrewCharacterSvg(roleId, status, bobDelay) {
@@ -1974,6 +2302,15 @@ ${renderStudioStyles()}
           '<path class="rbot-eye" d="M16.2 16l-2.3 2 2.3 2M23.8 16l2.3 2-2.3 2" stroke="' + tone + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
           '<path d="M18.3 20.5c1 1 2.4 1 3.4 0" stroke="' + tone + '" stroke-width="1.6" stroke-linecap="round"/>' +
           '<path d="M14 29.5h12v4.5H14z" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9" stroke-linejoin="round"/>';
+      } else if (roleId === "mobile") {
+        core = '<path class="rbot-wave" d="M15.5 7.5a6.5 6.5 0 0 1 9 0" stroke="' + tone + '" stroke-width="1.7" stroke-linecap="round"/>' +
+          '<path class="rbot-wave" d="M17.5 10a3.8 3.8 0 0 1 5 0" stroke="' + tone + '" stroke-width="1.7" stroke-linecap="round"/>' +
+          '<rect x="11.5" y="11" width="17" height="22" rx="4" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<rect x="14" y="14" width="12" height="13.5" rx="2" stroke="' + tone + '" stroke-width="1.3" opacity="0.55"/>' +
+          '<circle class="rbot-eye" cx="17.2" cy="19.2" r="1.7" fill="' + tone + '"/>' +
+          '<circle class="rbot-eye" cx="22.8" cy="19.2" r="1.7" fill="' + tone + '"/>' +
+          '<path d="M17.8 23.2c1.2 1 3.2 1 4.4 0" stroke="' + tone + '" stroke-width="1.5" stroke-linecap="round"/>' +
+          '<line x1="18" y1="30" x2="22" y2="30" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>';
       } else if (roleId === "backend") {
         core = '<path d="M14 9V5.5M26 9V5.5" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
           '<circle class="rbot-led-a" cx="14" cy="4.8" r="1.5" fill="' + tone + '"/>' +
@@ -1985,37 +2322,13 @@ ${renderStudioStyles()}
           '<path d="M14 22.5h5M22 22.5h4" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
           '<path d="M6.5 14.5v8M33.5 14.5v8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
           '<rect x="13" y="29.5" width="14" height="4.5" rx="1.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.8"/>';
-      } else if (roleId === "fullstack") {
-        core = '<path d="M20 4.5l4 3-4 2.5-4-2.5z" fill="' + tone + '" opacity="0.85"/>' +
-          '<rect x="9" y="11" width="22" height="15.5" rx="4.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
-          '<path d="M6.5 15.5L9 14v8l-2.5-1.5zM33.5 15.5L31 14v8l2.5-1.5z" fill="' + tone + '" opacity="0.85"/>' +
-          '<rect class="rbot-eye" x="13" y="15.2" width="4.4" height="4.4" rx="1" transform="rotate(45 15.2 17.4)" fill="' + tone + '"/>' +
-          '<rect class="rbot-eye" x="22.6" y="15.2" width="4.4" height="4.4" rx="1" transform="rotate(45 24.8 17.4)" fill="' + tone + '"/>' +
-          '<path d="M13 29.5l7 3 7-3" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-          '<path d="M13 33.2l7 2.8 7-2.8" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
-      } else if (roleId === "mobile") {
-        core = '<path class="rbot-wave" d="M15.5 7.5a6.5 6.5 0 0 1 9 0" stroke="' + tone + '" stroke-width="1.7" stroke-linecap="round"/>' +
-          '<path class="rbot-wave" d="M17.5 10a3.8 3.8 0 0 1 5 0" stroke="' + tone + '" stroke-width="1.7" stroke-linecap="round"/>' +
-          '<rect x="11.5" y="11" width="17" height="22" rx="4" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
-          '<rect x="14" y="14" width="12" height="13.5" rx="2" stroke="' + tone + '" stroke-width="1.3" opacity="0.55"/>' +
-          '<circle class="rbot-eye" cx="17.2" cy="19.2" r="1.7" fill="' + tone + '"/>' +
-          '<circle class="rbot-eye" cx="22.8" cy="19.2" r="1.7" fill="' + tone + '"/>' +
-          '<path d="M17.8 23.2c1.2 1 3.2 1 4.4 0" stroke="' + tone + '" stroke-width="1.5" stroke-linecap="round"/>' +
-          '<line x1="18" y1="30" x2="22" y2="30" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>';
-      } else if (roleId === "devops") {
-        core = '<g class="rbot-spin"><circle cx="20" cy="6.8" r="2.7" stroke="' + tone + '" stroke-width="1.7"/><path d="M20 2.6v1.6M20 9.4v1.6M15.8 6.8h1.6M22.6 6.8h1.6" stroke="' + tone + '" stroke-width="1.6" stroke-linecap="round"/></g>' +
-          '<path d="M11 24.5h18a4.8 4.8 0 0 0 .6-9.5 6.2 6.2 0 0 0-12.1-1.2 4.6 4.6 0 0 0-6.5 4.2 4.7 4.7 0 0 0 0 6.5z" fill="var(--bg)" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/>' +
-          '<rect x="14" y="17.5" width="12" height="4.4" rx="2.2" stroke="' + tone + '" stroke-width="1.3" opacity="0.65"/>' +
-          '<circle class="rbot-eye" cx="17.3" cy="19.7" r="1.5" fill="' + tone + '"/>' +
-          '<circle class="rbot-eye" cx="22.7" cy="19.7" r="1.5" fill="' + tone + '"/>' +
-          '<path d="M15 28v5M25 28v5M15 30.5h10" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>';
-      } else if (roleId === "qa") {
-        core = '<path d="M20 5l10.5 4v9.5c0 6.8-10.5 12-10.5 12S9.5 25.3 9.5 18.5V9L20 5z" fill="var(--bg)" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/>' +
-          '<circle cx="16.2" cy="16.2" r="4" stroke="' + tone + '" stroke-width="2"/>' +
-          '<circle class="rbot-pulse" cx="16.2" cy="16.2" r="1.5" fill="' + tone + '"/>' +
-          '<circle class="rbot-eye" cx="24.5" cy="16.2" r="1.8" fill="' + tone + '"/>' +
-          '<path class="rbot-scan" d="M16.5 22.8l2.5 2.4 4.8-4.8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-          '<path d="M14 31.5l6 3 6-3" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round"/>';
+      } else if (roleId === "data") {
+        core = '<ellipse cx="20" cy="9.5" rx="8.5" ry="3" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<path d="M11.5 9.5v14c0 1.7 3.8 3 8.5 3s8.5-1.3 8.5-3v-14" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
+          '<rect class="rbot-bar-1" x="14.5" y="16.5" width="2.5" height="5.5" rx="1" fill="' + tone + '"/>' +
+          '<rect class="rbot-bar-2" x="18.8" y="13.5" width="2.5" height="8.5" rx="1" fill="' + tone + '"/>' +
+          '<rect class="rbot-bar-3" x="23" y="15.2" width="2.5" height="6.8" rx="1" fill="' + tone + '"/>' +
+          '<rect x="13.5" y="29.5" width="13" height="4.5" rx="1.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9"/>';
       } else if (roleId === "ai-ml") {
         core = '<g class="rbot-spin"><ellipse cx="20" cy="17.5" rx="14.5" ry="5.5" transform="rotate(-18 20 17.5)" stroke="' + tone + '" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.72"/><circle cx="7.5" cy="21" r="1.8" fill="' + tone + '"/><circle cx="32.5" cy="14" r="1.8" fill="' + tone + '"/></g>' +
           '<circle cx="20" cy="18" r="9.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
@@ -2024,45 +2337,20 @@ ${renderStudioStyles()}
           '<circle class="rbot-eye" cx="23.8" cy="17.2" r="1.7" fill="' + tone + '"/>' +
           '<path d="M16 22h8" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round"/>' +
           '<path d="M14.5 29.5c1.5-1.4 9.5-1.4 11 0v4.5h-11v-4.5z" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9" stroke-linejoin="round"/>';
-      } else if (roleId === "game") {
-        core = '<line x1="20" y1="10" x2="20" y2="5.5" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
-          '<circle class="rbot-pulse" cx="20" cy="4.5" r="2" fill="' + tone + '"/>' +
-          '<path d="M6.5 16.5v5M33.5 16.5v5" stroke="' + tone + '" stroke-width="3" stroke-linecap="round"/>' +
-          '<rect x="8.5" y="10.5" width="23" height="16" rx="7" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
-          '<path class="rbot-eye" d="M14.5 15.8v4.8M12.1 18.2h4.8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
-          '<circle class="rbot-led-a" cx="24" cy="16.8" r="1.5" fill="' + tone + '"/>' +
-          '<circle class="rbot-led-b" cx="26.8" cy="19.3" r="1.5" fill="' + tone + '"/>' +
-          '<path d="M17.5 23.2h5" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round"/>' +
-          '<path d="M14 29.5h12v4.5H14z" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9"/>';
-      } else if (roleId === "data-analyst") {
-        core = '<path d="M15 9.5l5-4.5 5 4.5" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
-          '<rect x="8.5" y="10" width="23" height="16.5" rx="4.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
-          '<rect class="rbot-bar-1" x="13" y="18.2" width="3" height="5.3" rx="1" fill="' + tone + '"/>' +
-          '<rect class="rbot-bar-2" x="18.5" y="14.2" width="3" height="9.3" rx="1" fill="' + tone + '"/>' +
-          '<rect class="rbot-bar-3" x="24" y="16" width="3" height="7.5" rx="1" fill="' + tone + '"/>' +
-          '<path d="M14 29.5h12v4.5H14z" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9"/>';
-      } else if (roleId === "analytics") {
-        core = '<path d="M6 16h3M6 21h3M31 16h3M31 21h3" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
-          '<path d="M11.5 9.5h17l3 4.2v9.6l-3 4.2h-17l-3-4.2v-9.6z" fill="var(--bg)" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/>' +
-          '<path class="rbot-eye" d="M14 15.2l4 3.3-4 3.3" stroke="' + tone + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>' +
-          '<rect class="rbot-pulse" x="20.5" y="19.8" width="5.5" height="2.2" rx="1" fill="' + tone + '"/>' +
-          '<rect x="14" y="29.5" width="12" height="4.5" rx="1.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9"/>';
-      } else if (roleId === "bi") {
-        core = '<circle class="rbot-pulse" cx="20" cy="5.5" r="2" fill="' + tone + '"/>' +
-          '<line x1="20" y1="7.5" x2="20" y2="10.5" stroke="' + tone + '" stroke-width="1.8"/>' +
-          '<rect x="9.5" y="10.5" width="21" height="16.5" rx="6.5" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
-          '<g class="rbot-spin"><circle cx="15.8" cy="18.2" r="3.4" stroke="' + tone + '" stroke-width="1.6"/><path d="M15.8 14.8v3.4l2.4 2.4" stroke="' + tone + '" stroke-width="1.6" stroke-linecap="round"/></g>' +
-          '<circle class="rbot-eye" cx="24.5" cy="18.2" r="2" fill="' + tone + '"/>' +
-          '<path d="M15 29.5l5 3.5 5-3.5M14 34h12" stroke="' + tone + '" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>';
+      } else if (roleId === "qa") {
+        core = '<path d="M20 5l10.5 4v9.5c0 6.8-10.5 12-10.5 12S9.5 25.3 9.5 18.5V9L20 5z" fill="var(--bg)" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/>' +
+          '<circle cx="16.2" cy="16.2" r="4" stroke="' + tone + '" stroke-width="2"/>' +
+          '<circle class="rbot-pulse" cx="16.2" cy="16.2" r="1.5" fill="' + tone + '"/>' +
+          '<circle class="rbot-eye" cx="24.5" cy="16.2" r="1.8" fill="' + tone + '"/>' +
+          '<path class="rbot-scan" d="M16.5 22.8l2.5 2.4 4.8-4.8" stroke="' + tone + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="M14 31.5l6 3 6-3" stroke="' + tone + '" stroke-width="1.8" stroke-linecap="round"/>';
       } else {
-        core = '<ellipse cx="20" cy="10" rx="8.5" ry="3.2" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
-          '<path d="M11.5 10v13.5c0 1.8 3.8 3.2 8.5 3.2s8.5-1.4 8.5-3.2V10" fill="var(--bg)" stroke="' + tone + '" stroke-width="2"/>' +
-          '<path d="M11.5 15.5c0 1.6 3.8 2.8 8.5 2.8s8.5-1.2 8.5-2.8" stroke="' + tone + '" stroke-width="1.5" opacity="0.65"/>' +
-          '<circle class="rbot-led-a" cx="15.5" cy="21" r="1.6" fill="' + tone + '"/>' +
-          '<circle class="rbot-pulse" cx="20" cy="21" r="1.6" fill="' + tone + '"/>' +
-          '<circle class="rbot-led-b" cx="24.5" cy="21" r="1.6" fill="' + tone + '"/>' +
-          '<path d="M7.5 15.5v6M32.5 15.5v6" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>' +
-          '<rect x="13.5" y="29" width="13" height="4.8" rx="1.6" fill="var(--bg)" stroke="' + tone + '" stroke-width="1.9"/>';
+        core = '<g class="rbot-spin"><circle cx="20" cy="6.8" r="2.7" stroke="' + tone + '" stroke-width="1.7"/><path d="M20 2.6v1.6M20 9.4v1.6M15.8 6.8h1.6M22.6 6.8h1.6" stroke="' + tone + '" stroke-width="1.6" stroke-linecap="round"/></g>' +
+          '<path d="M11 24.5h18a4.8 4.8 0 0 0 .6-9.5 6.2 6.2 0 0 0-12.1-1.2 4.6 4.6 0 0 0-6.5 4.2 4.7 4.7 0 0 0 0 6.5z" fill="var(--bg)" stroke="' + tone + '" stroke-width="2" stroke-linejoin="round"/>' +
+          '<rect x="14" y="17.5" width="12" height="4.4" rx="2.2" stroke="' + tone + '" stroke-width="1.3" opacity="0.65"/>' +
+          '<circle class="rbot-eye" cx="17.3" cy="19.7" r="1.5" fill="' + tone + '"/>' +
+          '<circle class="rbot-eye" cx="22.7" cy="19.7" r="1.5" fill="' + tone + '"/>' +
+          '<path d="M15 28v5M25 28v5M15 30.5h10" stroke="' + tone + '" stroke-width="2" stroke-linecap="round"/>';
       }
       const failBadge = status === "failed"
         ? '<circle cx="33.5" cy="6.5" r="4.8" fill="var(--failed)"/><path d="M31.7 4.7l3.6 3.6m0-3.6l-3.6 3.6" stroke="var(--bg)" stroke-width="1.7" stroke-linecap="round"/>'
@@ -2092,7 +2380,7 @@ ${renderStudioStyles()}
       document.querySelectorAll(".worker-timer[data-started-at]").forEach((el) => {
         const started = el.dataset.startedAt;
         el.textContent = formatElapsed(started);
-        const card = el.closest(".crew-card");
+        const card = el.closest(".swarm-agent-node");
         if (card) card.classList.toggle("stale", isElapsedStale(started));
       });
     }
@@ -2100,13 +2388,13 @@ ${renderStudioStyles()}
     function drawCrewBeams() {
       const stage = document.getElementById("crewStage");
       const svg = document.getElementById("crewBeamSvg");
-      const hub = document.getElementById("crewCoordinator");
+      const hub = document.getElementById("swarmCoreBtn");
       if (!stage || !svg || !hub) {
         if (svg) svg.innerHTML = "";
         return;
       }
-      const cards = stage.querySelectorAll(".crew-card");
-      if (!cards.length) {
+      const nodes = stage.querySelectorAll(".swarm-agent-node");
+      if (!nodes.length) {
         svg.innerHTML = "";
         return;
       }
@@ -2115,15 +2403,22 @@ ${renderStudioStyles()}
       const x1 = hr.right - sr.left;
       const y1 = (hr.top + hr.bottom) / 2 - sr.top;
       let html = "";
-      cards.forEach((c) => {
+      nodes.forEach((c, idx) => {
         const cr = c.getBoundingClientRect();
         const x2 = cr.left - sr.left;
         const y2 = (cr.top + cr.bottom) / 2 - sr.top;
         const color = c.dataset.roleColor || "var(--accent-fg)";
-        const dx = Math.max(24, Math.abs(x2 - x1) * 0.48);
+        const ref = c.dataset.openTask || "";
+        const isHot = Boolean(hoveredCrewRef && hoveredCrewRef === ref);
+        const isDim = Boolean(hoveredCrewRef && hoveredCrewRef !== ref);
+        const dx = Math.max(28, Math.abs(x2 - x1) * 0.48);
         const d = "M " + x1 + " " + y1 + " C " + (x1 + dx) + " " + y1 + ", " + (x2 - dx) + " " + y2 + ", " + x2 + " " + y2;
-        html += '<path class="crew-beam-base" d="' + d + '" />';
-        html += '<path class="crew-beam-flow" style="stroke:' + esc(color) + '" d="' + d + '" />';
+        const pid = "swarmBeam_" + idx;
+        html += '<path class="swarm-beam-base' + (isDim ? " dim" : "") + '" d="' + d + '" />';
+        html += '<path id="' + pid + '" class="swarm-beam-flow' + (isHot ? " is-hot" : "") + (isDim ? " dim" : "") + '" style="stroke:' + esc(color) + '" d="' + d + '" />';
+        if (!motionPaused) {
+          html += '<circle class="swarm-packet" r="' + (isHot ? "4.5" : "3.2") + '" fill="' + esc(color) + '"><animateMotion dur="' + (isHot ? "0.75s" : "1.8s") + '" repeatCount="indefinite" begin="' + ((idx % 3) * 0.4) + 's"><mpath href="#' + pid + '"/></animateMotion></circle>';
+        }
         html += '<circle cx="' + x2 + '" cy="' + y2 + '" r="3.5" fill="' + esc(color) + '" />';
       });
       svg.innerHTML = html;
@@ -2134,97 +2429,97 @@ ${renderStudioStyles()}
       if (!box) return;
       const doing = DATA.tasks.filter((t) => t.status === "doing");
       const failed = DATA.tasks.filter((t) => t.status === "failed");
+      const doneSet = new Set(DATA.tasks.filter((t) => t.status === "done").map((t) => t.ref));
+      const readyTodo = DATA.tasks.filter((t) => t.status === "todo" && (t.dependsOn || []).every((dep) => doneSet.has(dep)));
       const staleCount = doing.filter((t) => isElapsedStale(t.startedAt)).length;
       const cat = getCrewCatalog();
       const isTech = detailLens === "technical";
-      const showFullArena = crewArenaExpanded || doing.length > 0 || failed.length > 0 || crewRosterOpen;
 
-      if (!showFullArena) {
-        box.innerHTML =
-          '<div class="crew-compact-bar">' +
-            '<div class="crew-head-left">' +
-              '<span class="crew-head-title">Studio Crew</span>' +
-            '</div>' +
-            '<div class="crew-head-actions">' +
-              '<button type="button" class="btn-sm" id="expandCrewArenaBtn" aria-expanded="false">Show Crew Stage</button>' +
-              '<button type="button" class="btn-sm" id="toggleCrewRosterBtn" aria-expanded="false">12 Specialists</button>' +
-            '</div>' +
-          '</div>';
-        document.getElementById("expandCrewArenaBtn").addEventListener("click", () => {
-          crewArenaExpanded = true;
-          renderSubagentMonitor();
-        });
-        document.getElementById("toggleCrewRosterBtn").addEventListener("click", () => {
-          crewArenaExpanded = true;
-          crewRosterOpen = true;
-          renderSubagentMonitor();
-        });
-        return;
-      }
+      box.className = "swarm-arena";
 
       const headerHtml =
         '<div class="crew-head">' +
           '<div class="crew-head-left">' +
-            '<span class="crew-head-title">Studio Crew &amp; Subagent Arena</span>' +
+            '<span class="crew-head-title">Studio Swarm Coordinator</span>' +
+            (doing.length ? '<span class="gate-tag doing">' + doing.length + ' active</span>' : '<span class="gate-tag">' + readyTodo.length + ' ready</span>') +
             (staleCount > 0 ? '<span class="crew-stale-badge">' + staleCount + ' stale &gt;20m</span>' : '') +
             (failed.length > 0 ? '<span class="gate-tag failed">' + failed.length + ' failed</span>' : '') +
           '</div>' +
           '<div class="crew-head-actions">' +
-            (doing.length === 0 && failed.length === 0 ? '<button type="button" class="btn-sm" id="collapseCrewArenaBtn" aria-expanded="true">Minimize</button>' : '') +
-            '<button type="button" class="btn-sm ' + (crewRosterOpen ? "active" : "") + '" id="toggleCrewRosterBtn" aria-expanded="' + (crewRosterOpen ? "true" : "false") + '">' +
-              (crewRosterOpen ? "Hide" : "Show") + ' 12 Specialists' +
+            '<button type="button" class="btn-sm' + (crewDispatchTrayOpen ? " active" : "") + '" id="toggleDispatchTrayBtn" aria-expanded="' + (crewDispatchTrayOpen ? "true" : "false") + '">Dispatch Preview</button>' +
+            '<button type="button" class="btn-sm' + (crewRosterOpen ? " active" : "") + '" id="toggleCrewRosterBtn" aria-expanded="' + (crewRosterOpen ? "true" : "false") + '">' +
+              (crewRosterOpen ? "Hide" : "Show") + ' ' + cat.roles.length + ' Roles' +
             '</button>' +
           '</div>' +
         '</div>';
 
-      const coordCardHtml =
-        '<article class="crew-coordinator" id="crewCoordinator">' +
-          (doing.length ? '<div class="crew-port out" aria-hidden="true"></div>' : '') +
-          '<div class="crew-coord-top">' +
-            '<div class="crew-avatar' + (doing.length ? " is-working" : " idle") + '" id="crewCoordAvatar" style="--rc:var(--role-coordinator);" title="Studio Coordinator">' + renderCrewCharacterSvg("coordinator", doing.length ? "doing" : "idle", "0s") + '</div>' +
-            '<div>' +
-              '<span class="crew-role-pill" style="--rc:var(--role-coordinator);">Studio Coordinator</span>' +
-              '<div style="font-weight:700;font-size:13px;margin-top:4px;">' +
-                (doing.length ? "Delegating " + doing.length + " parallel stream(s)" : "Standby: Ready to Dispatch") +
-              '</div>' +
+      const coordCoreHtml =
+        '<div class="swarm-core-wrap" id="crewCoordinator">' +
+          '<button type="button" class="swarm-core-btn' + (doing.length ? " is-active" : "") + '" id="swarmCoreBtn" aria-label="Studio Coordinator hub. Click to ping swarm and inspect next dispatchable tasks">' +
+            '<svg class="swarm-orbit-svg" viewBox="0 0 92 92" aria-hidden="true"><circle class="swarm-orbit-ring" cx="46" cy="46" r="42"/></svg>' +
+            '<span class="swarm-radar-ring" aria-hidden="true"></span>' +
+            renderCrewCharacterSvg("coordinator", doing.length ? "doing" : "idle", "0s") +
+          '</button>' +
+          '<div class="swarm-core-copy">' +
+            '<div class="swarm-core-title">' +
+              (doing.length ? "Orchestrating " + doing.length + " parallel stream(s)" : "Orchestrator Standby") +
+            '</div>' +
+            '<div class="swarm-core-sub">' +
+              (doing.length ? "Hover any active specialist to isolate its signal path, or click Coordinator to preview next safe tasks." : "No specialists running right now. Click Coordinator to ping or preview the next safe batch.") +
+            '</div>' +
+            '<div class="swarm-core-actions">' +
+              '<button type="button" class="btn-sm" id="copyParallelDispatchBtn">' + (isTech ? "Copy next --parallel CLI" : "Copy Parallel Prompt") + '</button>' +
             '</div>' +
           '</div>' +
-          '<div style="font-size:12px;color:var(--muted);line-height:1.4;">' + esc(cat.coordinator.description) + '</div>' +
-          '<button type="button" class="btn-sm" id="copyParallelDispatchBtn">' + (isTech ? "Copy next --parallel CLI" : "Copy Next Parallel Prompt") + '</button>' +
-        '</article>';
+        '</div>';
 
-      const workersHtml = doing.length
-        ? doing.map((t, idx) => {
-            const worker = t.assignedTo || "Main Agent";
-            const rMeta = getClientSpecialistMeta(t);
-            const rcVar = getRoleCssVar(rMeta.id);
-            const stale = isElapsedStale(t.startedAt);
-            const files = Array.isArray(t.files) ? t.files : [];
-            const delay = (idx * 0.22).toFixed(2) + "s";
-            return '<article class="crew-card' + (stale ? " stale" : "") + '" style="--rc:' + rcVar + '" data-role-color="' + rcVar + '" data-open-task="' + esc(t.ref) + '" aria-label="Active specialist ' + esc(rMeta.shortLabel) + ' working on ' + esc(t.title) + '. Press Enter to inspect">' +
-              '<div class="crew-port in" style="border-color:' + rcVar + '" aria-hidden="true"></div>' +
-              '<div class="crew-card-top">' +
-                '<div class="crew-avatar sm is-working" style="--rc:' + rcVar + '">' + renderCrewCharacterSvg(rMeta.id, stale ? "stale" : "doing", delay) + '</div>' +
-                '<div style="flex:1;min-width:0;">' +
-                  '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
+      // IMPORTANT: Show specialists ONLY when there is active doing work!
+      const activeSatellitesHtml = doing.length
+        ? '<div class="swarm-satellites">' +
+            doing.map((t, idx) => {
+              const worker = t.assignedTo || "Main Agent";
+              const rMeta = getClientSpecialistMeta(t);
+              const rcVar = getRoleCssVar(rMeta.id);
+              const stale = isElapsedStale(t.startedAt);
+              const files = Array.isArray(t.files) ? t.files : [];
+              const delay = (idx * 0.25).toFixed(2) + "s";
+              return '<article class="swarm-agent-node' + (stale ? " stale" : " is-working") + '" style="--rc:' + rcVar + ';--bob-delay:' + delay + ';" data-role-color="' + rcVar + '" data-open-task="' + esc(t.ref) + '" aria-label="Active specialist ' + esc(rMeta.shortLabel) + ' working on ' + esc(t.title) + '. Press Enter to inspect">' +
+                '<div class="crew-port in" style="border-color:' + rcVar + '" aria-hidden="true"></div>' +
+                '<div class="swarm-emblem">' + renderCrewCharacterSvg(rMeta.id, stale ? "stale" : "doing", delay) + '</div>' +
+                '<div class="swarm-agent-body">' +
+                  '<div class="swarm-agent-top">' +
                     '<span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.shortLabel) + '</span>' +
                     '<span class="worker-timer" data-started-at="' + esc(t.startedAt || "") + '">' + formatElapsed(t.startedAt) + '</span>' +
                   '</div>' +
-                  '<div style="font-size:12px;font-weight:700;margin-top:3px;color:var(--text);">' + esc(worker) + (stale ? ' <span class="crew-stale-badge">Stale</span>' : '') + '</div>' +
+                  '<div class="worker-task-title">' + esc(t.title) + '</div>' +
+                  '<div class="swarm-agent-meta">' +
+                    '<span>' + esc(worker) + '</span>' +
+                    '<span>&middot; ' + files.length + ' file lock(s)</span>' +
+                    (stale ? ' <span class="crew-stale-badge">Stale</span>' : '') +
+                  '</div>' +
                 '</div>' +
-              '</div>' +
-              '<div class="worker-task-title">' + esc(t.title) + '</div>' +
-              '<div class="ref-txt">' + esc(t.ref) + ' · ' + esc(t.layer) + (t.kind === "revision" ? ' · <span class="rev-chip">Revision</span>' : '') + '</div>' +
-              '<div class="crew-files-row">' +
-                (files.length
-                  ? files.slice(0, 3).map((f) => '<span class="crew-file-chip">' + esc(f) + '</span>').join("") + (files.length > 3 ? '<span class="crew-file-chip">+' + (files.length - 3) + ' more</span>' : '')
-                  : '<span class="crew-file-chip warn">No file lock listed</span>') +
-              '</div>' +
-            '</article>';
-          }).join("")
-        : '<div class="crew-standby">' +
-            '<span>' + (isTech ? 'No specialists active. Run <code>node studio.mjs next --parallel</code> to assign non-overlapping files.' : 'No specialists active right now. When parallel work starts, each assigned role appears here with live elapsed time.') + '</span>' +
-          '</div>';
+              '</article>';
+            }).join("") +
+          '</div>'
+        : "";
+
+      const dispatchTrayHtml = crewDispatchTrayOpen
+        ? '<div class="swarm-dispatch-tray">' +
+            '<div style="font-size:12px;font-weight:700;color:var(--text);">Next Unblocked Tasks Ready for Dispatch (' + readyTodo.length + ')</div>' +
+            (readyTodo.length
+              ? '<div class="swarm-dispatch-list">' +
+                  readyTodo.slice(0, 6).map((t) => {
+                    const rMeta = getClientSpecialistMeta(t);
+                    const rcVar = getRoleCssVar(rMeta.id);
+                    return '<button type="button" class="swarm-dispatch-chip" data-open-task="' + esc(t.ref) + '">' +
+                      '<span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.shortLabel) + '</span>' +
+                      '<span>' + esc(t.title) + '</span>' +
+                    '</button>';
+                  }).join("") +
+                '</div>'
+              : '<div style="font-size:12px;color:var(--muted);">No unblocked tasks waiting right now.</div>') +
+          '</div>'
+        : "";
 
       const visibleFailed = crewShowAllFailed ? failed : failed.slice(0, 3);
       const failedHtml = failed.length
@@ -2269,19 +2564,19 @@ ${renderStudioStyles()}
         : "";
 
       box.innerHTML = headerHtml +
-        '<div class="crew-stage" id="crewStage">' +
-          '<svg class="crew-beam-svg" id="crewBeamSvg" aria-hidden="true"></svg>' +
-          coordCardHtml +
-          '<div class="crew-workers">' + workersHtml + '</div>' +
+        '<div class="swarm-stage' + (doing.length ? "" : " is-standby") + '" id="crewStage">' +
+          '<svg class="swarm-beam-svg" id="crewBeamSvg" aria-hidden="true"></svg>' +
+          coordCoreHtml +
+          activeSatellitesHtml +
         '</div>' +
+        dispatchTrayHtml +
         failedHtml +
         rosterHtml;
 
-      const collapseBtn = document.getElementById("collapseCrewArenaBtn");
-      if (collapseBtn) {
-        collapseBtn.addEventListener("click", () => {
-          crewArenaExpanded = false;
-          crewRosterOpen = false;
+      const dispatchTrayBtn = document.getElementById("toggleDispatchTrayBtn");
+      if (dispatchTrayBtn) {
+        dispatchTrayBtn.addEventListener("click", () => {
+          crewDispatchTrayOpen = !crewDispatchTrayOpen;
           renderSubagentMonitor();
         });
       }
@@ -2299,28 +2594,39 @@ ${renderStudioStyles()}
           renderSubagentMonitor();
         });
       }
-      const coordAvatar = document.getElementById("crewCoordAvatar");
-      if (coordAvatar) {
-        coordAvatar.addEventListener("click", () => {
-          const svgEl = coordAvatar.querySelector(".rbot-svg");
+      const coordBtn = document.getElementById("swarmCoreBtn");
+      if (coordBtn) {
+        coordBtn.addEventListener("click", () => {
+          coordBtn.classList.remove("is-pulsing");
+          void coordBtn.offsetWidth;
+          coordBtn.classList.add("is-pulsing");
+          const svgEl = coordBtn.querySelector(".rbot-svg");
           if (svgEl) {
             svgEl.classList.remove("is-pinged");
             void svgEl.offsetWidth;
             svgEl.classList.add("is-pinged");
-            setTimeout(() => svgEl.classList.remove("is-pinged"), 620);
           }
+          setTimeout(() => {
+            crewDispatchTrayOpen = !crewDispatchTrayOpen;
+            renderSubagentMonitor();
+          }, 260);
         });
       }
+      box.querySelectorAll(".swarm-agent-node[data-open-task]").forEach((nodeEl) => {
+        nodeEl.addEventListener("mouseenter", () => {
+          hoveredCrewRef = nodeEl.dataset.openTask || null;
+          drawCrewBeams();
+        });
+        nodeEl.addEventListener("mouseleave", () => {
+          hoveredCrewRef = null;
+          drawCrewBeams();
+        });
+      });
       box.querySelectorAll("[data-specialist-role]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const roleId = btn.dataset.specialistRole;
           selectedSpecialistRole = selectedSpecialistRole === roleId ? "all" : roleId;
           renderKanban();
-          const freshBtn = document.querySelector('#subagentMonitor [data-specialist-role="' + cssEscapeAttr(roleId) + '"] .rbot-svg');
-          if (freshBtn) {
-            freshBtn.classList.add("is-pinged");
-            setTimeout(() => freshBtn.classList.remove("is-pinged"), 620);
-          }
         });
       });
       const dispatchBtn = document.getElementById("copyParallelDispatchBtn");
@@ -3669,16 +3975,16 @@ ${renderStudioStyles()}
             '<ul style="margin:6px 0 0;padding-left:18px;display:grid;gap:6px;">' +
               '<li><strong>PRD:</strong> Product Requirements Document describing business goals, users, Non-Goals, and flows.</li>' +
               '<li><strong>Roadmap (Epic x Milestone):</strong> Delivery matrix tracking Epics, User Stories, Revisions, and Sprint 0 foundations across Milestones.</li>' +
+              '<li><strong>Workflow:</strong> Interactive node-graph application flowchart parsed from blueprint.md or docs/feature-map.md with live Run Flow tracing.</li>' +
               '<li><strong>Architecture:</strong> Connected system topology showing frontend, API, backend, database, and CI/CD layers.</li>' +
               '<li><strong>ERD:</strong> Entity-Relationship Diagram showing database tables, columns, primary/foreign keys, and DDL SQL.</li>' +
               '<li><strong>ADR:</strong> Architecture Decision Record documenting technical choices, alternatives, and trade-offs.</li>' +
-              '<li><strong>Kanban (Sub-tasks):</strong> Execution board tracking To Do, In Progress, Done, and Failed Sub-tasks plus specialist workers.</li>' +
-              '<li><strong>Definition of Done &amp; Context Pack:</strong> Each code Sub-task requires test verification on close and can export a fresh-session Context Pack.</li>' +
-              '<li><strong>Design:</strong> Interactive UI prototype screens synced from Stitch MCP plus design tokens.</li>' +
+              '<li><strong>Kanban (Sub-tasks):</strong> Execution board tracking To Do, In Progress, Done, and Failed Sub-tasks plus the Swarm Coordinator and running specialists.</li>' +
+              '<li><strong>PRD, Design, &amp; Wiki:</strong> Open full documents and Stitch UI screens directly from the right Project Contents panel.</li>' +
             '</ul>' +
           '</div>' +
           '<div class="drawer-box"><strong>Keyboard Shortcuts:</strong>' +
-            '<div class="cli-row"><span>1 to 7</span><span>Switch views (PRD, Roadmap, Architecture, ERD, Kanban, Design, Wiki)</span></div>' +
+            '<div class="cli-row"><span>1 to 5</span><span>Switch top tabs (Roadmap, Workflow, Architecture, ERD, Kanban)</span></div>' +
             '<div class="cli-row"><span>/</span><span>Focus project search</span></div>' +
             '<div class="cli-row"><span>] or Ctrl+B</span><span>Show or hide right panel</span></div>' +
             '<div class="cli-row"><span>Arrows / + / - / 0</span><span>Pan, zoom, or fit focused canvas</span></div>' +
@@ -3837,6 +4143,7 @@ ${renderStudioStyles()}
         map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></svg>',
         checkSquare: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg>',
         rocket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>',
+        workflow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><rect x="15" y="3" width="6" height="6" rx="1.5"/><path d="M9 6h6"/><path d="M6 9v6a3 3 0 0 0 3 3h6"/></svg>',
         flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>',
         brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 10 3 3"/><path d="M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z"/><path d="M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031"/></svg>',
       };
@@ -3849,6 +4156,7 @@ ${renderStudioStyles()}
       const items = [
         { view: "prd", icon: "file", label: "PRD" },
         { view: "wiki", icon: "book", label: "Codebase Wiki" },
+        { view: "workflow", icon: "workflow", label: "Workflow" },
         { view: "roadmap", icon: "map", label: "Roadmap" },
         { view: "kanban", icon: "checkSquare", label: "Kanban Sub-tasks" },
         { view: "design", icon: "brush", label: "Design" },
@@ -4012,6 +4320,11 @@ ${renderStudioStyles()}
           '<div class="toc-children">' + (stackGroupsHtml || '<div class="toc-leaf" style="opacity:0.65;cursor:default;">No layers detected</div>') + '</div>' +
         '</div>' +
 
+        '<button type="button" class="' + leafCls("workflow") + ' toc-section-btn" data-nav="workflow"' + (isActiveView("workflow") ? ' aria-current="page"' : '') + '>' +
+          '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("workflow") + '</span><span class="toc-label">Workflow</span></span>' +
+          '<span class="toc-count" id="cntWorkflow">0 nodes</span>' +
+        '</button>' +
+
         '<button type="button" class="' + leafCls("roadmap") + ' toc-section-btn" data-nav="roadmap"' + (isActiveView("roadmap") ? ' aria-current="page"' : '') + '>' +
           '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("map") + '</span><span class="toc-label">Roadmap</span></span>' +
           '<span class="toc-count" id="cntRoadmap">0 milestones</span>' +
@@ -4156,10 +4469,14 @@ ${renderStudioStyles()}
         if (act) b.setAttribute("aria-current", "page");
         else b.removeAttribute("aria-current");
       });
+      if (target !== "workflow") stopWorkflowSimulation(false);
       document.querySelectorAll(".view-area").forEach((v) => v.classList.remove("active"));
       if (target === "roadmap") {
         document.getElementById("view-roadmap").classList.add("active");
         renderRoadmap();
+      } else if (target === "workflow") {
+        document.getElementById("view-workflow").classList.add("active");
+        renderWorkflowView();
       } else if (target === "techstack") {
         document.getElementById("view-techstack").classList.add("active");
         renderTechStackView();
@@ -4200,6 +4517,17 @@ ${renderStudioStyles()}
       if (phasePillEl) phasePillEl.textContent = "Milestone " + Math.max(1, ...phases);
 
       const searchQ = (document.getElementById("globalSearch").value || "").trim();
+      const cntWorkflowEl = document.getElementById("cntWorkflow");
+      if (cntWorkflowEl) {
+        if (searchQ && DATA.workflowData) {
+          const wfHits = countWorkflowMatches(DATA.workflowData, searchQ);
+          cntWorkflowEl.textContent = wfHits + " hits";
+          cntWorkflowEl.classList.toggle("has-hits", wfHits > 0);
+        } else {
+          cntWorkflowEl.textContent = ((DATA.workflowData && DATA.workflowData.totalNodes) || 0) + " nodes";
+          cntWorkflowEl.classList.remove("has-hits");
+        }
+      }
       const cntRoadmapEl = document.getElementById("cntRoadmap");
       if (cntRoadmapEl) {
         if (searchQ && DATA.features.length) {
@@ -4378,7 +4706,7 @@ ${renderStudioStyles()}
             }, 5000);
             setPill("auto-on", "Auto 5s", "Auto-reload every 5s is ON (Run node studio.mjs watch for flicker-free SSE updates)");
           } else {
-            setPill("", "Offline · Auto", "Click to toggle 5s auto-reload, or run node studio.mjs watch for real-time updates");
+            setPill("", "Offline", "Offline: click to toggle 5s auto-reload, or run node studio.mjs watch for real-time updates");
           }
         };
         let savedAuto = false;
@@ -4401,6 +4729,7 @@ ${renderStudioStyles()}
       syncHeaderAndCounts();
 
       bindCanvas("roadmap", "roadmapViewport", "roadmapStage", "roadmap", drawRoadmapWires, ROADMAP_POS_KEY);
+      bindCanvas("workflow", "workflowViewport", "workflowStage", "workflow", drawWorkflowWires, WORKFLOW_POS_KEY);
       bindCanvas("techstack", "techStackViewport", "techStackStage", "techStack", drawTechStackWires, TECHSTACK_POS_KEY);
       bindCanvas("erd", "erdViewport", "erdStage", "erd", drawErdWires, ERD_POS_KEY);
 
@@ -4558,9 +4887,9 @@ ${renderStudioStyles()}
           openHelpDrawer();
           return;
         }
-        const viewOrder = ["prd", "roadmap", "techstack", "erd", "kanban", "design", "wiki"];
+        const viewOrder = ["roadmap", "workflow", "techstack", "erd", "kanban"];
         const num = Number(e.key);
-        if (!e.ctrlKey && !e.metaKey && !e.altKey && num >= 1 && num <= 7) {
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && num >= 1 && num <= 5) {
           e.preventDefault();
           switchView(viewOrder[num - 1]);
         }
@@ -4583,7 +4912,7 @@ ${renderStudioStyles()}
       let initialView = "roadmap";
       try {
         const lastView = localStorage.getItem(VIEW_KEY);
-        if (["roadmap", "techstack", "erd", "kanban", "design", "prd", "wiki", "adr"].includes(lastView)) {
+        if (["roadmap", "workflow", "techstack", "erd", "kanban", "design", "prd", "wiki", "adr"].includes(lastView)) {
           initialView = lastView;
         }
       } catch {}

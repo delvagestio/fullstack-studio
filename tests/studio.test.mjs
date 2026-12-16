@@ -118,18 +118,18 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
 
     const html = readFileSync(join(studioOut, "board.html"), "utf8");
     for (const marker of [
-      "view-roadmap", "view-techstack", "view-erd", "view-kanban", "view-design",
-      "roadmapAutoAlign", "techStackAutoAlign", "erdAutoAlign", "techFlowMove", "wire-flow",
-      "erd-wire-flow", "brand-logo-svg", "brandLogoBtn", "fs-layer-top", "computeErdClusters",
+      "view-roadmap", "view-workflow", "view-techstack", "view-erd", "view-kanban", "view-design",
+      "roadmapAutoAlign", "workflowAutoAlign", "techStackAutoAlign", "erdAutoAlign", "techFlowMove", "wire-flow",
+      "erd-wire-flow", "brand-logo-svg", "brandLogoBtn", "brand-title-row", "fs-layer-top", "computeErdClusters",
       "VIEW_KEY", "key-pk\">PK</span> Primary Key",
-      "wf-node", "setAttribute(\"sandbox\", \"allow-scripts\")", "safeHttpUrl",
+      "wf-node", "flow-node", "wfRunFlowBtn", "setAttribute(\"sandbox\", \"allow-scripts\")", "safeHttpUrl",
       "kCardMove", "sidebarExpandBtn", "sidebarRail", "renderSidebarRail", "icon-only", "subagentMonitor", "liveStatusBtn", "EventSource", "/api/events",
       "prd-toc", "prd-note-btn", "prd-inline-note-editor", "prd-version-bar", "prd-ver-select", "prdVersionSelect", "prdVersions", "appVersion", "doc-hl", "countPrdMatches",
       "design-sync-banner", "design-filter-bar", "design-swatches", "design-toc",
       "designModalPrev", "designModalNext", "design-note-btn", "countDesignMatches",
       "roadmap-matrix", "rm-phase-card", "rm-cell-empty", "rev-chip", "selectedRoadmapStatus",
-      "drawerFeatPrd", "countRoadmapMatches", "countTechStackMatches",
-      "crew-arena", "crew-coordinator", "crew-roster-grid", "renderCrewCharacterSvg", "rbot-svg", "rbotBob", "drawCrewBeams",
+      "drawerFeatPrd", "countRoadmapMatches", "countWorkflowMatches", "countTechStackMatches",
+      "swarm-arena", "swarm-core-btn", "swarm-agent-node", "crewCoordinator", "crew-roster-grid", "renderCrewCharacterSvg", "rbot-svg", "rbotBob", "drawCrewBeams",
       "erdSqlBtn", "erdFilter", "filterWorker", "filterKind", "countErdMatches", "countKanbanMatches",
       "<main class=\"main\" id=\"mainContent\"", "<h1 class=\"brand-title\"", "skip-link", ":focus-visible",
       "aria-live=\"polite\"", "pointerdown", "touch-action: none", "sidebarBackdrop",
@@ -831,7 +831,7 @@ test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage
   }
 });
 
-test("ERD audit (--check/--strict), SQL DDL export, and Studio Crew parallel lock + 12 specialist roles", async () => {
+test("ERD audit (--check/--strict), SQL DDL export, and Studio Swarm parallel lock + 7 non-overlapping specialist roles", async () => {
   const testDir = makeTempDir("studio-erd-crew");
   try {
     runStudio(testDir, ["init", "--name", "Crew & ERD App"]);
@@ -875,11 +875,11 @@ test("ERD audit (--check/--strict), SQL DDL export, and Studio Crew parallel loc
     assert.ok(badErd.errors.some((e) => e.includes("Primary Key")));
     assert.ok(badErd.errors.some((e) => e.includes("ghost_users")));
 
-    // 3. Workers 12-specialist catalog check
+    // 3. Workers 7 non-overlapping specialist catalog + legacy alias normalization check
     const rolesInfo = JSON.parse(runStudio(testDir, ["workers", "--roles", "--json"]));
     assert.equal(rolesInfo.coordinator.id, "coordinator");
-    assert.equal(rolesInfo.roles.length, 12);
-    for (const id of ["frontend", "backend", "fullstack", "mobile", "devops", "qa", "ai-ml", "game", "data-analyst", "analytics", "bi", "data"]) {
+    assert.equal(rolesInfo.roles.length, 7);
+    for (const id of ["frontend", "mobile", "backend", "data", "ai-ml", "qa", "devops"]) {
       const roleObj = rolesInfo.roles.find((r) => r.id === id);
       assert.ok(roleObj, `Missing specialist role: ${id}`);
       assert.ok(roleObj.color && roleObj.lightColor, `Specialist role ${id} must define both color and lightColor`);
@@ -913,21 +913,21 @@ test("ERD audit (--check/--strict), SQL DDL export, and Studio Crew parallel loc
     assert.ok((guardedBatch.warnings || []).length >= 1);
 
     const roleByRef = Object.fromEntries((guardedBatch.dispatchPlan || []).map((p) => [p.ref, p.role]));
-    assert.equal(roleByRef["core/dbt-pipe"], "analytics");
-    assert.equal(roleByRef["core/bi-exec"], "bi");
+    assert.equal(roleByRef["core/dbt-pipe"], "data");
+    assert.equal(roleByRef["core/bi-exec"], "data");
     assert.equal(roleByRef["core/ml-emb"], "ai-ml");
     assert.equal(roleByRef["core/mob-ios"], "mobile");
 
     const overrideBatch = JSON.parse(runStudio(testDir, ["next", "--parallel", "--max", "6", "--allow-unspecified-files", "--json"]));
     assert.ok(overrideBatch.batch.map((t) => t.ref).includes("core/u2"));
 
-    runStudio(testDir, ["start", "core/dbt-pipe", "--parallel", "--agent", "analytics-1", "--role", "analytics"]);
-    assert.throws(() => runStudio(testDir, ["start", "core/conflict", "--parallel", "--agent", "analytics-2"]), /collision|conflict/i);
+    runStudio(testDir, ["start", "core/dbt-pipe", "--parallel", "--agent", "data-1", "--role", "analytics"]);
+    assert.throws(() => runStudio(testDir, ["start", "core/conflict", "--parallel", "--agent", "data-2"]), /collision|conflict/i);
 
     const workersOut = JSON.parse(runStudio(testDir, ["workers", "--json"]));
     assert.equal(workersOut.active.length, 1);
-    assert.equal(workersOut.active[0].role, "analytics");
-    assert.equal(workersOut.active[0].assignedTo, "analytics-1");
+    assert.equal(workersOut.active[0].role, "data");
+    assert.equal(workersOut.active[0].assignedTo, "data-1");
   } finally {
     rmSync(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -2026,6 +2026,56 @@ test("Stage 1 comprehensive gaps fix: Non-Goals sub-block, --no-ui PRD Ch.5, OKL
     runStudio(dir, ["board"]);
     const previewBoardHtml = readFileSync(join(dir, ".studio", "board.html"), "utf8");
     assert.ok(previewBoardHtml.includes("design-live-preview-grid") && previewBoardHtml.includes("Light Mode Preview") && previewBoardHtml.includes("Dark Mode Preview"));
+
+    // 7. Board UI overhaul: 5 top tabs (Roadmap, Workflow, Architecture, ERD, Kanban), inline borderless live status,
+    // blueprint.md n8n Workflow parsing, and Swarm arena hiding idle specialists
+    const navSliceMatch = previewBoardHtml.match(/<nav class="segmented" id="mainSwitch"[\s\S]*?<\/nav>/);
+    assert.ok(navSliceMatch, "mainSwitch nav must exist");
+    const navHtml = navSliceMatch[0];
+    for (const keptTab of ["data-view=\"roadmap\"", "data-view=\"workflow\"", "data-view=\"techstack\"", "data-view=\"erd\"", "data-view=\"kanban\""]) {
+      assert.ok(navHtml.includes(keptTab), `Top bar missing expected tab ${keptTab}`);
+    }
+    for (const removedTab of ["data-view=\"prd\"", "data-view=\"design\"", "data-view=\"wiki\""]) {
+      assert.ok(!navHtml.includes(removedTab), `Top bar must NOT display ${removedTab}`);
+    }
+    assert.ok(previewBoardHtml.includes("data-nav=\"prd\"") && previewBoardHtml.includes("data-nav=\"design\"") && previewBoardHtml.includes("data-nav=\"wiki\""), "Project Contents sidebar must still link PRD, Design, and Wiki");
+    assert.ok(/<div class="brand-title-row">[\s\S]*?id="projectTitle"[\s\S]*?id="liveStatusBtn"[\s\S]*?<\/div>/.test(previewBoardHtml), "liveStatusBtn must sit inline beside projectTitle inside brand-title-row");
+
+    // Parse blueprint.md with multiple Mermaid flowcharts (subgraphs, decisions, databases, external dashed links)
+    writeFileSync(join(dir, "blueprint.md"), [
+      "# App Blueprint — AuditStack",
+      "",
+      "## Main Intake Workflow",
+      "```mermaid",
+      "flowchart LR",
+      "  subgraph Client",
+      "    U([User Upload]) --> G{Valid SHA-256?}",
+      "  end",
+      "  G -->|Yes| API[Save Metadata]",
+      "  G -->|No| ERR([Show Validation Error])",
+      "  API --> DB[(PostgreSQL Vault)]",
+      "  API -.->|async| WH[Webhook Notifier]",
+      "```",
+      "",
+      "## Audit Export Flow",
+      "```mermaid",
+      "flowchart TD",
+      "  A[Auditor Trigger] --> B[Generate PDF Bundle] --> C([Download Ready])",
+      "```",
+    ].join("\n"), "utf8");
+    runStudio(dir, ["board"]);
+    const wfBoardHtml = readFileSync(join(dir, ".studio", "board.html"), "utf8");
+    const dataMatch = wfBoardHtml.match(/<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/);
+    assert.ok(dataMatch, "studio-data JSON payload must exist in board.html");
+    const embeddedData = JSON.parse(dataMatch[1]);
+    assert.equal(embeddedData.workflowData.sourceFile, "blueprint.md");
+    assert.equal(embeddedData.workflowData.flows.length, 2);
+    assert.equal(embeddedData.workflowData.flows[0].title, "Main Intake Workflow");
+    assert.ok(embeddedData.workflowData.flows[0].nodes.some((n) => n.id === "G" && n.kind === "decision" && n.group === "Client"));
+    assert.ok(embeddedData.workflowData.flows[0].nodes.some((n) => n.id === "DB" && n.kind === "database"));
+    assert.ok(embeddedData.workflowData.flows[0].edges.some((e) => e.from === "API" && e.to === "WH" && e.style === "dashed" && e.label === "async"));
+    assert.ok(wfBoardHtml.includes("Show specialists ONLY when there is active doing work!"), "Board script must guard specialists behind active doing work");
+    assert.ok(wfBoardHtml.includes("swarm-core-btn") && !wfBoardHtml.includes("crew-standby"), "Idle specialist standby strip must be removed in favor of Swarm Coordinator Core");
 
     const darkMoodDesign = [
       "# Design System: AuditStack Dark",
