@@ -50,41 +50,67 @@ AI agents write code fast, but long chats drift, skip planning and forget decisi
 
 ## Workspace Preview
 
-Sample `.studio/board.html` from a dummy SaaS project (`PulseOps SaaS`).
+Sample live `.studio/board.html` views from a dummy SaaS project (`PulseOps SaaS`, v1.5.4).
 
 <table>
   <tr>
-    <td width="33%" valign="top">
-      <a href="./assets/screenshots/01-roadmap.png"><img src="./assets/screenshots/01-roadmap.png?v=4" alt="Roadmap tab preview" width="100%" /></a>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/01-roadmap.png"><img src="./assets/screenshots/01-roadmap.png?v=5" alt="Roadmap Epic x Milestone matrix preview" width="100%" /></a>
       <br /><strong>Roadmap</strong><br />
-      <sub>Epic × Milestone matrix. Revisions stay in their original milestone.</sub>
+      <sub>Epic × Milestone matrix. Revisions stay in their original milestone while new Epics advance the phase.</sub>
     </td>
-    <td width="33%" valign="top">
-      <a href="./assets/screenshots/02-techstack.png"><img src="./assets/screenshots/02-techstack.png?v=4" alt="Architecture tab preview" width="100%" /></a>
-      <br /><strong>Architecture</strong><br />
-      <sub>Tech stack layers with brand logos and plain-language notes.</sub>
-    </td>
-    <td width="33%" valign="top">
-      <a href="./assets/screenshots/03-erd.png"><img src="./assets/screenshots/03-erd.png?v=4" alt="ERD tab preview" width="100%" /></a>
-      <br /><strong>ERD</strong><br />
-      <sub>Database tables, keys, relations and an integrity check.</sub>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/02-workflow.png"><img src="./assets/screenshots/02-workflow.png?v=5" alt="Workflow Blueprint node graph preview" width="100%" /></a>
+      <br /><strong>Workflow (Blueprint)</strong><br />
+      <sub>Visualizes <code>blueprint.md</code> Mermaid flows as interactive graphs with animated Run Flow packets.</sub>
     </td>
   </tr>
   <tr>
-    <td width="33%" valign="top">
-      <a href="./assets/screenshots/04-kanban.png"><img src="./assets/screenshots/04-kanban.png?v=4" alt="Kanban tab preview" width="100%" /></a>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/03-architecture.png"><img src="./assets/screenshots/03-architecture.png?v=5" alt="Architecture tech stack map preview" width="100%" /></a>
+      <br /><strong>Architecture Map</strong><br />
+      <sub>Connected tech stack layers from Frontend to Deploy with brand logos and plain-language notes.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/04-erd.png"><img src="./assets/screenshots/04-erd.png?v=5" alt="ERD database schema and relations preview" width="100%" /></a>
+      <br /><strong>ERD &amp; SQL Export</strong><br />
+      <sub>Commented relational tables, PK/FK/UQ keys, relationship wires, integrity audit, and SQL DDL export.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/05-kanban-swarm.png"><img src="./assets/screenshots/05-kanban-swarm.png?v=5" alt="Kanban board and Swarm Coordinator Arena preview" width="100%" /></a>
       <br /><strong>Kanban &amp; Swarm Arena</strong><br />
-      <sub>Interactive coordinator orchestrates 7 non-overlapping specialist roles.</sub>
+      <sub>Interactive Swarm Coordinator dispatches 7 non-overlapping specialist robots and streams live SSE progress.</sub>
     </td>
-    <td width="33%" valign="top">
-      <a href="./assets/screenshots/05-design.png"><img src="./assets/screenshots/05-design.png?v=4" alt="Design tab preview" width="100%" /></a>
-      <br /><strong>Design</strong><br />
-      <sub>Stitch screens and <code>DESIGN.md</code> in one place.</sub>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/06-prd-versions.png"><img src="./assets/screenshots/06-prd-versions.png?v=5" alt="Versioned PRD viewer with search and revision notes preview" width="100%" /></a>
+      <br /><strong>Versioned PRD</strong><br />
+      <sub>7-chapter PRD with application version selector, Table of Contents navigation, full-text search, and inline revision notes.</sub>
     </td>
-    <td width="33%" valign="top">
-      <a href="./assets/screenshots/06-light-drawer.png"><img src="./assets/screenshots/06-light-drawer.png?v=4" alt="Light theme and PRD preview" width="100%" /></a>
-      <br /><strong>PRD and Themes</strong><br />
-      <sub>Versioned PRD with search, plus Light, Dark and System themes.</sub>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/07-design-stitch.png"><img src="./assets/screenshots/07-design-stitch.png?v=5" alt="Stitch prototypes showcase preview" width="100%" /></a>
+      <br /><strong>Stitch Prototypes</strong><br />
+      <sub>Desktop and mobile UI screens generated from <code>DESIGN.md</code> synced right alongside development tasks.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/08-design-system.png"><img src="./assets/screenshots/08-design-system.png?v=5" alt="DESIGN.md anti-slop audit and live token preview" width="100%" /></a>
+      <br /><strong>Design System (<code>DESIGN.md</code>)</strong><br />
+      <sub>Anti-slop UI audit score, WCAG AA contrast ratio verification, and interactive Dark/Light token specimens.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/09-wiki-adr.png"><img src="./assets/screenshots/09-wiki-adr.png?v=5" alt="Codebase Wiki and Architecture Decision Records preview" width="100%" /></a>
+      <br /><strong>Codebase Wiki &amp; ADRs</strong><br />
+      <sub>Unified documentation reader covering codebase architecture notes and accepted Architecture Decision Records.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/10-light-theme-drawer.png"><img src="./assets/screenshots/10-light-theme-drawer.png?v=5" alt="Light theme and Task Detail Drawer preview" width="100%" /></a>
+      <br /><strong>Light Theme &amp; Task Details</strong><br />
+      <sub>System, Dark, and Light themes with task drawer inspection for Test Proof, locked files, CLI packs, and review notes.</sub>
     </td>
   </tr>
 </table>
