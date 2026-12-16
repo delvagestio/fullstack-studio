@@ -58,36 +58,57 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
     };
   };
 
+  const persistedTechstack = readOptionalJson(paths.techstackJson, { layers: [] });
+  const hasTechstackLayers = Array.isArray(persistedTechstack?.layers) && persistedTechstack.layers.length > 0;
+  const vibePackCheck = extras?.vibePackCheck || { ready: false, missingFiles: ["docs/feature-map.md", "docs/prompt-guide.md", "AGENTS.md"], placeholderFiles: [], errors: ["Vibe Pack check unavailable"], warnings: [] };
+  const stage1SignedOff = Boolean(data?.signoffs?.stage1?.approvedAt);
+  const epicsMissingStories = features.filter((f) => {
+    const hasFeatureTask = tasks.some((t) => t.feature === f.id && t.kind !== "foundation");
+    const hasStories = (Array.isArray(f.stories) && f.stories.length > 0) || (Array.isArray(f.subFeatures) && f.subFeatures.length > 0);
+    return hasFeatureTask && !hasStories;
+  });
+  const codeTasksMissingFiles = tasks.filter(
+    (t) => ["prototype", "frontend", "backend", "integration", "testing"].includes(t.layer) &&
+      (!Array.isArray(t.files) || t.files.length === 0),
+  );
+  const tasksWithDefaultAc = tasks.filter(
+    (t) => Array.isArray(t.acceptanceCriteria) && t.acceptanceCriteria.length === 1 && t.acceptanceCriteria[0] === "Verify implemented behavior and automated tests",
+  );
+
   const prdTopWarn = !prdCheck.ready && Array.isArray(prdCheck.warnings) && prdCheck.warnings[0] ? `: ${prdCheck.warnings[0]}` : "";
+  const vibeTopIssue = vibePackCheck.errors?.[0] || vibePackCheck.warnings?.[0] || "";
   const gate2aChecks = [
     { ok: Boolean(prdCheck.ready), message: `PRD completeness check is ${prdCheck.score}/100 (run prd --check --strict)${prdTopWarn}` },
     { ok: (erdCheck.errors || []).length === 0, message: `ERD has ${(erdCheck.errors || []).length} error(s) (run erd --check --strict)` },
+    { ok: realAdrCount > 0, message: "At least 1 real Architecture Decision Record is required (run adr add, not only the default baseline template)" },
+    { ok: hasTechstackLayers, message: "7-layer Architecture Map is empty (run techstack --sync after updating PRD Chapter 6)" },
+    { ok: Boolean(vibePackCheck.ready), message: `Vibe Pack docs (docs/feature-map.md, docs/prompt-guide.md, root AGENTS.md/GEMINI.md) incomplete${vibeTopIssue ? `: ${vibeTopIssue}` : " (run vibepack --init && vibepack --check --strict)"}` },
     { ok: validateErrors.length === 0, message: `tasks.json validation has ${validateErrors.length} error(s)` },
     { ok: features.length > 0 && tasks.length > 0, message: "At least 1 Epic and 1 Sub-task are required in tasks.json" },
+    { ok: epicsMissingStories.length === 0, message: `${epicsMissingStories.length} Epic(s) with feature work lack User Stories (run story add)` },
+    { ok: codeTasksMissingFiles.length === 0, message: `${codeTasksMissingFiles.length} code-layer Sub-task(s) lack target files[] for parallel locking` },
+    { ok: stage1SignedOff, message: "Final Stage 1 user sign-off is not recorded yet (present board.html for user approval, then run: signoff --stage 1)" },
   ];
-  const persistedTechstack = readOptionalJson(paths.techstackJson, { layers: [] });
-  const hasTechstackLayers = Array.isArray(persistedTechstack?.layers) && persistedTechstack.layers.length > 0;
-  const featureMapExists = existsSync(join(paths.root, "docs", "feature-map.md"));
   const gate2aAdvisory = [];
   if (Array.isArray(prdCheck.advisories) && prdCheck.advisories.length > 0) {
     for (const adv of prdCheck.advisories.slice(0, 3)) {
       gate2aAdvisory.push(adv);
     }
   }
-  if (realAdrCount === 0) {
-    gate2aAdvisory.push("Record real Architecture Decision Records (stack, database, auth, hosting) via studio.mjs adr add (not only the default baseline template).");
-  }
-  if (!hasTechstackLayers) {
-    gate2aAdvisory.push("Run studio.mjs techstack --sync (or fill .studio/techstack.json) so the 7-layer Architecture diagram is populated.");
-  }
-  if (!featureMapExists) {
-    gate2aAdvisory.push("Create docs/feature-map.md to map feature modules, data entities, and external integrations before coding.");
+  if (tasksWithDefaultAc.length > 0) {
+    gate2aAdvisory.push(`${tasksWithDefaultAc.length} Sub-task(s) still use the default generic Acceptance Criterion; replace with concrete PRD AC IDs (--ac).`);
   }
   if (projectType === "existing") {
+    const minNeeded = indexProgress.pendingFiles === 0
+      ? 0
+      : Math.min(indexProgress.pendingFiles, Math.max(1, Math.ceil(indexProgress.pendingFiles * 0.5)));
     gate2aChecks.push({
-      ok: wikiPagesCount > 0 && (indexProgress.pendingFiles === 0 || indexProgress.summarizedFiles > 0),
-      message: "Existing project requires codebase scan (index -> summaries.json) and .studio/wiki/ pages before coding",
+      ok: wikiPagesCount > 0 && indexProgress.summarizedFiles >= minNeeded,
+      message: `Existing project requires .studio/wiki/ pages and >= 50% codebase index summaries (${indexProgress.summarizedFiles}/${indexProgress.pendingFiles}, ${indexProgress.coveragePct}%)`,
     });
+    if (indexProgress.pendingFiles > 0 && indexProgress.coveragePct >= 50 && indexProgress.coveragePct < 100) {
+      gate2aAdvisory.push(`Codebase index coverage is ${indexProgress.coveragePct}% (${indexProgress.summarizedFiles}/${indexProgress.pendingFiles}); summarize remaining files for full context.`);
+    }
   }
   if (needsUiDesign) {
     gate2aChecks.splice(1, 0, {

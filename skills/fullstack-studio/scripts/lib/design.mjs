@@ -18,12 +18,97 @@ function expandShortHex(hex) {
   return clean.slice(0, 7).toUpperCase();
 }
 
+function clampByte(n) {
+  return Math.max(0, Math.min(255, Math.round(Number(n) || 0)));
+}
+
+function rgbToHex(r, g, b) {
+  const hex = [clampByte(r), clampByte(g), clampByte(b)]
+    .map((v) => v.toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase();
+  return `#${hex}`;
+}
+
+function hslToHex(hDeg, sPct, lPct) {
+  const h = (((Number(hDeg) || 0) % 360) + 360) % 360;
+  const s = Math.max(0, Math.min(1, (Number(sPct) || 0) / 100));
+  const l = Math.max(0, Math.min(1, (Number(lPct) || 0) / 100));
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r1 = 0;
+  let g1 = 0;
+  let b1 = 0;
+  if (h < 60) [r1, g1, b1] = [c, x, 0];
+  else if (h < 120) [r1, g1, b1] = [x, c, 0];
+  else if (h < 180) [r1, g1, b1] = [0, c, x];
+  else if (h < 240) [r1, g1, b1] = [0, x, c];
+  else if (h < 300) [r1, g1, b1] = [x, 0, c];
+  else [r1, g1, b1] = [c, 0, x];
+  return rgbToHex((r1 + m) * 255, (g1 + m) * 255, (b1 + m) * 255);
+}
+
+function oklchToHex(lRaw, cRaw, hRaw) {
+  const L = String(lRaw).trim().endsWith("%") ? Number.parseFloat(lRaw) / 100 : Number.parseFloat(lRaw);
+  const C = Number.parseFloat(cRaw);
+  const hStr = String(hRaw).trim().toLowerCase();
+  let hDeg = Number.parseFloat(hStr) || 0;
+  if (hStr.endsWith("rad")) hDeg = (hDeg * 180) / Math.PI;
+  else if (hStr.endsWith("turn")) hDeg = hDeg * 360;
+  if (!Number.isFinite(L) || !Number.isFinite(C)) return "";
+
+  const hRad = (hDeg * Math.PI) / 180;
+  const a = C * Math.cos(hRad);
+  const b = C * Math.sin(hRad);
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+  const l3 = l_ * l_ * l_;
+  const m3 = m_ * m_ * m_;
+  const s3 = s_ * s_ * s_;
+  const linR = +4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3;
+  const linG = -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3;
+  const linB = -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3;
+
+  const toSrgb = (c) => {
+    const clamped = Math.max(0, Math.min(1, c));
+    return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+  };
+  return rgbToHex(toSrgb(linR) * 255, toSrgb(linG) * 255, toSrgb(linB) * 255);
+}
+
+function parseCssColorToHex(rawValue) {
+  const val = String(rawValue || "").trim();
+  const hexMatch = /^(#[0-9a-fA-F]{3,8})\b/.exec(val);
+  if (hexMatch) return expandShortHex(hexMatch[1]);
+
+  const oklchMatch = /^oklch\(\s*([^\s/]+)\s+([^\s/]+)\s+([^\s/)]+)/i.exec(val);
+  if (oklchMatch) return oklchToHex(oklchMatch[1], oklchMatch[2], oklchMatch[3]);
+
+  const hslFuncMatch = /^hsla?\(\s*([0-9.-]+)(?:deg)?[\s,]+([0-9.-]+)%?[\s,]+([0-9.-]+)%?/i.exec(val);
+  if (hslFuncMatch) return hslToHex(hslFuncMatch[1], hslFuncMatch[2], hslFuncMatch[3]);
+
+  const bareHslMatch = /^([0-9]+(?:\.[0-9]+)?)\s+([0-9]+(?:\.[0-9]+)?)%\s+([0-9]+(?:\.[0-9]+)?)%(?:\s*\/\s*[^\s;]+)?$/.exec(val);
+  if (bareHslMatch) return hslToHex(bareHslMatch[1], bareHslMatch[2], bareHslMatch[3]);
+
+  const rgbMatch = /^rgba?\(\s*([0-9.-]+)(%?)\s*[\s,]\s*([0-9.-]+)(%?)\s*[\s,]\s*([0-9.-]+)(%?)/i.exec(val);
+  if (rgbMatch) {
+    const r = rgbMatch[2] === "%" ? Number(rgbMatch[1]) * 2.55 : Number(rgbMatch[1]);
+    const g = rgbMatch[4] === "%" ? Number(rgbMatch[3]) * 2.55 : Number(rgbMatch[3]);
+    const b = rgbMatch[6] === "%" ? Number(rgbMatch[5]) * 2.55 : Number(rgbMatch[5]);
+    return rgbToHex(r, g, b);
+  }
+  return "";
+}
+
 /**
- * Extracts CSS custom-property colors, Tailwind theme colors, and font families from an existing repository.
+ * Extracts CSS custom-property colors (hex, RGB, HSL, shadcn triples, Tailwind v4 OKLCH),
+ * Tailwind theme colors, and font families from an existing repository.
  */
 export function detectDesignTokensFromCode(paths) {
   const candidateDirs = [paths.root];
-  for (const d of ["frontend", "web", "client"]) {
+  for (const d of ["frontend", "web", "client", "packages/ui", "packages/design-system"]) {
     const sub = join(paths.root, d);
     if (existsSync(sub)) candidateDirs.push(sub);
   }
@@ -34,7 +119,18 @@ export function detectDesignTokensFromCode(paths) {
     }
   }
 
-  const cssFiles = ["src/index.css", "src/globals.css", "src/app/globals.css", "app/globals.css", "styles/globals.css", "src/styles.css", "src/App.css", "index.css"];
+  const cssFiles = [
+    "src/index.css",
+    "src/globals.css",
+    "src/styles/globals.css",
+    "src/app/globals.css",
+    "app/globals.css",
+    "app/index.css",
+    "styles/globals.css",
+    "src/styles.css",
+    "src/App.css",
+    "index.css",
+  ];
   const twFiles = ["tailwind.config.ts", "tailwind.config.js", "tailwind.config.mjs", "tailwind.config.cjs"];
 
   const sources = [];
@@ -48,7 +144,7 @@ export function detectDesignTokensFromCode(paths) {
     const cleanHex = expandShortHex(hex);
     if (!/^#[0-9A-F]{6}$/.test(cleanHex)) return;
     const key = `${name.toLowerCase()}@${cleanHex}`;
-    if (seenColorKeys.has(key) || colors.length >= 12) return;
+    if (seenColorKeys.has(key) || colors.length >= 16) return;
     seenColorKeys.add(key);
     colors.push({ name, hex: cleanHex, role: `Detected from ${rel}` });
   };
@@ -72,8 +168,10 @@ export function detectDesignTokensFromCode(paths) {
       const rel = relative(paths.root, full).replace(/\\/g, "/");
       sources.push(rel);
       const raw = readFileSync(full, "utf8").replace(/^\uFEFF/, "");
-      for (const m of raw.matchAll(/--([a-zA-Z0-9_-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\b/g)) {
-        pushColor(formatTokenName(m[1]), m[2], rel);
+      for (const m of raw.matchAll(/--([a-zA-Z0-9_-]+)\s*:\s*([^;{}\r\n]+);/g)) {
+        if (/^font-/i.test(m[1])) continue;
+        const resolvedHex = parseCssColorToHex(m[2]);
+        if (resolvedHex) pushColor(formatTokenName(m[1]), resolvedHex, rel);
       }
       for (const fm of raw.matchAll(/(?:--font-[a-zA-Z0-9_-]+|font-family)\s*:\s*([^;{}\r\n]+);/gi)) {
         pushFont(fm[1]);
@@ -235,16 +333,27 @@ function evaluateContrastChecks(palette) {
     }
   }
 
+  const lightBgs = bgItems.filter((b) => relativeLuminance(b.hex) >= 0.35);
+  const darkBgs = bgItems.filter((b) => relativeLuminance(b.hex) < 0.35);
+  const hasDualThemes = lightBgs.length > 0 && darkBgs.length > 0;
+
   const checks = [];
   const seenPairs = new Set();
   for (const fg of fgItems) {
-    for (const bg of bgItems.slice(0, 2)) {
+    const fgMeta = `${fg.name || ""} ${fg.role || ""}`;
+    let targetBgs = bgItems.slice(0, 2);
+    if (hasDualThemes) {
+      const wantsDarkBg = /\b(?:dark\s+(?:mode|theme|ink|text)|on\s+dark)\b/i.test(fgMeta) ||
+        (!/\b(?:light\s+(?:mode|theme|ink|text)|on\s+light)\b/i.test(fgMeta) && relativeLuminance(fg.hex) >= 0.35);
+      targetBgs = (wantsDarkBg ? darkBgs : lightBgs).slice(0, 2);
+    }
+    for (const bg of targetBgs) {
       const key = `${fg.hex}->${bg.hex}`;
       if (seenPairs.has(key)) continue;
       seenPairs.add(key);
       const ratio = Number(contrastRatio(fg.hex, bg.hex).toFixed(2));
-      const isPrimaryInk = /\b(?:primary\s+ink|pure\s+ink|ink|foreground|body|text)\b/i.test(`${fg.name} ${fg.role}`) &&
-        !/\b(?:muted|secondary|placeholder|disabled)\b/i.test(`${fg.name} ${fg.role}`);
+      const isPrimaryInk = /\b(?:primary\s+ink|pure\s+ink|ink|foreground|body|text)\b/i.test(fgMeta) &&
+        !/\b(?:muted|secondary|placeholder|disabled)\b/i.test(fgMeta);
       checks.push({
         fgName: fg.name,
         fgHex: fg.hex,
@@ -254,8 +363,35 @@ function evaluateContrastChecks(palette) {
         passesAA: ratio >= 4.5,
         passesLargeAA: ratio >= 3.0,
         isPrimaryPair: isPrimaryInk,
+        isAccentCheck: false,
       });
     }
+  }
+
+  const primaryBg = lightBgs[0] || bgItems[0] || null;
+  const accentItems = palette.filter(
+    (p) => /\b(?:accent|cta|brand|primary\s+button)\b/i.test(`${p.name || ""} ${p.role || ""}`) &&
+      !bgRe.test(String(p.name || "").toLowerCase()),
+  );
+  for (const accent of accentItems.slice(0, 3)) {
+    const ratioWhite = contrastRatio("#FFFFFF", accent.hex);
+    const ratioDark = contrastRatio("#0F172A", accent.hex);
+    const useWhite = ratioWhite >= ratioDark;
+    const bestRatio = Number(Math.max(ratioWhite, ratioDark).toFixed(2));
+    const uiRatio = primaryBg ? Number(contrastRatio(accent.hex, primaryBg.hex).toFixed(2)) : null;
+    checks.push({
+      fgName: useWhite ? "Button Text (#FFFFFF)" : "Button Text (#0F172A)",
+      fgHex: useWhite ? "#FFFFFF" : "#0F172A",
+      bgName: accent.name,
+      bgHex: accent.hex,
+      ratio: bestRatio,
+      uiRatio,
+      passesAA: bestRatio >= 4.5,
+      passesLargeAA: bestRatio >= 3.0,
+      passesUiContrast: uiRatio === null || uiRatio >= 3.0,
+      isPrimaryPair: false,
+      isAccentCheck: true,
+    });
   }
   return checks;
 }
@@ -281,7 +417,17 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
       warnings: [],
       advisories: [],
       errors: ["DESIGN.md not found or empty. Run: node studio.mjs design --init"],
-      checks: { hasBusinessPurpose: false, hasVisualReferences: false, usesDefaultTemplatePalette: false, hasWcagContrast: false, hasMobileReflow: false },
+      checks: {
+        hasBusinessPurpose: false,
+        hasVisualReferences: false,
+        hasDefaultThemeMode: false,
+        hasDeviceContext: false,
+        hasTasteDials: false,
+        usesDefaultTemplatePalette: false,
+        hasWcagContrast: false,
+        hasMobileReflow: false,
+        hasScreenInventory: false,
+      },
     };
   }
 
@@ -345,8 +491,9 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
 
   const palette = extractDesignPalette(raw);
   const contrastChecks = evaluateContrastChecks(palette);
-  const failedPrimaryContrast = contrastChecks.filter((c) => c.isPrimaryPair && !c.passesAA);
-  const failedSecondaryContrast = contrastChecks.filter((c) => !c.isPrimaryPair && !c.passesAA);
+  const failedPrimaryContrast = contrastChecks.filter((c) => !c.isAccentCheck && c.isPrimaryPair && !c.passesAA);
+  const failedSecondaryContrast = contrastChecks.filter((c) => !c.isAccentCheck && !c.isPrimaryPair && !c.passesAA);
+  const failedAccentContrast = contrastChecks.filter((c) => c.isAccentCheck && (!c.passesAA || c.passesUiContrast === false));
 
   for (const fc of failedPrimaryContrast) {
     errors.push(`WCAG AA contrast failure: ${fc.fgName} (${fc.fgHex}) on ${fc.bgName} (${fc.bgHex}) is ${fc.ratio}:1 (minimum 4.5:1 required).`);
@@ -354,24 +501,44 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
   for (const sc of failedSecondaryContrast) {
     warnings.push(`Low secondary contrast: ${sc.fgName} (${sc.fgHex}) on ${sc.bgName} (${sc.bgHex}) is ${sc.ratio}:1 (recommended >= 4.5:1 for body/metadata text).`);
   }
+  for (const ac of failedAccentContrast) {
+    if (!ac.passesAA) {
+      warnings.push(`Low accent button contrast: ${ac.fgName} on ${ac.bgName} (${ac.bgHex}) is ${ac.ratio}:1 (minimum 4.5:1 for CTA label legibility).`);
+    } else if (ac.passesUiContrast === false) {
+      warnings.push(`Low accent UI contrast: ${ac.bgName} (${ac.bgHex}) vs primary background is ${ac.uiRatio}:1 (minimum 3.0:1 recommended for focus rings and buttons).`);
+    }
+  }
 
   const sec1 = sections.find((s) => DESIGN_SECTIONS[0].pattern.test(s.rawTitle) || DESIGN_SECTIONS[0].pattern.test(s.title));
   const sec1Body = sec1 ? sec1.content.replace(/^##\s+.*\r?\n?/, "") : "";
+  const sec2 = sections.find((s) => DESIGN_SECTIONS[1].pattern.test(s.rawTitle) || DESIGN_SECTIONS[1].pattern.test(s.title));
+  const sec2Body = sec2 ? sec2.content.replace(/^##\s+.*\r?\n?/, "") : "";
   const hasBusinessPurpose = Boolean(
     sec1Body &&
       (/\b(?:business|conversion|persona|trust|revenue|operational|kpi|workflow|checkout|retention|efficiency)\b/i.test(sec1Body) ||
         sec1Body.replace(/\.\.\./g, "").trim().length >= 120),
   );
-  const hasVisualReferences = Boolean(
-    sec1Body &&
-      /(visual\s+references?|anti-references?|likes|dislikes|reference\s+apps?)/i.test(sec1Body) &&
-      sec1Body.replace(/\.\.\./g, "").trim().length >= 80,
-  );
+  const likesLine = sec1Body.split(/\r?\n/).find((l) => /(visual\s+references?|reference\s+apps?|likes)/i.test(l) && !/anti-references?/i.test(l)) || "";
+  const dislikesLine = sec1Body.split(/\r?\n/).find((l) => /(anti-references?|dislikes)/i.test(l)) || "";
+  const stripLabel = (line) => line.replace(/^\s*[-*]?\s*\*\*[^*]+\*\*\s*:?\s*/i, "").replace(/\.\.\./g, "").trim();
+  const hasVisualReferences = Boolean(stripLabel(likesLine).length >= 8 && stripLabel(dislikesLine).length >= 8);
+  const themeLine = sec1Body.split(/\r?\n/).find((l) => /(?:default\s+)?theme\s+mode/i.test(l)) || "";
+  const hasDefaultThemeMode = /\b(?:light|dark|system)\b/i.test(stripLabel(themeLine));
+  const deviceLine = sec1Body.split(/\r?\n/).find((l) => /(device|real-world\s+context|ergonomics)/i.test(l)) || "";
+  const hasDeviceContext = stripLabel(deviceLine).length >= 8 || /\b(?:desktop|mobile|tablet)\b/i.test(sec1Body);
+  const hasTasteDials =
+    !/\[1-10\]/.test(sec1Body) &&
+    /density\D{0,12}\b(?:10|[1-9])\b/i.test(sec1Body) &&
+    /variance\D{0,12}\b(?:10|[1-9])\b/i.test(sec1Body) &&
+    /motion\D{0,12}\b(?:10|[1-9])\b/i.test(sec1Body);
+
   const sec8 = sections.find((s) => DESIGN_SECTIONS[7].pattern.test(s.rawTitle) || DESIGN_SECTIONS[7].pattern.test(s.title));
   const sec8Body = sec8 ? sec8.content.replace(/^##\s+.*\r?\n?/, "") : "";
-  const hasGenericScreenScaffold = /clear primary CTA, business outcome check, and loading\/empty\/error states/i.test(sec8Body);
+  const hasGenericScreenScaffold = /(?:clear primary CTA, business outcome check|define primary user goal, first-glance metric, main CTA).*loading\/empty\/error states/i.test(sec8Body);
+  const hasScreenInventory = Boolean(sec8Body && sec8Body.replace(/\.\.\./g, "").trim().length >= 20 && !hasGenericScreenScaffold);
   const defaultTemplateHexes = ["#F8FAFC", "#FFFFFF", "#0F172A", "#475569", "#E2E8F0"];
-  const usesDefaultTemplatePalette = defaultTemplateHexes.every((h) => hexSet.has(h)) && hexSet.size <= 6;
+  const paletteExplicitlyConfirmed = /\b(?:user-approved|confirmed|intentionally\s+kept|kept\s+intentionally)\b/i.test(sec2Body);
+  const usesDefaultTemplatePalette = defaultTemplateHexes.every((h) => hexSet.has(h)) && hexSet.size <= 6 && !paletteExplicitlyConfirmed;
   const hasWcagContrast = /(wcag|4\.5:1|contrast)/i.test(raw) && failedPrimaryContrast.length === 0;
   const hasMobileReflow = /(44px|768px|mobile|responsive)/i.test(raw);
   const advisories = [];
@@ -380,10 +547,19 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
     warnings.push("Section 1 should state a clear business goal, target persona fit, or user trust signal aligned with PRD Chapters 1-2.");
   }
   if (!hasVisualReferences) {
-    advisories.push("Section 1 is missing Visual References (Likes) and Anti-References (Dislikes) from the Stage 1C design interview.");
+    warnings.push("Section 1 must specify concrete Visual References (Likes) and Anti-References (Dislikes) from the Phase 1C design interview.");
+  }
+  if (!hasDefaultThemeMode) {
+    warnings.push("Section 1 must declare an intentional Default Theme Mode (Light, Dark, or System with toggle policy).");
+  }
+  if (!hasDeviceContext) {
+    warnings.push("Section 1 must document Device & Real-World Context (desktop/mobile ergonomics and lighting).");
+  }
+  if (!hasTasteDials) {
+    warnings.push("Section 1 must set concrete numeric Calibrated Taste Dials (Density, Variance, Motion on 1-10).");
   }
   if (usesDefaultTemplatePalette) {
-    advisories.push("Section 2 retains all 5 default template palette hexes; confirm colors were chosen intentionally during the design interview.");
+    warnings.push("Section 2 retains all 5 unconfirmed default template palette hexes; pick an intentional accent/surface palette or mark it (user-approved) after the interview.");
   }
   if (hexSet.size < 4) {
     warnings.push(`Color palette defines only ${hexSet.size} hex value(s); include at least 4 (background, surface, ink, muted/border, accent).`);
@@ -402,6 +578,8 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
   }
   if (hasGenericScreenScaffold) {
     warnings.push("Section 8 still contains generic auto-generated screen text; customize each screen's layout priority and primary CTA from the design interview.");
+  } else if (!hasScreenInventory) {
+    warnings.push("Section 8 must list at least one concrete screen entry with target frame and primary CTA.");
   }
   if (prdMarkdown && !/##\s+8\./.test(raw)) {
     warnings.push("Verify Core Screen Inventory aligns with PRD functional requirements.");
@@ -416,11 +594,15 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
         Math.min(25, placeholders.length * 5) -
         Math.min(30, slopViolations.length * 15) -
         Math.min(20, failedPrimaryContrast.length * 15) -
+        Math.min(10, failedAccentContrast.length * 5) -
         (hexSet.size < 4 ? 10 : 0) -
         (hasBusinessPurpose ? 0 : 8) -
-        (hasGenericScreenScaffold ? 10 : 0) -
-        (hasVisualReferences ? 0 : 4) -
-        (usesDefaultTemplatePalette ? 4 : 0),
+        (hasGenericScreenScaffold || !hasScreenInventory ? 10 : 0) -
+        (hasVisualReferences ? 0 : 5) -
+        (hasDefaultThemeMode ? 0 : 4) -
+        (hasDeviceContext ? 0 : 4) -
+        (hasTasteDials ? 0 : 4) -
+        (usesDefaultTemplatePalette ? 6 : 0),
     ),
   );
 
@@ -442,9 +624,13 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
     checks: {
       hasBusinessPurpose,
       hasVisualReferences,
+      hasDefaultThemeMode,
+      hasDeviceContext,
+      hasTasteDials,
       usesDefaultTemplatePalette,
       hasWcagContrast,
       hasMobileReflow,
+      hasScreenInventory,
     },
   };
 }
@@ -480,8 +666,11 @@ function buildDesignMdFromPrd(paths, projectName) {
   const prdPath = resolvePrdPath(paths);
   if (prdPath) {
     const prdRaw = readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "");
-    const featureHeadings = [...prdRaw.matchAll(/^###\s+(.+)$/gm)]
-      .map((m) => m[1].replace(/\s*\(`[^`]+`\)\s*/g, " ").trim())
+    const prdSections = parsePrdSections(prdRaw);
+    const ch4 = prdSections.find((s) => /(functional\s+requirements|user\s+flows|feature\s+list)/i.test(s.rawTitle) || s.index === 4);
+    const headingSource = ch4 ? ch4.content : prdRaw;
+    const featureHeadings = [...headingSource.matchAll(/^###\s+(.+)$/gm)]
+      .map((m) => m[1].replace(/\s*\(`[^`]+`\)\s*/g, " ").replace(/\s+[—-]\s+(?:Phase|Milestone)\s+\d+$/i, "").trim())
       .filter((h) => !/<Feature Name>/i.test(h))
       .slice(0, 8);
     if (featureHeadings.length > 0) {
@@ -657,6 +846,29 @@ export function cmdDesign(paths, flags, helpers = {}) {
     for (const s of sections) {
       console.log(`  ${s.index}. ${s.rawTitle} [slug: ${s.slug}] (${s.content.length} chars, L${s.startLine}-${s.endLine})`);
     }
+    return;
+  }
+
+  if (typeof flags.section === "string") {
+    if (!existingPath) failExit("DESIGN.md not found. Run: node studio.mjs design --init");
+    const sections = parsePrdSections(designMd);
+    const q = flags.section.trim().toLowerCase();
+    let target = sections.find((s) => String(s.index) === q || s.slug === q);
+    if (!target) {
+      const partial = sections.filter((s) => s.slug.includes(q) || s.rawTitle.toLowerCase().includes(q));
+      if (partial.length === 1) target = partial[0];
+      else if (partial.length > 1) {
+        failExit(`Multiple DESIGN.md sections match '${flags.section}': ${partial.map((s) => s.rawTitle).join(", ")}.`);
+      }
+    }
+    if (!target) {
+      failExit(`DESIGN.md section '${flags.section}' not found. Run: node studio.mjs design --outline`);
+    }
+    if (flags.json) {
+      console.log(JSON.stringify({ path: existingPath, ...target }, null, 2));
+      return;
+    }
+    console.log(target.content);
     return;
   }
 

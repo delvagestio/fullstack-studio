@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { failExit, nowIso, printVisualCard, writeFileAtomic } from "./common.mjs";
+import { extractDesignPalette } from "./design.mjs";
+import { parsePrdSections } from "./prd.mjs";
 
 function sanitizeContextFilename(ref) {
   return String(ref || "context")
@@ -158,7 +160,40 @@ export function buildContextPack(paths, data, extras, targetRef) {
   }
   lines.push("");
 
-  lines.push("## 5. Relevant PRD Excerpt");
+  const needsDesignSpec = data?.hasUi !== false && Boolean(String(extras?.designMd || "").trim()) &&
+    (!task || task.layer === "prototype" || task.layer === "frontend");
+  let nextSecNum = 5;
+  if (needsDesignSpec) {
+    lines.push(`## ${nextSecNum}. Design System & Screen Spec (DESIGN.md)`);
+    const palette = extractDesignPalette(extras.designMd).slice(0, 8);
+    if (palette.length > 0) {
+      lines.push(`- **Palette:** ${palette.map((p) => `${p.name} (\`${p.hex}\`)${p.role ? ` — ${p.role}` : ""}`).join(" | ")}`);
+    }
+    const designSections = parsePrdSections(extras.designMd);
+    const themeSec = designSections.find((s) => /visual\s+theme|atmosphere|purpose/i.test(s.rawTitle));
+    const themeModeLine = themeSec?.content.split(/\r?\n/).find((l) => /(?:default\s+)?theme\s+mode/i.test(l));
+    if (themeModeLine) lines.push(themeModeLine.trim());
+    const typoSec = designSections.find((s) => /typography|typeface|fonts?/i.test(s.rawTitle));
+    if (typoSec) {
+      const typoLines = typoSec.content.split(/\r?\n/).slice(1).map((l) => l.trim()).filter(Boolean).slice(0, 3);
+      if (typoLines.length > 0) lines.push(...typoLines);
+    }
+    const screensSec = designSections.find((s) => /core\s+screen|screen\s+inventory|stitch/i.test(s.rawTitle));
+    if (screensSec) {
+      const screenLines = screensSec.content.split(/\r?\n/).slice(1).map((l) => l.trim()).filter(Boolean);
+      const kwLower = keywords.map((k) => String(k || "").toLowerCase()).filter((k) => k.length >= 3);
+      const matchedScreens = screenLines.filter((l) => kwLower.some((k) => l.toLowerCase().includes(k)));
+      const pickedScreens = (matchedScreens.length > 0 ? matchedScreens : screenLines).slice(0, 4);
+      if (pickedScreens.length > 0) {
+        lines.push("- **Target Screens:**");
+        for (const sl of pickedScreens) lines.push(`  ${sl.startsWith("-") ? sl : `- ${sl}`}`);
+      }
+    }
+    lines.push("");
+    nextSecNum++;
+  }
+
+  lines.push(`## ${nextSecNum}. Relevant PRD Excerpt`);
   lines.push(extractPrdExcerpt(extras?.prdMarkdown, keywords));
   lines.push("");
 

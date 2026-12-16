@@ -6,7 +6,7 @@ const VALID_CARDINALITIES = new Set(["1:1", "1:N", "M:N"]);
 const VALID_ON_DELETE = new Set(["CASCADE", "RESTRICT", "SET NULL", "NO ACTION"]);
 const PLACEHOLDER_ENGINE_RE = /^(not chosen|tbd|todo|placeholder|none yet)/i;
 const NO_DB_ENGINE_RE = /^(none|no database|no-db|n\/a|stateless|in-memory only)$/i;
-const PLACEHOLDER_REASON_RE = /^(discuss the rdbms choice|tbd|todo|placeholder)/i;
+const PLACEHOLDER_REASON_RE = /^(?:discuss\s+the\s+(?:rdbms|database)\s+choice|tbd|todo|placeholder)/i;
 
 function splitTopLevelCommas(text) {
   const parts = [];
@@ -837,7 +837,7 @@ export function cmdErd(paths, flags, helpers = {}) {
       }
 
       if (!current.engine || current.engine === "Not chosen yet") current.engine = detected.engine;
-      if (!current.engineReason || current.engineReason.startsWith("Discuss the RDBMS")) current.engineReason = detected.engineReason;
+      if (!current.engineReason || PLACEHOLDER_REASON_RE.test(current.engineReason)) current.engineReason = detected.engineReason;
       current.updatedAt = nowIso();
       writeFileAtomic(paths.erdJson, JSON.stringify(current, null, 2) + "\n");
       if (typeof helpers.onChanged === "function") helpers.onChanged();

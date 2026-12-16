@@ -16,9 +16,9 @@ Run `node $STUDIO init --name "<Project Name>"` (pass `--mode new|existing` to o
 - **If `projectType` is `existing` (Existing Repository / Reverse Planning):**
   1. **Baseline Health Check First:** Run existing `lint`, `typecheck`, `test`, and `build` commands before planning changes so pre-existing failures are recorded separately from new regressions.
   2. **Pass 1 (Secret-Safe Metadata Scan):** Run `node $STUDIO index --json` to generate `.studio/pending.json`. The indexer automatically skips `.env*`, `.npmrc`, private keys, `.tfstate`, `*credentials*`, `node_modules`, `.git`, and build folders.
-  3. **Pass 2 (Summaries in the User's Language):** Read the files listed in `pending.json`, then write `.studio/summaries.json` (a flat object keyed by file path, each entry holding a 1–3 sentence `summary` in the user's language and an optional `sections[]` of key symbols; never store raw code or secrets).
+  3. **Pass 2 (English Summaries):** Read the files listed in `pending.json`, then write `.studio/summaries.json` in English (a flat object keyed by file path, each entry holding a 1–3 sentence `summary` in English and an optional `sections[]` of key symbols; never store raw code or secrets). Gate 2A requires `.studio/wiki/` pages plus at least `50%` file summary coverage before entering Stage 2.
   4. **Project Wiki (`.studio/wiki/`):** Create 3 core pages by default (`01-repository-overview.md`, `02-app-overview.md`, `03-user-flows.md`), adding extra pages if needed.
-  5. **Reverse-Map Architecture, ERD & Theme Tokens:** Run `node $STUDIO techstack --sync`, `node $STUDIO erd --sync` (extracts Prisma, Drizzle, and SQL migration schemas automatically), and `node $STUDIO design --detect` (plus `design --init` or `stitch::extract-design-md` if UI exists) before planning changes. Record already-shipped features in Phase 1 (`status: "done"`) as the Roadmap baseline.
+  5. **Reverse-Map Architecture, ERD & Theme Tokens:** Run `node $STUDIO techstack --sync`, `node $STUDIO erd --sync` (extracts Prisma, Drizzle, and SQL migration schemas automatically), and `node $STUDIO design --detect` (plus `design --init` or `stitch::extract-design-md` if UI exists) before planning changes. Record already-shipped features in Milestone 1 (`status: "done"`) as the Roadmap baseline.
   6. **Backend-Only / API-Only Changes:** On existing projects where no UI change or screen addition is needed, `gate --stage 2a` / `2b` automatically bypasses Stitch/DESIGN.md blockers (or pass `--skip-ui`).
 
 ### 1A.2 Structured PRD Discovery Interview Protocol (`.studio/PRD.md`)
@@ -122,15 +122,15 @@ Execute these 3 steps **in exact order** so PRD Chapter 6 populates `techstack -
 
 Skip Phase 1C only for `--no-ui` / `--api-only` services or existing-project changes with zero UI edits.
 
-1. **Preflight & Initialize:** Run `node $STUDIO doctor` and `node $STUDIO design --init` (on existing UI codebases, run `node $STUDIO design --detect` first so detected CSS/Tailwind colors and fonts populate `DESIGN.md`, or use `stitch::extract-design-md` if installed).
+1. **Preflight & Initialize:** Run `node $STUDIO doctor` and `node $STUDIO design --init` (on existing UI codebases, run `node $STUDIO design --detect` first so detected CSS/Tailwind v4 OKLCH, shadcn HSL, hex/RGB colors, and fonts populate `DESIGN.md`, or use `stitch::extract-design-md` if installed). Read `DESIGN.md` token-efficiently with `node $STUDIO design --outline` and `node $STUDIO design --section <number|slug>`.
 2. **Mandatory 4-Cluster Intensive Design Interview (2–3 Rounds, 2–3 Questions/Round):**
    Never keep default template colors or generic screen descriptions without asking the user first. Interview across all 4 clusters:
    - **Cluster 1 — Visual References, Anti-References & Brand Mood:** Ask for 1–2 real sites or apps the user likes (and *why*—layout, density, typography, or tone), styles/clichés to explicitly avoid (*Anti-References*), product personality, and **Default Theme Mode** (`Light`, `Dark`, or `System` + toggle policy).
-   - **Cluster 2 — Palette, Typography & Component Language:** Confirm a deliberate accent hex (never blindly keep the default `#0F766E` / `#F8FAFC` starter palette unless the user intentionally picks it), heading/body typeface pairing, calibrated taste dials (`Density 1-10`, `Variance 1-10`, `Motion 1-10`), border radius/elevation style, and UI copy tone.
-   - **Cluster 3 — Device & Real-World Usage Context:** Confirm target frames (`DESKTOP`, `MOBILE`, `TABLET`), field vs. desk ergonomics (lighting, one-handed tap frequency, glanceability), WCAG AA contrast (`>= 4.5:1`), `44px` tap targets, and `prefers-reduced-motion` rules.
+   - **Cluster 2 — Palette, Typography & Component Language:** Confirm a deliberate accent hex (never blindly keep the default `#0F766E` / `#F8FAFC` starter palette unless explicitly confirmed as `(user-approved)`), heading/body typeface pairing, calibrated taste dials (`Density 1-10`, `Variance 1-10`, `Motion 1-10`), border radius/elevation style, and UI copy tone.
+   - **Cluster 3 — Device & Real-World Usage Context:** Confirm target frames (`DESKTOP`, `MOBILE`, `TABLET`), field vs. desk ergonomics (lighting, one-handed tap frequency, glanceability), WCAG AA contrast (`>= 4.5:1` for text and accent CTA buttons), `44px` tap targets, and `prefers-reduced-motion` rules.
    - **Cluster 4 — Core Screen Priority & Summary Confirmation:** For each core screen from PRD Chapter 4, confirm what metric/info must appear at first glance, the single primary CTA, and required `loading`/`empty`/`error` states. Present a concise **Design Direction Summary** for user approval before finalizing `DESIGN.md`.
 3. **Author & Verify Anti-Slop `DESIGN.md`:**
-   Fill all 8 sections of [resources/design-md-template.md](../resources/design-md-template.md) (including `Visual References (Likes)`, `Anti-References (Dislikes)`, `Device & Real-World Context`, and `Default Theme Mode`). Apply `miqdadbadjuber/anti-slop` companion skills and optional `taste-design` when installed—otherwise apply the built-in anti-slop & WCAG AA contrast rules. Replace every placeholder and generic scaffold screen sentence, then run `node $STUDIO design --check --strict` until it passes with zero errors, zero warnings, and zero uncustomized template defaults.
+   Fill all 8 sections of [resources/design-md-template.md](../resources/design-md-template.md) (including `Visual References (Likes)`, `Anti-References (Dislikes)`, `Device & Real-World Context`, `Default Theme Mode`, and concrete numeric Taste Dials). Apply `miqdadbadjuber/anti-slop` companion skills and optional `taste-design` when installed—otherwise apply the built-in anti-slop & WCAG AA contrast rules. Replace every placeholder and generic scaffold screen sentence, then run `node $STUDIO design --check --strict` (it strictly verifies Visual References, Theme Mode, Device Context, numeric Taste Dials, Accent CTA contrast, custom palette confirmation, and non-generic Section 8 screens) until it passes with zero errors and zero warnings.
 4. **Sync PRD Chapter 5 (`DESIGN.md` = Single Source of Truth):**
    Run `node $STUDIO prd --revise 5` so PRD Chapter 5 captures only the high-level UX direction and core Stitch screen list, keeping `DESIGN.md` as the single source of truth for colors, typography, spacing, components, and motion.
 
@@ -140,24 +140,26 @@ Skip Phase 1C only for `--no-ui` / `--api-only` services or existing-project cha
 
 Now that PRD (all 7 chapters), tech stack, ERD, ADRs, and `DESIGN.md` are all finalized and synchronized, finish planning and verify the Stage 2A gate:
 
-1. **Complete Vibe Pack Documents:**
+1. **Complete & Verify Vibe Pack Documents (`vibepack`):**
+   Run `node $STUDIO vibepack --init` to scaffold missing Vibe Pack files while respecting an already-locked root `GEMINI.md` (never create `AGENTS.md`/`CLAUDE.md` when `GEMINI.md` exists), then customize every placeholder:
    - **`docs/feature-map.md`** using [resources/feature-map-template.md](../resources/feature-map-template.md).
    - **`docs/prompt-guide.md`** using [resources/prompt-guide-template.md](../resources/prompt-guide-template.md).
-   - **Root contract (`AGENTS.md` or existing `GEMINI.md`, target <= 120 lines):** Respect whichever contract file already exists in the repository root (do not create `AGENTS.md`/`CLAUDE.md` if `GEMINI.md` is already locked), using [resources/agents-template.md](../resources/agents-template.md).
+   - **Root contract (`AGENTS.md` or existing `GEMINI.md`, target <= 120 lines)** using [resources/agents-template.md](../resources/agents-template.md).
+   Verify with `node $STUDIO vibepack --check --strict`.
 2. **Atomic Backlog Breakdown (`Epics` -> `User Stories` -> `Sub-tasks`):**
    - **Epics (`epic add`):** Business capabilities assigned to a target Milestone (`--milestone <n>`, stored internally as `phase`).
-   - **User Stories (`story add`):** User-facing slices written as *"As a [role], I want [action], so that [benefit]"* with Acceptance Criteria (`--ac "F1-AC1 ...|F1-AC2 ..."`).
-   - **Foundation vs. Feature Sub-tasks (`subtask add`):** Separate repository bootstrap, CI/CD, and base schema setup into `--kind foundation` Sub-tasks instead of mixing bootstrap work into user-facing Stories. Declare exact `files[]`, `--layer` (`prototype -> frontend -> backend -> integration -> testing -> deploy`), `--ac`, and `dependsOn`.
+   - **User Stories (`story add`):** User-facing slices written as *"As a [role], I want [action], so that [benefit]"* with Acceptance Criteria (`--ac "F1-AC1 ...|F1-AC2 ..."`). Every Epic with feature Sub-tasks requires at least one User Story.
+   - **Foundation vs. Feature Sub-tasks (`subtask add`):** Separate repository bootstrap, CI/CD, and base schema setup into `--kind foundation` Sub-tasks instead of mixing bootstrap work into user-facing Stories. Declare exact `files[]` on every code-layer Sub-task (`prototype`, `frontend`, `backend`, `integration`, `testing`) for parallel locking, `--layer`, concrete PRD `--ac` IDs, and `--deps`.
    - Preserve any existing `done` Sub-tasks (`Milestone & Revision Discipline`: attach revisions/bug fixes to their existing Epic Milestone via `--kind revision` and only advance Milestones for new Epics).
-3. **Run All Stage 1 Closing Checks (All Artifacts Ready):**
+3. **Run All Stage 1 Artifact Checks:**
    ```bash
    node $STUDIO prd --check --strict
    node $STUDIO erd --check --strict
    node $STUDIO design --check --strict   # skip when --no-ui / backend-only
+   node $STUDIO vibepack --check --strict
    node $STUDIO validate
-   node $STUDIO gate --stage 2a --strict
    node $STUDIO roadmap
    node $STUDIO status
    ```
-4. **Final Stage 1 User Sign-Off & Fresh-Session Context Boundary:**
-   Offer `.studio/board.html` (`node $STUDIO watch --open` on `.studio/` projects) so the user can review the PRD, Architecture, ERD, Design System tokens, and Roadmap. Once the user gives **final Stage 1 sign-off**, export Context Packs (`node $STUDIO context <subtask-ref|epic-id>`) and recommend starting a **clean AI session** (or compacting context) before Stage 2A/2B execution so long planning brainstorming does not cause context poisoning.
+4. **Final Stage 1 User Sign-Off, Strict Gate 2A & Fresh-Session Context Boundary:**
+   Offer `.studio/board.html` (`node $STUDIO watch --open` on `.studio/` projects) so the user can review the PRD, Architecture, ERD, ADRs, Design System tokens, and Roadmap. Once the user gives **final Stage 1 sign-off**, record it explicitly via `node $STUDIO signoff --stage 1 --note "..."`, pass `node $STUDIO gate --stage 2a --strict`, export Context Packs (`node $STUDIO context <subtask-ref|epic-id>`), and recommend starting a **clean AI session** (or compacting context) before Stage 2A/2B execution so long planning brainstorming does not cause context poisoning.

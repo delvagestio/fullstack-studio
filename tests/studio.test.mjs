@@ -742,6 +742,9 @@ test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage
       "- **Product Personality & Mood:** Crisp operational cockpit.",
       "- **Visual References (Likes):** Linear for high-signal tables.",
       "- **Anti-References (Dislikes):** Avoid cluttered rainbow widget grids.",
+      "- **Device & Real-World Context:** Desktop warehouse kiosks and handheld tablet carts in bright lighting.",
+      "- **Default Theme Mode:** Light default mode with clear slate dividers.",
+      "- **Calibrated Taste Dials:** Density 7, Variance 3, Motion 2.",
       "## 2. Color Palette & Functional Roles",
       "- **Pure Ink** (`#000000`): Primary ink (WCAG AA 4.5:1)",
       "- **Canvas** (`#F8FAFC`): Background",
@@ -802,6 +805,8 @@ test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage
 
     const designOutline = JSON.parse(runStudio(testDir, ["design", "--outline", "--json"]));
     assert.equal(designOutline.length, 8);
+    const designSec2 = JSON.parse(runStudio(testDir, ["design", "--section", "2", "--json"]));
+    assert.ok(designSec2.content.includes("#0F766E"));
     runStudio(testDir, ["design", "--revise", "6", "--content", "- Animate transform and opacity only; respect prefers-reduced-motion.", "--note", "Clarified reduced motion rule"]);
     const designHist = JSON.parse(runStudio(testDir, ["design", "--history", "--json"]));
     assert.equal(designHist.entries.length, 1);
@@ -1061,6 +1066,11 @@ test("Workflow Wave 1 & 2: secret index guard, Stitch object map, fenced PRD, co
       "- **Business & Conversion Goal:** Speed up invoice review accuracy.",
       "- **Target Persona Fit:** Finance operations team.",
       "- **Product Personality & Mood:** Calm ledger slate.",
+      "- **Visual References (Likes):** Stripe Dashboard table alignment and crisp badges.",
+      "- **Anti-References (Dislikes):** Heavy neon glassmorphism and floating gradient blobs.",
+      "- **Device & Real-World Context:** Desktop monitors for daily finance approval desk work.",
+      "- **Default Theme Mode:** Light default workspace with dark header contrast.",
+      "- **Calibrated Taste Dials:** Density 7, Variance 3, Motion 2.",
       "## 2. Color Palette & Functional Roles",
       "- **Canvas** (`#F8FAFC`): Primary page surface",
       "- **Elevated Surface** (`#FFFFFF`): Card surface",
@@ -1093,6 +1103,13 @@ test("Workflow Wave 1 & 2: secret index guard, Stitch object map, fenced PRD, co
         "scr-bill": { title: "Billing Screen", deviceType: "DESKTOP", width: 1440, height: 900 },
       },
     }), "utf8");
+    runStudio(testDir, ["adr", "add", "--title", "Use Next.js + PostgreSQL", "--decision", "Run Next.js UI with PostgreSQL transactional ledger."]);
+    runStudio(testDir, ["techstack", "--sync"]);
+    mkdirSync(join(testDir, "docs"), { recursive: true });
+    writeFileSync(join(testDir, "docs", "feature-map.md"), "# Feature Map\n- Billing Engine -> invoices\n", "utf8");
+    writeFileSync(join(testDir, "docs", "prompt-guide.md"), "# Prompt Guide\n- Stage 1 approved for Wave Workflow App.\n", "utf8");
+    writeFileSync(join(testDir, "AGENTS.md"), "# AGENTS.md\n- npm test && npm run build\n", "utf8");
+    runStudio(testDir, ["signoff", "--stage", "1", "--note", "Wave workflow approved"]);
     runStudio(testDir, ["board"]);
 
     // 5. Stage gate checker: 2a & 2b should PASS, 3 should WAIT on unfinished frontend task
@@ -1189,9 +1206,15 @@ test("New vs Existing project mode detection, ERD/Design reverse-engineering, an
     const generatedDesign = readFileSync(join(existingDir, "DESIGN.md"), "utf8");
     assert.ok(generatedDesign.includes("#0F766E") && generatedDesign.includes("Plus Jakarta Sans"));
 
-    // Existing project stage gate requires wiki + summaries before Stage 2A
-    runStudio(existingDir, ["feature", "add", "--id", "api-fix", "--name", "API Fix", "--phase", "1"]);
-    runStudio(existingDir, ["task", "add", "--ref", "api-fix/endpoint", "--title", "Patch endpoint", "--layer", "backend"]);
+    // Existing project stage gate requires wiki + >=50% summaries + ADR + techstack + Vibe Pack + signoff before Stage 2A
+    runStudio(existingDir, ["feature", "add", "--id", "api-fix", "--name", "API Fix", "--phase", "1", "--sub", "Invoice API Patch"]);
+    runStudio(existingDir, ["task", "add", "--ref", "api-fix/endpoint", "--title", "Patch endpoint", "--layer", "backend", "--files", "src/api.ts"]);
+    runStudio(existingDir, ["adr", "add", "--title", "Keep Express + Drizzle", "--decision", "Extend existing Express endpoints cleanly."]);
+    mkdirSync(join(existingDir, "docs"), { recursive: true });
+    writeFileSync(join(existingDir, "docs", "feature-map.md"), "# Feature Map\n- API Fix -> Order\n", "utf8");
+    writeFileSync(join(existingDir, "docs", "prompt-guide.md"), "# Prompt Guide\n- Brownfield SaaS guide.\n", "utf8");
+    writeFileSync(join(existingDir, "AGENTS.md"), "# AGENTS.md\n- Stack: Express + PostgreSQL\n- Verify: npm test\n", "utf8");
+    runStudio(existingDir, ["signoff", "--stage", "1", "--note", "Brownfield plan signed off"]);
     writeFileSync(join(existingDir, ".studio", "PRD.md"), [
       "# PRD — Brownfield SaaS",
       "## 1. Executive Summary & Business Goals",
@@ -1215,10 +1238,23 @@ test("New vs Existing project mode detection, ERD/Design reverse-engineering, an
     assert.equal(blockedGate.targetGate.ready, false);
     assert.ok(blockedGate.targetGate.blockers.some((b) => b.includes("wiki")));
 
-    // Once wiki + summaries exist: --skip-ui bypasses unfinished DESIGN.md, and removing DESIGN.md auto-bypasses backend-only existing projects
+    // Once wiki + >=50% summaries + techstack exist: --skip-ui bypasses unfinished DESIGN.md, and removing DESIGN.md auto-bypasses backend-only existing projects
+    runStudio(existingDir, ["techstack", "--sync"]);
     writeFileSync(join(existingDir, ".studio", "wiki", "01-overview.md"), "# Repo Overview\nExpress + PostgreSQL\n", "utf8");
-    runStudio(existingDir, ["index", "--json"]);
-    writeFileSync(join(existingDir, ".studio", "summaries.json"), JSON.stringify({ "src/db/schema.ts": { summary: "Drizzle tables schema." } }), "utf8");
+    const exIdx = JSON.parse(runStudio(existingDir, ["index", "--json"]));
+    assert.ok(exIdx.files.length >= 4);
+    writeFileSync(join(existingDir, ".studio", "summaries.json"), JSON.stringify({
+      [exIdx.files[0].path]: { summary: "First schema file." },
+    }), "utf8");
+    const underHalfGate = JSON.parse(runStudio(existingDir, ["gate", "--stage", "2a", "--skip-ui", "--json"]));
+    assert.equal(underHalfGate.targetGate.ready, false);
+    assert.ok(underHalfGate.targetGate.blockers.some((b) => b.includes("50%")));
+
+    const halfSummaries = {};
+    for (const f of exIdx.files.slice(0, Math.ceil(exIdx.files.length * 0.5) + 1)) {
+      halfSummaries[f.path] = { summary: `Module summary for ${f.path}.` };
+    }
+    writeFileSync(join(existingDir, ".studio", "summaries.json"), JSON.stringify(halfSummaries), "utf8");
     const skipUiGate = JSON.parse(runStudio(existingDir, ["gate", "--skip-ui", "--json"]));
     assert.equal(skipUiGate.needsUiDesign, false);
     assert.equal(skipUiGate.gates.find((g) => g.id === "2a").ready, true);
@@ -1233,9 +1269,16 @@ test("New vs Existing project mode detection, ERD/Design reverse-engineering, an
     // 3. Explicit --no-ui API/CLI service project skips DESIGN.md & Stitch gates
     runStudio(apiDir, ["init", "--name", "Worker CLI", "--no-ui"]);
     runStudio(apiDir, ["erd", "set-engine", "--engine", "None", "--reason", "Stateless CLI worker without persistent relational database"]);
-    runStudio(apiDir, ["feature", "add", "--id", "cli", "--name", "Worker CLI", "--phase", "1"]);
-    runStudio(apiDir, ["task", "add", "--ref", "cli/run", "--title", "Run CLI job", "--layer", "backend"]);
+    runStudio(apiDir, ["feature", "add", "--id", "cli", "--name", "Worker CLI", "--phase", "1", "--sub", "CLI Job Runner"]);
+    runStudio(apiDir, ["task", "add", "--ref", "cli/run", "--title", "Run CLI job", "--layer", "backend", "--files", "src/cli.ts"]);
     writeFileSync(join(apiDir, ".studio", "PRD.md"), readFileSync(join(existingDir, ".studio", "PRD.md"), "utf8").replace(/API Fix/g, "Worker CLI"), "utf8");
+    runStudio(apiDir, ["adr", "add", "--title", "Stateless Worker", "--decision", "Use Node.js CLI worker without persistent DB."]);
+    runStudio(apiDir, ["techstack", "--sync"]);
+    mkdirSync(join(apiDir, "docs"), { recursive: true });
+    writeFileSync(join(apiDir, "docs", "feature-map.md"), "# Feature Map\n- Worker CLI runner\n", "utf8");
+    writeFileSync(join(apiDir, "docs", "prompt-guide.md"), "# Prompt Guide\n- Worker CLI guide.\n", "utf8");
+    writeFileSync(join(apiDir, "AGENTS.md"), "# AGENTS.md\n- Stack: Node.js CLI worker\n- Verify: npm test\n", "utf8");
+    runStudio(apiDir, ["signoff", "--stage", "1", "--note", "API/CLI Stage 1 approved"]);
     const apiGate = JSON.parse(runStudio(apiDir, ["gate", "--json"]));
     assert.equal(apiGate.hasUi, false);
     assert.equal(apiGate.needsUiDesign, false);
@@ -1369,12 +1412,18 @@ test("v1.5.1 Option A PRD quality checks: legacy compat, Open Questions strict g
   const dir = makeTempDir("studio-prd-opt-a");
   try {
     runStudio(dir, ["init", "--name", "LedgerOps", "--no-ui"]);
-    runStudio(dir, ["epic", "add", "--id", "invoices", "--name", "Invoice Ledger", "--milestone", "1"]);
+    runStudio(dir, ["epic", "add", "--id", "invoices", "--name", "Invoice Ledger", "--milestone", "1", "--stories", "Invoice API"]);
     runStudio(dir, ["subtask", "add", "--ref", "invoices/create-api", "--title", "Create invoice API", "--layer", "backend", "--files", "src/api/invoices.ts"]);
     runStudio(dir, ["erd", "set-engine", "--engine", "PostgreSQL", "--reason", "Invoice ledger requires strict ACID relational integrity"]);
     runStudio(dir, ["erd", "add-table", "--name", "invoices", "--cols", "id:uuid:pk,total_cents:int", "--comment", "Customer invoices"]);
     runStudio(dir, ["erd", "add-table", "--name", "payments", "--cols", "id:uuid:pk,invoice_id:uuid:fk->invoices.id", "--comment", "Invoice payments"]);
     runStudio(dir, ["erd", "add-relation", "--from", "invoices", "--to", "payments", "--to-col", "invoice_id", "--cardinality", "1:N", "--comment", "Each invoice has many payments"]);
+    runStudio(dir, ["adr", "add", "--title", "PostgreSQL Ledger", "--decision", "Use PostgreSQL + Drizzle ORM for ACID ledger integrity."]);
+    mkdirSync(join(dir, "docs"), { recursive: true });
+    writeFileSync(join(dir, "docs", "feature-map.md"), "# Feature Map\n- Invoice Ledger -> invoices, payments\n", "utf8");
+    writeFileSync(join(dir, "docs", "prompt-guide.md"), "# Prompt Guide\n- LedgerOps prompt flow.\n", "utf8");
+    writeFileSync(join(dir, "AGENTS.md"), "# AGENTS.md\n- Stack: Node.js + PostgreSQL + Drizzle\n- Verify: npm test && npm run build\n", "utf8");
+    runStudio(dir, ["signoff", "--stage", "1", "--note", "LedgerOps planning signed off"]);
 
     // 1. Legacy 7-chapter PRD without new sub-sections stays ready:true (--strict passes) with score < 100 + advisories
     const legacyPrd = [
@@ -1396,6 +1445,7 @@ test("v1.5.1 Option A PRD quality checks: legacy compat, Open Questions strict g
       "- Gate tests run before release.",
     ].join("\n");
     writeFileSync(join(dir, ".studio", "PRD.md"), legacyPrd, "utf8");
+    runStudio(dir, ["techstack", "--sync"]);
 
     const legacyCheck = JSON.parse(runStudio(dir, ["prd", "--check", "--strict", "--json"]));
     assert.equal(legacyCheck.ok, true);
@@ -1490,7 +1540,7 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
   const dir = makeTempDir("studio-stage1-v152");
   try {
     runStudio(dir, ["init", "--name", "FieldOps"]);
-    runStudio(dir, ["epic", "add", "--id", "dispatch", "--name", "Field Dispatch", "--milestone", "1"]);
+    runStudio(dir, ["epic", "add", "--id", "dispatch", "--name", "Field Dispatch", "--milestone", "1", "--stories", "Assign field job"]);
     runStudio(dir, ["subtask", "add", "--ref", "dispatch/job-list", "--title", "Build job list", "--layer", "frontend", "--files", "src/Jobs.tsx"]);
 
     const prd = [
@@ -1566,7 +1616,7 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
     assert.equal(genericReport.ready, false);
     assert.ok(genericReport.warnings.some((w) => w.includes("generic auto-generated screen text")));
 
-    // 3. Legacy DESIGN.md lacking Visual References + keeping all 5 default template hexes stays ready:true with advisories & score < 100
+    // 3. Unconfirmed default template palette + missing Theme Mode / Device Context / Taste Dials / Visual References FAILS design --check --strict
     const legacyPaletteDesignMd = [
       "# Design System: FieldOps",
       "## 1. Visual Theme, Atmosphere & Business Purpose",
@@ -1592,18 +1642,40 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
       "- **Dispatch Board (`DESKTOP`)**: First-glance overdue van count; primary CTA Assign Van; loading skeleton and retry states.",
     ].join("\n");
     writeFileSync(join(dir, "DESIGN.md"), legacyPaletteDesignMd, "utf8");
-    const legacyDesignReport = JSON.parse(runStudio(dir, ["design", "--check", "--strict", "--json"]));
-    assert.equal(legacyDesignReport.ready, true);
-    assert.ok(legacyDesignReport.score < 100);
+    const legacyDesignReport = JSON.parse(runStudioExpectFail(dir, ["design", "--check", "--strict", "--json"]));
+    assert.equal(legacyDesignReport.ready, false);
     assert.equal(legacyDesignReport.checks.hasVisualReferences, false);
+    assert.equal(legacyDesignReport.checks.hasDefaultThemeMode, false);
+    assert.equal(legacyDesignReport.checks.hasTasteDials, false);
     assert.equal(legacyDesignReport.checks.usesDefaultTemplatePalette, true);
-    assert.ok(legacyDesignReport.advisories.length >= 2);
+    assert.ok(legacyDesignReport.warnings.length >= 4);
 
-    // 4. Gate 2A advisories when techstack.json is empty or docs/feature-map.md missing, then cleared when populated
+    // Confirming interview fields + (user-approved) on palette passes design --check --strict
+    const approvedDefaultDesignMd = legacyPaletteDesignMd
+      .replace(
+        "- **Business & Conversion Goal:** Help dispatchers verify field arrivals cleanly with measurable daily KPIs.",
+        [
+          "- **Business & Conversion Goal:** Help dispatchers verify field arrivals cleanly with measurable daily KPIs.",
+          "- **Visual References (Likes):** Linear dispatch lists for crisp priority scanning.",
+          "- **Anti-References (Dislikes):** Avoid heavy dark gradients and rainbow tags.",
+          "- **Device & Real-World Context:** Office desktop and outdoor daylight tablets.",
+          "- **Default Theme Mode:** Light default with subtle surface contrast.",
+          "- **Calibrated Taste Dials:** Density 7, Variance 4, Motion 2.",
+        ].join("\n"),
+      )
+      .replace("## 2. Color Palette & Functional Roles", "## 2. Color Palette & Functional Roles\n- Palette confirmed (user-approved) after interview.");
+    writeFileSync(join(dir, "DESIGN.md"), approvedDefaultDesignMd, "utf8");
+    const approvedDesignReport = JSON.parse(runStudio(dir, ["design", "--check", "--strict", "--json"]));
+    assert.equal(approvedDesignReport.ready, true);
+    assert.equal(approvedDesignReport.score, 100);
+
+    // 4. Gate 2A BLOCKS when techstack.json is empty, Vibe Pack missing, ADR missing, or signoff missing -> then passes when completed
     const gateWithMissing = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--json"]));
-    assert.ok(gateWithMissing.targetGate.advisory.some((a) => a.includes("techstack --sync")));
-    assert.ok(gateWithMissing.targetGate.advisory.some((a) => a.includes("docs/feature-map.md")));
-    assert.ok(gateWithMissing.targetGate.advisory.some((a) => a.includes("Visual References") || a.includes("default template palette")));
+    assert.equal(gateWithMissing.targetGate.ready, false);
+    assert.ok(gateWithMissing.targetGate.blockers.some((b) => b.includes("techstack --sync")));
+    assert.ok(gateWithMissing.targetGate.blockers.some((b) => b.includes("Vibe Pack")));
+    assert.ok(gateWithMissing.targetGate.blockers.some((b) => b.includes("adr add")));
+    assert.ok(gateWithMissing.targetGate.blockers.some((b) => b.includes("signoff --stage 1")));
 
     writeFileSync(join(dir, ".studio", "techstack.json"), JSON.stringify({
       updatedAt: "2026-12-16T00:00:00Z",
@@ -1611,12 +1683,15 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
       layers: [{ name: "Frontend", summary: "React", tools: [{ name: "React", version: "19", role: "UI" }] }],
       connections: [],
     }), "utf8");
+    runStudio(dir, ["adr", "add", "--title", "React + PostgreSQL Dispatch Stack", "--decision", "Use React SPA with Node API and PostgreSQL."]);
     mkdirSync(join(dir, "docs"), { recursive: true });
-    writeFileSync(join(dir, "docs", "feature-map.md"), "# Feature Map\n", "utf8");
+    writeFileSync(join(dir, "docs", "feature-map.md"), "# Feature Map\n- Field Dispatch -> jobs\n", "utf8");
+    writeFileSync(join(dir, "docs", "prompt-guide.md"), "# Prompt Guide\n- FieldOps workflow.\n", "utf8");
+    writeFileSync(join(dir, "AGENTS.md"), "# AGENTS.md\n- Stack: Node.js + PostgreSQL + Drizzle\n- Verify: npm test && npm run build\n", "utf8");
+    runStudio(dir, ["signoff", "--stage", "1", "--note", "FieldOps Stage 1 approved"]);
 
-    const gateResolved = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--json"]));
-    assert.equal(gateResolved.targetGate.advisory.some((a) => a.includes("techstack --sync")), false);
-    assert.equal(gateResolved.targetGate.advisory.some((a) => a.includes("docs/feature-map.md")), false);
+    const gateResolved = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--strict", "--json"]));
+    assert.equal(gateResolved.targetGate.ready, true);
 
     // 5. Stage 1 Planning guide order & Prompt Guide alignment assertions
     const stage1Guide = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
@@ -1679,15 +1754,15 @@ test("v1.5.3 Phase 1B overhaul: strict ERD engine/empty/relation checks, FK auto
     runStudio(dir, ["erd", "add-relation", "--from", "nodes", "--to", "services", "--to-col", "node_id", "--cardinality", "1:N", "--on-delete", "CASCADE", "--comment", "Each node hosts many services"]);
 
     // 4. ADR baseline gate & adr supersede
-    runStudio(dir, ["epic", "add", "--id", "core", "--name", "Core Stack", "--milestone", "1"]);
+    runStudio(dir, ["epic", "add", "--id", "core", "--name", "Core Stack", "--milestone", "1", "--stories", "Node Status API"]);
     runStudio(dir, ["subtask", "add", "--ref", "core/api", "--title", "Add API", "--layer", "backend", "--files", "src/api.ts"]);
     runStudio(dir, ["adr", "--init"]);
     const gateOnlyDefaultAdr = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--json"]));
-    assert.ok(gateOnlyDefaultAdr.targetGate.advisory.some((a) => a.includes("not only the default baseline template")));
+    assert.ok(gateOnlyDefaultAdr.targetGate.blockers.some((b) => b.includes("default baseline template")));
 
     runStudio(dir, ["adr", "add", "--title", "Host on Homelab Docker with Cloudflare Tunnel", "--decision", "Run Hono + PostgreSQL in Docker Compose on local mini PC."]);
     const gateWithRealAdr = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--json"]));
-    assert.equal(gateWithRealAdr.targetGate.advisory.some((a) => a.includes("default baseline template")), false);
+    assert.equal(gateWithRealAdr.targetGate.blockers.some((b) => b.includes("default baseline template")), false);
 
     const supersedeRes = JSON.parse(runStudio(dir, ["adr", "supersede", "--id", "ADR-001", "--by", "ADR-002", "--json"]));
     assert.equal(supersedeRes.status, "Superseded by ADR-002");
@@ -1741,6 +1816,179 @@ test("v1.5.3 Phase 1B overhaul: strict ERD engine/empty/relation checks, FK auto
     assert.ok(stage1Doc.indexOf("2. **Sync PRD Chapter 6 First:**") < stage1Doc.indexOf("3. **Per-Stack Architecture Map"));
     assert.ok(presetsDoc.includes("Step-by-Step 7-Layer Interactive Consultation Guide"));
     assert.equal(presetsDoc.includes("PRD Stage 1.3"), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Stage 1 comprehensive gaps fix: Non-Goals sub-block, --no-ui PRD Ch.5, OKLCH/HSL tokens, dual-theme contrast, vibepack, context DESIGN excerpt & signoff", () => {
+  const dir = makeTempDir("studio-stage1-gaps");
+  try {
+    // 1. Existing GEMINI.md respected by vibepack --init; Tailwind v4 OKLCH + shadcn HSL + rgb() detected in packages/ui
+    mkdirSync(join(dir, "packages", "ui", "src", "styles"), { recursive: true });
+    writeFileSync(join(dir, "GEMINI.md"), "# GEMINI.md\nCustom locked Gemini rules for Stage 1 verification.\n", "utf8");
+    writeFileSync(join(dir, "packages", "ui", "src", "styles", "globals.css"), [
+      "@theme {",
+      '  --font-sans: "Instrument Sans", sans-serif;',
+      "  --color-accent: oklch(0.55 0.14 185);",
+      "}",
+      ":root {",
+      "  --canvas-bg: 210 40% 98%;",
+      "  --primary-ink: rgb(15, 23, 42);",
+      "}",
+    ].join("\n"), "utf8");
+
+    runStudio(dir, ["init", "--name", "AuditStack"]);
+    const initErd = JSON.parse(readFileSync(join(dir, ".studio", "erd.json"), "utf8"));
+    assert.ok(initErd.engineReason.includes("Phase 1B"), "erd.json must reference Phase 1B instead of stale Stage 1/3");
+
+    const detectedTokens = JSON.parse(runStudio(dir, ["design", "--detect", "--json"]));
+    assert.ok(detectedTokens.fonts.includes("Instrument Sans"));
+    assert.ok(detectedTokens.colors.some((c) => c.name === "Color Accent"), "OKLCH token must be converted and detected");
+    assert.ok(detectedTokens.colors.some((c) => c.name === "Canvas Bg"), "Bare shadcn HSL triple must be converted and detected");
+    assert.ok(detectedTokens.colors.some((c) => c.hex === "#0F172A"), "rgb() token must be converted and detected");
+
+    // 2. Empty Non-Goals bullet inside a long Chapter 3 must FAIL checks.hasNonGoals & prd --check --strict
+    const emptyNonGoalsPrd = [
+      "# PRD — AuditStack",
+      "## 1. Executive Summary & Business Goals",
+      "- **Background & Business Opportunity:** Teams track compliance manually across disconnected sheets.",
+      "- **Problem Statement:** AuditStack unifies audit evidence tracking for mid-size compliance teams.",
+      "## 2. Target Users, Personas & Roles",
+      "- Internal auditors and engineering leads.",
+      "## 3. Scope, Business Rules & Non-Goals",
+      "### Subheading Outside Ch4 Should Not Pollute Design Screens",
+      "- **In-Scope MVP Deliverables:** Controls library, evidence upload, quarterly sign-off, and automated exports.",
+      "- **Explicit Non-Goals (Out of Scope for This Cycle):**",
+      "- **Assumptions, Constraints & Dependencies:** PostgreSQL 16 required.",
+      "## 4. Functional Requirements & User Flows",
+      "### Feature 1: Evidence Vault (`evidence-vault`) — Milestone 1",
+      "- Collect audit evidence files cleanly.",
+      "- **Acceptance Criteria:**",
+      "  - [ ] `F1-AC1` Uploading PDF stores SHA-256 checksum under 250ms",
+      "## 5. UX Direction & Visual Design (DESIGN.md -> Stitch)",
+      "- Calm editorial evidence desk layout.",
+      "## 6. Technical Architecture, Data Model & Security",
+      "- **Non-Functional Requirements (Measurable):**",
+      "  - Performance: p95 upload API under 300ms.",
+      "## 7. Release Milestones, Testing & Risks",
+      "- Verified before release.",
+    ].join("\n");
+    writeFileSync(join(dir, ".studio", "PRD.md"), emptyNonGoalsPrd, "utf8");
+    const emptyNgAudit = JSON.parse(runStudioExpectFail(dir, ["prd", "--check", "--strict", "--json"]));
+    assert.equal(emptyNgAudit.checks.hasNonGoals, false, "Empty Explicit Non-Goals bullet must fail even when Chapter 3 has long In-Scope text");
+
+    // Fix Non-Goals cleanly and verify design --init only pulls Chapter 4 ### headings
+    const validPrd = emptyNonGoalsPrd.replace(
+      "- **Explicit Non-Goals (Out of Scope for This Cycle):**",
+      "- **Explicit Non-Goals (Out of Scope for This Cycle):** Automated SOC2 auditor billing deferred.",
+    );
+    writeFileSync(join(dir, ".studio", "PRD.md"), validPrd, "utf8");
+    runStudio(dir, ["prd", "--check", "--strict", "--json"]);
+    runStudio(dir, ["design", "--init"]);
+    const initDesign = readFileSync(join(dir, "DESIGN.md"), "utf8");
+    assert.ok(initDesign.includes("Feature 1: Evidence Vault"), "Ch.4 feature heading must appear in Section 8");
+    assert.equal(initDesign.includes("Subheading Outside Ch4"), false, "Non-Ch.4 ### subheadings must NOT appear in Section 8");
+
+    // 3. Dual-theme contrast (Light + Dark backgrounds/inks together) passes; low-contrast Accent button warns
+    const dualThemeDesign = [
+      "# Design System: AuditStack",
+      "## 1. Visual Theme, Atmosphere & Business Purpose",
+      "- **Business & Conversion Goal:** Speed up quarterly evidence collection accuracy.",
+      "- **Visual References (Likes):** Vanta and Linear clean compliance ledgers.",
+      "- **Anti-References (Dislikes):** Avoid dark purple neon dashboards.",
+      "- **Device & Real-World Context:** Desktop audit consoles across daylight and dim offices.",
+      "- **Default Theme Mode:** System toggle supporting Light and Dark surfaces cleanly.",
+      "- **Calibrated Taste Dials:** Density 7, Variance 3, Motion 2.",
+      "## 2. Color Palette & Functional Roles",
+      "- **Light Canvas** (`#F8FAFC`): Light theme canvas background",
+      "- **Light Primary Ink** (`#0F172A`): Primary text on light canvas (WCAG AA >= 4.5:1 contrast)",
+      "- **Dark Canvas** (`#0B1120`): Dark theme canvas background",
+      "- **Dark Primary Ink** (`#F1F5F9`): Primary text on dark canvas (WCAG AA >= 4.5:1 contrast)",
+      "- **Brand Accent** (`#0F766E`): Primary CTA button",
+      "## 3. Typography Rules",
+      "- **Display & Headings:** Instrument Sans semi-bold",
+      "- **Body Copy:** Instrument Sans 15px, line-height 1.55",
+      "## 4. Component Stylings & Interactive States",
+      "- Crisp 1px borders, skeletal loaders, inline validation errors.",
+      "## 5. Layout, Rhythm & Mobile Responsiveness",
+      "- Single column below 768px with 44px touch targets.",
+      "## 6. Motion & Micro-Interactions",
+      "- Animate transform and opacity only; honor prefers-reduced-motion.",
+      "## 7. Anti-Slop Guardrails (Never-Do Rules)",
+      "- Zero pure black #000000 surfaces.",
+      "## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)",
+      "- **Evidence Vault (`DESKTOP`)**: First-glance open requests count; primary CTA Upload Evidence; loading/empty/error states.",
+    ].join("\n");
+    writeFileSync(join(dir, "DESIGN.md"), dualThemeDesign, "utf8");
+    const dualReport = JSON.parse(runStudio(dir, ["design", "--check", "--strict", "--json"]));
+    assert.equal(dualReport.ready, true, "Dual-theme palette must match Light ink -> Light bg and Dark ink -> Dark bg without false contrast errors");
+
+    const lowAccentDesign = dualThemeDesign.replace("#0F766E", "#6366F1");
+    writeFileSync(join(dir, "DESIGN.md"), lowAccentDesign, "utf8");
+    const lowAccentReport = JSON.parse(runStudioExpectFail(dir, ["design", "--check", "--strict", "--json"]));
+    assert.ok(lowAccentReport.warnings.some((w) => w.includes("accent") && w.includes("contrast")), "Low-contrast accent CTA must trigger warning");
+
+    writeFileSync(join(dir, "DESIGN.md"), dualThemeDesign, "utf8");
+    const secTypo = JSON.parse(runStudio(dir, ["design", "--section", "typography", "--json"]));
+    assert.ok(secTypo.content.includes("Instrument Sans"));
+
+    // 4. Vibe Pack init respects GEMINI.md, checks placeholders, Context Pack carries DESIGN spec, and Gate 2A requires backlog quality + signoff
+    runStudio(dir, ["vibepack", "--init"]);
+    assert.equal(existsSync(join(dir, "AGENTS.md")), false, "vibepack --init must NOT create AGENTS.md when GEMINI.md exists");
+    assert.ok(existsSync(join(dir, "docs", "feature-map.md")));
+    assert.ok(existsSync(join(dir, "docs", "prompt-guide.md")));
+    assert.throws(() => runStudio(dir, ["vibepack", "--check", "--strict"]), "Unfilled docs/feature-map.md must fail vibepack --check --strict");
+
+    writeFileSync(join(dir, "docs", "feature-map.md"), "# Feature Map — AuditStack\n- Evidence Vault -> evidence_files\n- External: None\n", "utf8");
+    const vpReady = JSON.parse(runStudio(dir, ["vibepack", "--check", "--strict", "--json"]));
+    assert.equal(vpReady.ready, true);
+    assert.equal(vpReady.contractFile, "GEMINI.md");
+
+    runStudio(dir, ["epic", "add", "--id", "vault", "--name", "Evidence Vault", "--milestone", "1", "--stories", "Upload Evidence"]);
+    runStudio(dir, ["subtask", "add", "--ref", "vault/ui", "--title", "Build Evidence Upload UI", "--story", "Upload Evidence", "--layer", "frontend", "--files", "src/Vault.tsx", "--ac", "F1-AC1 stores SHA-256 under 250ms"]);
+    const ctxOut = JSON.parse(runStudio(dir, ["context", "vault/ui", "--json"]));
+    assert.ok(ctxOut.markdown.includes("Design System & Screen Spec (DESIGN.md)"), "Frontend context pack must include DESIGN.md tokens and screens");
+    assert.ok(ctxOut.markdown.includes("#0F766E") && ctxOut.markdown.includes("Instrument Sans"));
+
+    runStudio(dir, ["erd", "set-engine", "--engine", "None", "--reason", "Local file staging only during prototype"]);
+    runStudio(dir, ["adr", "add", "--title", "AuditStack Core", "--decision", "Vite + React frontend"]);
+    runStudio(dir, ["techstack", "--sync"]);
+    writeFileSync(join(dir, ".studio", "wiki", "01-overview.md"), "# Overview\nAuditStack UI.\n", "utf8");
+    const idxOut = JSON.parse(runStudio(dir, ["index", "--json"]));
+    const allSums = Object.fromEntries(idxOut.files.map((f) => [f.path, { summary: `Summary for ${f.path}.` }]));
+    writeFileSync(join(dir, ".studio", "summaries.json"), JSON.stringify(allSums), "utf8");
+
+    // Unknown story in tasks.json fails validateData
+    const tasksRaw = JSON.parse(readFileSync(join(dir, ".studio", "tasks.json"), "utf8"));
+    tasksRaw.tasks[0].story = "NonExistentStory";
+    writeFileSync(join(dir, ".studio", "tasks.json"), JSON.stringify(tasksRaw, null, 2), "utf8");
+    assert.throws(() => runStudio(dir, ["validate"]), "validate must reject unknown story reference");
+    tasksRaw.tasks[0].story = "Upload Evidence";
+    writeFileSync(join(dir, ".studio", "tasks.json"), JSON.stringify(tasksRaw, null, 2), "utf8");
+
+    // Gate 2A fails before signoff, passes right after signoff
+    assert.throws(() => runStudio(dir, ["gate", "--stage", "2a", "--strict"]), "Gate 2A must block until signoff --stage 1 is recorded");
+    runStudio(dir, ["signoff", "--stage", "1", "--note", "User approved Phases 1A-1D"]);
+    const finalGate = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--strict", "--json"]));
+    assert.equal(finalGate.targetGate.ready, true);
+
+    // 5. --no-ui PRD with concise N/A Chapter 5 scores 100 on prd --check --strict & English summary alignment
+    const apiPrd = validPrd.replace("- Calm editorial evidence desk layout.", "- N/A");
+    const apiDir = makeTempDir("studio-stage1-noui");
+    try {
+      runStudio(apiDir, ["init", "--name", "AuditStack API", "--no-ui"]);
+      writeFileSync(join(apiDir, ".studio", "PRD.md"), apiPrd, "utf8");
+      const apiPrdAudit = JSON.parse(runStudio(apiDir, ["prd", "--check", "--strict", "--json"]));
+      assert.equal(apiPrdAudit.checks.hasVisualDesign, true);
+      assert.equal(apiPrdAudit.score, 100);
+    } finally {
+      rmSync(apiDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+
+    const stage1Guide = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
+    assert.ok(stage1Guide.includes("English") && !stage1Guide.includes("in the user's language"));
+    assert.ok(stage1Guide.includes("vibepack --init") && stage1Guide.includes("signoff --stage 1"));
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

@@ -531,11 +531,17 @@ export function auditPrd(prdMarkdown, tasksData = null, options = {}) {
 
   const scopeSec = matchedByKey.get("scope-non-goals");
   const scopeBody = scopeSec ? stripSectionBody(scopeSec.content) : "";
-  const hasNonGoals = Boolean(
-    scopeSec &&
-      /non-goals|out of scope/i.test(scopeSec.rawTitle + "\n" + scopeBody) &&
-      measureSubstantiveText(scopeBody) >= 20,
-  );
+  const nonGoalsSubBlock = scopeBody ? extractLabeledSubBlock(scopeBody, /explicit\s+non-goals|non-goals?|out\s+of\s+scope/i) : null;
+  let hasNonGoals = false;
+  if (nonGoalsSubBlock !== null) {
+    hasNonGoals = measureSubstantiveText(nonGoalsSubBlock) >= 12;
+  } else if (scopeSec) {
+    const ngLines = scopeBody
+      .split(/\r?\n/)
+      .filter((l) => /non-goals?|out\s+of\s+scope|deferred|excluded/i.test(l))
+      .join("\n");
+    hasNonGoals = Boolean(ngLines && measureSubstantiveText(ngLines) >= 15);
+  }
   const assumptionsSubBlock = scopeBody ? extractLabeledSubBlock(scopeBody, /assumptions|constraints|dependencies/i) : null;
   const hasAssumptionsDependencies = Boolean(assumptionsSubBlock && measureSubstantiveText(assumptionsSubBlock) >= 15);
 
@@ -566,6 +572,7 @@ export function auditPrd(prdMarkdown, tasksData = null, options = {}) {
     })
     .map((f) => f.name || f.title || f.id);
 
+  const hasUi = options?.hasUi !== undefined ? Boolean(options.hasUi) : (tasksData?.hasUi !== false);
   const checks = {
     hasBusinessGoals: secBodyLen("executive-summary") >= 20,
     hasBackgroundOpportunity,
@@ -576,7 +583,7 @@ export function auditPrd(prdMarkdown, tasksData = null, options = {}) {
     hasAcceptanceCriteria: acceptanceMatches.length > 0,
     hasRequirementIds: requirementIdCount > 0,
     hasNoVagueCriteria: vagueCriteria.length === 0,
-    hasVisualDesign: secBodyLen("ux-visual-design") >= 15,
+    hasVisualDesign: !hasUi || secBodyLen("ux-visual-design") >= 15,
     hasArchitectureSecurity: secBodyLen("architecture-security") >= 20,
     hasNonFunctionalRequirements,
     hasMeasurableNfrs,

@@ -43,6 +43,7 @@ import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
 import { cmdGate } from "./lib/gate.mjs";
 import { auditPrd, cmdPrd, resolvePrdPath, syncPrdVersions } from "./lib/prd.mjs";
 import { cmdTechStack, detectTechStack } from "./lib/techstack.mjs";
+import { auditVibePack, cmdVibePack } from "./lib/vibepack.mjs";
 import { cmdStop, cmdWatch, cmdWatchStatus } from "./lib/watch.mjs";
 import {
   buildWorkersSummary,
@@ -273,6 +274,7 @@ function loadWorkspaceExtras(paths, tasksData = null) {
   const designRevisionsRaw = readOptionalJson(paths.designRevisions, { entries: [] });
   const designRevisions = Array.isArray(designRevisionsRaw?.entries) ? designRevisionsRaw.entries : [];
   const adrDocs = loadAdrDocs(paths);
+  const vibePackCheck = auditVibePack(paths);
 
   return {
     appVersion: prdVersionSync.appVersion,
@@ -281,6 +283,7 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     prdRevisions,
     prdVersions: prdVersionSync.versions,
     adrDocs,
+    vibePackCheck,
     wikiPages,
     indexProgress,
     workspaceNotes,
@@ -387,6 +390,8 @@ function buildLivePayload(paths, data, extras) {
     appVersion: extras.appVersion || "1.0.0",
     updatedAt: data.updatedAt || nowIso(),
     executionMode: data.executionMode || "checkpoint",
+    signoffs: data.signoffs || {},
+    vibePackCheck: extras.vibePackCheck || null,
     features: Array.isArray(data.features) ? data.features : [],
     tasks: Array.isArray(data.tasks) ? data.tasks : [],
     prdMarkdown: extras.prdMarkdown || "",
@@ -465,6 +470,7 @@ function validateData(data) {
     return errors;
   }
 
+  const featureMap = new Map();
   const featureIds = new Set();
   for (const f of data.features ?? []) {
     if (!f?.id || !f?.name) {
@@ -473,6 +479,7 @@ function validateData(data) {
       errors.push(`Duplicate feature id: ${f.id}`);
     } else {
       featureIds.add(f.id);
+      featureMap.set(f.id, f);
     }
     if (f?.subFeatures !== undefined) {
       if (!Array.isArray(f.subFeatures) || f.subFeatures.some((s) => typeof s !== "string")) {
@@ -506,6 +513,21 @@ function validateData(data) {
     }
     if (!VALID_STATUSES.has(t.status)) {
       errors.push(`Task ${t.ref} has invalid status '${t.status}'.`);
+    }
+    if (data.hasUi === false && (t.layer === "prototype" || t.layer === "frontend")) {
+      errors.push(`Task ${t.ref} uses UI layer '${t.layer}' on a --no-ui project.`);
+    }
+    if (typeof t.story === "string" && t.story.trim() && featureMap.has(t.feature)) {
+      const parentEpic = featureMap.get(t.feature);
+      const storyCandidates = new Set([
+        ...(Array.isArray(parentEpic.subFeatures) ? parentEpic.subFeatures : []),
+        ...(Array.isArray(parentEpic.stories)
+          ? parentEpic.stories.flatMap((s) => [s?.id, s?.title, s?.userStory].filter(Boolean))
+          : []),
+      ]);
+      if (storyCandidates.size > 0 && !storyCandidates.has(t.story.trim())) {
+        errors.push(`Task ${t.ref} references unknown story '${t.story}' not found in Epic '${t.feature}'.`);
+      }
     }
   }
 
@@ -802,14 +824,14 @@ function cmdInit(paths, flags) {
       ? readOptionalJson(join(RESOURCES_DIR, "erd-schema.json"), {
           updatedAt: nowIso(),
           engine: "Not chosen yet",
-          engineReason: "Discuss the RDBMS choice in Stage 1/3 before creating tables.",
+          engineReason: "Discuss the database choice in Stage 1 (Phase 1B) before creating tables.",
           tables: [],
           relations: [],
         })
       : {
           updatedAt: nowIso(),
           engine: "Not chosen yet",
-          engineReason: "Discuss the RDBMS choice in Stage 1/3 before creating tables.",
+          engineReason: "Discuss the database choice in Stage 1 (Phase 1B) before creating tables.",
           tables: [],
           relations: [],
         };
@@ -1732,6 +1754,65 @@ function cmdNotes(paths, flags) {
   ]);
 }
 
+function cmdSignoff(paths, flags) {
+  const data = readTasks(paths);
+  if (!data.signoffs || typeof data.signoffs !== "object" || Array.isArray(data.signoffs)) {
+    data.signoffs = {};
+  }
+  const rawStage = String(flags.stage || "1").trim().toLowerCase();
+  if (!["1", "stage1", "stage-1"].includes(rawStage)) {
+    failExit(`Unknown --stage '${flags.stage}' for signoff. Supported: 1`);
+  }
+  const stageKey = "stage1";
+
+  if (flags.status) {
+    const rec = data.signoffs[stageKey] || null;
+    if (flags.json) {
+      console.log(JSON.stringify({ stage: stageKey, signedOff: Boolean(rec?.approvedAt), record: rec }, null, 2));
+      return;
+    }
+    printVisualCard("STAGE SIGN-OFF STATUS", `${data.project || basename(paths.root)} (${stageKey})`, [
+      `Status   : ${rec?.approvedAt ? `APPROVED at ${rec.approvedAt}` : "PENDING USER APPROVAL"}`,
+      `By       : ${rec?.approvedBy || "-"}`,
+      `Note     : ${rec?.note || "-"}`,
+    ]);
+    return;
+  }
+
+  if (flags.reset) {
+    delete data.signoffs[stageKey];
+    saveTasks(paths, data);
+    if (flags.json) {
+      console.log(JSON.stringify({ ok: true, stage: stageKey, signedOff: false }, null, 2));
+      return;
+    }
+    printVisualCard("STAGE SIGN-OFF RESET", stageKey, ["Stage 1 sign-off cleared."]);
+    return;
+  }
+
+  const record = {
+    approvedAt: nowIso(),
+    approvedBy: typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : "user",
+    note: typeof flags.note === "string" && flags.note.trim()
+      ? flags.note.trim()
+      : "User approved Stage 1 Discovery Brief, Architecture, Design Direction, and Backlog.",
+    checkpoints: ["1A", "1B", "1C", "1D"],
+  };
+  data.signoffs[stageKey] = record;
+  saveTasks(paths, data);
+
+  if (flags.json) {
+    console.log(JSON.stringify({ ok: true, stage: stageKey, signedOff: true, record }, null, 2));
+    return;
+  }
+  printVisualCard("STAGE 1 SIGNED OFF", data.project || basename(paths.root), [
+    `Approved At : ${record.approvedAt}`,
+    `Approved By : ${record.approvedBy}`,
+    `Note        : ${record.note}`,
+    `Next        : Run node studio.mjs gate --stage 2a --strict`,
+  ]);
+}
+
 function printHelp() {
   console.log(`Fullstack Studio CLI (100% offline, zero-dependency)
 
@@ -1743,8 +1824,12 @@ Commands:
   index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
   prd [--outline | --section <id> | --check [--strict] | --revise <id> [--app-version <ver>] | --add-section <title> | --history | --versions]
                                     Read, audit, version, or revise the 7-chapter PRD to match user requirements
-  design [--detect | --init [--studio] | --outline | --revise <id> | --check [--strict] | --history] [--json]
-                                    Detect existing CSS/Tailwind tokens, or generate/revise/audit DESIGN.md
+  design [--detect | --init [--studio] | --outline | --section <id> | --revise <id> | --check [--strict] | --history] [--json]
+                                    Detect CSS/Tailwind/OKLCH tokens, or generate/read/revise/audit DESIGN.md
+  vibepack [--init [--force] | --check [--strict]] [--json]
+                                    Scaffold or verify docs/feature-map.md, docs/prompt-guide.md & root AGENTS/GEMINI.md
+  signoff [--stage 1] [--by "<name>"] [--note "..."] [--status | --reset] [--json]
+                                    Record explicit user Stage 1 sign-off before passing Gate 2A
   techstack [--detect | --sync] [--json]
                                     Show, detect from code/PRD, or sync dynamic Tech Stack topology into techstack.json
   erd [--detect | --sync | --check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
@@ -1854,6 +1939,14 @@ async function main() {
         readTasks,
         loadWorkspaceExtras,
       });
+      break;
+    case "vibepack":
+      cmdVibePack(paths, flags, {
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "signoff":
+      cmdSignoff(paths, flags);
       break;
     case "gate":
       cmdGate(paths, flags, {
