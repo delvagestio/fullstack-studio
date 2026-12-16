@@ -2,6 +2,18 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.5.4] - 2026-12-16
+
+### Added
+- **Node-Graph `Workflow` Tab (`lib/workflow.mjs`, `render-studio-ui.mjs`, `watch.mjs`):** Added a dedicated `Workflow` view parsing Mermaid flowcharts (subgraphs, decision branches, database stores, external dashed links, loop-back edges) and plain Markdown arrow chains from `blueprint.md`, `docs/blueprint.md`, `docs/feature-map.md`, or embedded PRD diagrams with interactive **Run Flow** step tracing and live SSE watching.
+- **Phase 1C Consultation Guide & Live Theme Previews (`resources/design-consultation-guide.md`, `stage-1-planning.md`, `render-studio-ui.mjs`):** Added screenshot/URL visual inspiration intake (strictly non-cloning), optional `Light`/`Dark`/`System` theme mode, plain-language Taste Dials (`1-10`), 5 WCAG-AA-verified Color Mood Starters, stack-aligned UI Component Library and Icon Set consultation tables, and live Light/Dark token preview cards on the `Design` view.
+- **Vibe Pack Scaffold & Explicit Stage 1 Sign-Off (`lib/vibepack.mjs`, `studio.mjs`, `gate.mjs`, `lib/context-pack.mjs`):** Added `node studio.mjs vibepack --init|--check --strict` (respecting existing `GEMINI.md` without creating `AGENTS.md`), `node studio.mjs signoff --stage 1`, stricter Gate 2A checks for ADRs/techstack/files/sign-off, and `DESIGN.md` spec injection inside frontend Context Packs.
+
+### Changed
+- **Streamlined Board Header & Sidebar Focus (`render-studio-ui.mjs`, `render-studio-styles.mjs`):** Focused the top bar on 5 canvas views (`Roadmap`, `Workflow`, `Architecture`, `ERD`, `Kanban`) while keeping `PRD`, `Design`, and `Wiki` inside the `Project Contents` panel and collapsed icon rail, and moved the Live/Offline status indicator inline beside the project title with borderless styling.
+- **Interactive Swarm Arena & 7 Non-Overlapping Specialists (`lib/agents.mjs`, `render-studio-ui.mjs`):** Consolidated 12 overlapping specialist roles into 7 clear roles (`frontend`, `mobile`, `backend`, `data`, `ai-ml`, `qa`, `devops`) with backward-compatible aliases, replaced the boxy crew strip with an interactive orbital Swarm Coordinator + dispatch preview, and hid specialists cleanly when no tasks are `doing`.
+- **`antislop-ui` Hierarchy Polish & Token/Contrast Upgrades (`render-studio-styles.mjs`, `lib/design.mjs`, `lib/prd.mjs`):** Removed redundant shadows and nested boxes from static sidebar and stack cards while preserving the dot-grid canvas theme, separated Light/Dark contrast checks plus CTA contrast validation, added Tailwind v4 `oklch(...)` / shadcn HSL token extraction, and tightened PRD Non-Goals and `--no-ui` Chapter 5 audits.
+
 ## [1.5.3] - 2026-12-16
 
 ### Added
