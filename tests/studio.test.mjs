@@ -1581,7 +1581,7 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
     assert.ok(initDesignMd.includes("Visual References (Likes)"));
     assert.ok(initDesignMd.includes("Anti-References (Dislikes)"));
     assert.ok(initDesignMd.includes("Device & Real-World Context"));
-    assert.ok(initDesignMd.includes("Default Theme Mode"));
+    assert.ok(initDesignMd.includes("Theme Mode (Optional)"));
     assert.ok(initDesignMd.includes("(define primary user goal, first-glance metric, main CTA, and loading/empty/error states)"));
     assert.throws(() => runStudio(dir, ["design", "--check", "--strict"]));
 
@@ -1648,7 +1648,7 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
     assert.equal(legacyDesignReport.checks.hasDefaultThemeMode, false);
     assert.equal(legacyDesignReport.checks.hasTasteDials, false);
     assert.equal(legacyDesignReport.checks.usesDefaultTemplatePalette, true);
-    assert.ok(legacyDesignReport.warnings.length >= 4);
+    assert.ok(legacyDesignReport.warnings.length >= 3);
 
     // Confirming interview fields + (user-approved) on palette passes design --check --strict
     const approvedDefaultDesignMd = legacyPaletteDesignMd
@@ -1933,6 +1933,30 @@ test("Stage 1 comprehensive gaps fix: Non-Goals sub-block, --no-ui PRD Ch.5, OKL
     const secTypo = JSON.parse(runStudio(dir, ["design", "--section", "typography", "--json"]));
     assert.ok(secTypo.content.includes("Instrument Sans"));
 
+    // Screenshot/URL inspiration reference + omitted Theme Mode (optional) must still pass --strict at score 100
+    const noThemeToggleDesign = dualThemeDesign
+      .replace(
+        "- **Visual References (Likes):** Vanta and Linear clean compliance ledgers.",
+        "- **Reference Screenshot / URL:** https://example.com/audit-ref (layout inspiration only, emerald palette customized to user request).",
+      )
+      .replace("- **Default Theme Mode:** System toggle supporting Light and Dark surfaces cleanly.\n", "");
+    writeFileSync(join(dir, "DESIGN.md"), noThemeToggleDesign, "utf8");
+    const noThemeReport = JSON.parse(runStudio(dir, ["design", "--check", "--strict", "--json"]));
+    assert.equal(noThemeReport.ready, true, "Omitting optional Theme Mode must still pass strict check");
+    assert.equal(noThemeReport.score, 100);
+    assert.ok(noThemeReport.advisories.some((a) => a.includes("Optional: Section 1 does not specify a Theme Mode")));
+
+    const singleFixedThemeDesign = noThemeToggleDesign.replace(
+      "- **Calibrated Taste Dials:**",
+      "- **Theme Mode (Optional):** Single fixed theme without switcher.\n- **Calibrated Taste Dials:**",
+    );
+    writeFileSync(join(dir, "DESIGN.md"), singleFixedThemeDesign, "utf8");
+    const singleThemeReport = JSON.parse(runStudio(dir, ["design", "--check", "--strict", "--json"]));
+    assert.equal(singleThemeReport.checks.hasDefaultThemeMode, true);
+    assert.equal(singleThemeReport.ready, true);
+
+    writeFileSync(join(dir, "DESIGN.md"), dualThemeDesign, "utf8");
+
     // 4. Vibe Pack init respects GEMINI.md, checks placeholders, Context Pack carries DESIGN spec, and Gate 2A requires backlog quality + signoff
     runStudio(dir, ["vibepack", "--init"]);
     assert.equal(existsSync(join(dir, "AGENTS.md")), false, "vibepack --init must NOT create AGENTS.md when GEMINI.md exists");
@@ -1989,6 +2013,10 @@ test("Stage 1 comprehensive gaps fix: Non-Goals sub-block, --no-ui PRD Ch.5, OKL
     const stage1Guide = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
     assert.ok(stage1Guide.includes("English") && !stage1Guide.includes("in the user's language"));
     assert.ok(stage1Guide.includes("vibepack --init") && stage1Guide.includes("signoff --stage 1"));
+    assert.ok(stage1Guide.includes("local image or screenshot") && stage1Guide.includes("public website URL"));
+    assert.ok(stage1Guide.includes("Theme Mode (Optional)") && stage1Guide.includes("Light + Dark + System"));
+    const designTplDoc = readFileSync(join(SKILL_DIR, "resources", "design-md-template.md"), "utf8");
+    assert.ok(designTplDoc.includes("Theme Mode (Optional)") && designTplDoc.includes("never copied 1:1"));
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

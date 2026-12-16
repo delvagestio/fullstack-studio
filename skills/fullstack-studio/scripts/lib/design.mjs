@@ -518,12 +518,12 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
       (/\b(?:business|conversion|persona|trust|revenue|operational|kpi|workflow|checkout|retention|efficiency)\b/i.test(sec1Body) ||
         sec1Body.replace(/\.\.\./g, "").trim().length >= 120),
   );
-  const likesLine = sec1Body.split(/\r?\n/).find((l) => /(visual\s+references?|reference\s+apps?|likes)/i.test(l) && !/anti-references?/i.test(l)) || "";
+  const likesLine = sec1Body.split(/\r?\n/).find((l) => /(visual\s+references?|reference\s+(?:apps?|images?|screenshots?|urls?|links?)|likes)/i.test(l) && !/anti-references?/i.test(l)) || "";
   const dislikesLine = sec1Body.split(/\r?\n/).find((l) => /(anti-references?|dislikes)/i.test(l)) || "";
   const stripLabel = (line) => line.replace(/^\s*[-*]?\s*\*\*[^*]+\*\*\s*:?\s*/i, "").replace(/\.\.\./g, "").trim();
   const hasVisualReferences = Boolean(stripLabel(likesLine).length >= 8 && stripLabel(dislikesLine).length >= 8);
   const themeLine = sec1Body.split(/\r?\n/).find((l) => /(?:default\s+)?theme\s+mode/i.test(l)) || "";
-  const hasDefaultThemeMode = /\b(?:light|dark|system)\b/i.test(stripLabel(themeLine));
+  const hasDefaultThemeMode = /\b(?:light|dark|system|single|fixed|no\s+toggle|no\s+switcher|none|optional|skipped)\b/i.test(stripLabel(themeLine));
   const deviceLine = sec1Body.split(/\r?\n/).find((l) => /(device|real-world\s+context|ergonomics)/i.test(l)) || "";
   const hasDeviceContext = stripLabel(deviceLine).length >= 8 || /\b(?:desktop|mobile|tablet)\b/i.test(sec1Body);
   const hasTasteDials =
@@ -550,7 +550,7 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
     warnings.push("Section 1 must specify concrete Visual References (Likes) and Anti-References (Dislikes) from the Phase 1C design interview.");
   }
   if (!hasDefaultThemeMode) {
-    warnings.push("Section 1 must declare an intentional Default Theme Mode (Light, Dark, or System with toggle policy).");
+    advisories.push("Optional: Section 1 does not specify a Theme Mode (Light only, Dark only, Light+Dark+System, or single fixed theme).");
   }
   if (!hasDeviceContext) {
     warnings.push("Section 1 must document Device & Real-World Context (desktop/mobile ergonomics and lighting).");
@@ -599,7 +599,6 @@ export function auditDesignMd(designMd, prdMarkdown = "") {
         (hasBusinessPurpose ? 0 : 8) -
         (hasGenericScreenScaffold || !hasScreenInventory ? 10 : 0) -
         (hasVisualReferences ? 0 : 5) -
-        (hasDefaultThemeMode ? 0 : 4) -
         (hasDeviceContext ? 0 : 4) -
         (hasTasteDials ? 0 : 4) -
         (usesDefaultTemplatePalette ? 6 : 0),

@@ -7,14 +7,15 @@
 - **Target Persona Fit:** ... (match information density and tone to the personas and roles defined in PRD Chapter 2)
 - **Trust & Credibility Signals:** ... (clear confirmation states, transparent pricing/metrics, predictable navigation, zero dark patterns)
 - **Product Personality & Mood:** ...
-- **Visual References (Likes):** ... (1-2 apps or sites the user admires and what specifically works)
+- **Visual References (Likes):** ... (optional local image/screenshot, scanned public website URL, or app names; used strictly as layout/mood inspiration, never copied 1:1, with colors adapted to user request)
 - **Anti-References (Dislikes):** ... (visual styles, layouts, or clichés the user wants to avoid)
 - **Device & Real-World Context:** ... (primary devices, field vs. desk ergonomics, and usage cadence)
-- **Default Theme Mode:** ... (Light, Dark, or System with theme toggle policy)
+- **Theme Mode (Optional):** ... (Light only, Dark only, Light + Dark + System toggle, or Single fixed theme if no switcher is needed)
 - **Calibrated Taste Dials:** Density `[1-10]` · Variance `[1-10]` · Motion `[1-10]`
 - **Purpose & Logo-Swap Test:** ...
 
 ## 2. Color Palette & Functional Roles
+> If the user chooses Light + Dark + System theme switching, define Light Canvas / Light Primary Ink and Dark Canvas / Dark Primary Ink tokens separately so WCAG AA contrast is verified per mode.
 - **Canvas Background** (`#F8FAFC`): Primary page surface (never use pure black `#000000` in dark surfaces; use `#0B0F17` or `#18181B`)
 - **Elevated Card Surface** (`#FFFFFF`): Content containers and modals
 - **Primary Ink** (`#0F172A`): High-contrast primary copy (>= 4.5:1 WCAG AA ratio against Canvas and Card surfaces)
