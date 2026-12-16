@@ -494,7 +494,7 @@ export function renderStudioStyles() {
     .ts-wire-base.dim, .ts-wire-flow.dim { opacity: 0.16; }
 
     .wf-cols { position: relative; z-index: 2; display: flex; align-items: center; gap: 112px; }
-    .wf-col { display: flex; flex-direction: column; gap: 36px; min-width: 255px; max-width: 275px; }
+    .wf-col { display: flex; flex-direction: column; gap: 36px; min-width: 270px; max-width: 310px; }
     .wf-node {
       --nc: var(--accent-fg);
       position: relative;
@@ -530,6 +530,22 @@ export function renderStudioStyles() {
       border: 1px solid var(--border);
     }
     .wf-pill svg { width: 15px; height: 15px; flex-shrink: 0; display: block; }
+    .wf-stack-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+    .wf-stack-row {
+      display: flex; align-items: flex-start; gap: 8px;
+      padding: 6px 8px; border-radius: var(--r-sm);
+      background: color-mix(in srgb, var(--surface-hover) 72%, transparent);
+      border: 1px solid var(--border);
+    }
+    .wf-stack-icon {
+      width: 24px; height: 24px; border-radius: var(--r-xs, 6px);
+      display: grid; place-items: center; flex-shrink: 0;
+      background: var(--surface); border: 1px solid var(--border);
+    }
+    .wf-stack-icon svg { width: 15px; height: 15px; display: block; }
+    .wf-stack-info { min-width: 0; flex: 1; }
+    .wf-stack-name { font-size: 12px; font-weight: 700; line-height: 1.25; color: var(--text); }
+    .wf-stack-role { font-size: 11.5px; line-height: 1.32; color: var(--muted); margin-top: 1px; }
     .wf-explain {
       font-size: 12px; line-height: 1.45; color: var(--muted);
       background: color-mix(in srgb, var(--surface-hover) 55%, transparent);

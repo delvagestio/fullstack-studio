@@ -1748,13 +1748,14 @@ Commands:
   techstack [--detect | --sync] [--json]
                                     Show, detect from code/PRD, or sync dynamic Tech Stack topology into techstack.json
   erd [--detect | --sync | --check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
-  erd add-table|add-relation ...    Detect Prisma/Drizzle/SQL, validate/export DDL, or mutate erd.json safely
+  erd set-engine|add-table|add-relation ...
+                                    Detect Prisma/Drizzle/SQL, validate/export DDL, or mutate erd.json safely
   epic add --id <id> --name "<Name>" [--milestone <n>] [--stories "a,b"]
   story add --epic <id> --title "<Title>" [--as "<role>"] [--want "<action>"] [--so "<benefit>"] [--ac "c1|c2"]
   subtask add --ref <epic/slug> --title "<Title>" [--layer <layer>] [--kind feature|revision|foundation] [--files "a,b"]
                                     Add Epics, User Stories, or Sub-tasks atomically (aliases: feature, task)
-  adr [--init | add --title "<Title>" --decision "..." | list] [--json]
-                                    Create or list Architecture Decision Records (.studio/adr/)
+  adr [--init | add --title "<Title>" --decision "..." | supersede --id <ADR-id> [--by <new-id>] | list] [--json]
+                                    Create, supersede, or list Architecture Decision Records (.studio/adr/)
   context <subtask-ref|epic-id> [--out <file>] [--json]
                                     Generate a fresh-session Context Pack (.studio/context/<ref>.md)
   roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
@@ -1818,7 +1819,7 @@ async function main() {
       });
       break;
     case "erd":
-      if (positional[0] === "add-table" || positional[0] === "add-relation") {
+      if (positional[0] === "set-engine" || positional[0] === "add-table" || positional[0] === "add-relation") {
         cmdErdMutate(paths, positional[0], flags, {
           onChanged: () => syncBoardIfTasksExist(paths),
         });

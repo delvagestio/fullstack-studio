@@ -125,31 +125,35 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
   const javaText = javaManifests.map((j) => j.text.toLowerCase()).join("\n");
   const compText = JSON.stringify(composer || {}).toLowerCase();
   const prdLower = String(prdMarkdown || "").toLowerCase();
+  const hasPrd = (re) => re.test(prdLower);
   const isDefaultTemplateErd = String(erdData?.engineReason || "").includes("Chosen as the primary RDBMS because it preserves relational transaction consistency");
-  const eng = isDefaultTemplateErd ? "" : String(erdData?.engine || "").toLowerCase();
+  const isExplicitNoDb = !isDefaultTemplateErd && /^(none|no database|no-db|n\/a|stateless|in-memory only)$/i.test(String(erdData?.engine || "").trim());
+  const eng = isDefaultTemplateErd || isExplicitNoDb ? "" : String(erdData?.engine || "").toLowerCase();
 
   // Frontend Web items
   const feItems = [];
-  if (allDeps.has("next")) addUnique(feItems, { name: "Next.js", icon: "nextjs", role: "Fullstack React framework" });
+  if (allDeps.has("next") || hasPrd(/\bnext\.?js\b/)) addUnique(feItems, { name: "Next.js", icon: "nextjs", role: "Fullstack React framework" });
   if (allDeps.has("react")) {
     const reactMaj = readMajorVersion(pkgs, "react");
     addUnique(feItems, { name: reactMaj ? `React ${reactMaj}` : "React", icon: "react", role: "Interactive component UI" });
+  } else if (hasPrd(/\breact\b(?!\s+native)/)) {
+    addUnique(feItems, { name: "React", icon: "react", role: "Interactive component UI" });
   }
-  if (allDeps.has("nuxt")) addUnique(feItems, { name: "Nuxt", icon: "nuxt", role: "Fullstack Vue framework" });
-  else if (allDeps.has("vue")) addUnique(feItems, { name: "Vue.js", icon: "vue", role: "Reactive frontend UI framework" });
-  if (allDeps.has("svelte") || allDeps.has("@sveltejs/kit")) addUnique(feItems, { name: "SvelteKit", icon: "svelte", role: "Compiled reactive UI framework" });
-  if (allDeps.has("astro")) addUnique(feItems, { name: "Astro", icon: "astro", role: "Content-first web framework" });
-  if (allDeps.has("vite")) {
+  if (allDeps.has("nuxt") || hasPrd(/\bnuxt(?:\.?js)?\b/)) addUnique(feItems, { name: "Nuxt", icon: "nuxt", role: "Fullstack Vue framework" });
+  else if (allDeps.has("vue") || hasPrd(/\bvue(?:\.?js)?\b/)) addUnique(feItems, { name: "Vue.js", icon: "vue", role: "Reactive frontend UI framework" });
+  if (allDeps.has("svelte") || allDeps.has("@sveltejs/kit") || hasPrd(/\bsvelte(?:kit)?\b/)) addUnique(feItems, { name: "SvelteKit", icon: "svelte", role: "Compiled reactive UI framework" });
+  if (allDeps.has("astro") || hasPrd(/\bastro\b/)) addUnique(feItems, { name: "Astro", icon: "astro", role: "Content-first web framework" });
+  if (allDeps.has("vite") || hasPrd(/\bvite\b/)) {
     const viteMaj = readMajorVersion(pkgs, "vite");
     addUnique(feItems, { name: viteMaj ? `Vite ${viteMaj}` : "Vite", icon: "vite", role: "Fast bundler for dev & production" });
   }
-  if (allDeps.has("tailwindcss") || allDeps.has("@tailwindcss/vite")) {
+  if (allDeps.has("tailwindcss") || allDeps.has("@tailwindcss/vite") || hasPrd(/\btailwind(?:\s*css)?\b/)) {
     const twMaj = readMajorVersion(pkgs, "tailwindcss") || readMajorVersion(pkgs, "@tailwindcss/vite");
     addUnique(feItems, { name: twMaj ? `Tailwind CSS v${twMaj}` : "Tailwind CSS", icon: "tailwind", role: "Utility-first responsive styling" });
   }
-  if (allDeps.has("typescript")) addUnique(feItems, { name: "TypeScript", icon: "typescript", role: "Compile-time type safety" });
-  if (allDeps.has("vite-plugin-pwa") || prdLower.includes("pwa")) addUnique(feItems, { name: "PWA Offline", icon: "pwa", role: "Offline cache & web install" });
-  if (prdLower.includes("indexeddb")) addUnique(feItems, { name: "IndexedDB", icon: "indexeddb", role: "On-device local storage" });
+  if (allDeps.has("typescript") || hasPrd(/\btypescript\b/)) addUnique(feItems, { name: "TypeScript", icon: "typescript", role: "Compile-time type safety" });
+  if (allDeps.has("vite-plugin-pwa") || hasPrd(/\bpwa\b/)) addUnique(feItems, { name: "PWA Offline", icon: "pwa", role: "Offline cache & web install" });
+  if (hasPrd(/\bindexeddb\b/)) addUnique(feItems, { name: "IndexedDB", icon: "indexeddb", role: "On-device local storage" });
 
   // Mobile / Native client items
   const mobileItems = [];
@@ -165,12 +169,12 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
   ) {
     addUnique(mobileItems, { name: "Native Alarms & Haptics", icon: "android", role: "Android exact alarms, haptics, GPS, and share sheet" });
   }
-  if (allDeps.has("react-native") || allDeps.has("expo")) addUnique(mobileItems, { name: "React Native / Expo", icon: "react", role: "Cross-platform iOS & Android app" });
-  if (pubText.includes("flutter")) addUnique(mobileItems, { name: "Flutter", icon: "flutter", role: "Cross-platform mobile & web UI" });
+  if (allDeps.has("react-native") || allDeps.has("expo") || hasPrd(/\breact\s+native\b|\bexpo\b/)) addUnique(mobileItems, { name: "React Native / Expo", icon: "react", role: "Cross-platform iOS & Android app" });
+  if (pubText.includes("flutter") || hasPrd(/\bflutter\b/)) addUnique(mobileItems, { name: "Flutter", icon: "flutter", role: "Cross-platform mobile & web UI" });
 
   // Browser Extension client items
   const extItems = [];
-  if (allDeps.has("@types/chrome") || hasExtensionManifest || prdLower.includes("extension")) {
+  if (allDeps.has("@types/chrome") || hasExtensionManifest || hasPrd(/\bchrome\s+extension\b|\bmanifest\s+v3\b|\bextension\b/)) {
     addUnique(extItems, { name: "Chrome Extension MV3", icon: "chrome", role: "Manifest V3 Service Worker and popup UI" });
     if (hasExtensionManifest || allDeps.has("@types/chrome")) {
       addUnique(extItems, { name: "Extension Local Storage", icon: "indexeddb", role: "chrome.storage.local & offscreen audio" });
@@ -179,10 +183,7 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
 
   // External 3rd-party API services
   const externalItems = [];
-  if (allDeps.has("adhan") || prdLower.includes("myquran") || prdLower.includes("api.myquran.com")) {
-    addUnique(externalItems, { name: "MyQuran / Kemenag API", icon: "api", role: "Public prayer schedule API plus offline adhan fallback" });
-  }
-  if (allDeps.has("stripe") || allDeps.has("@stripe/stripe-js")) {
+  if (allDeps.has("stripe") || allDeps.has("@stripe/stripe-js") || hasPrd(/\bstripe\b/)) {
     addUnique(externalItems, { name: "Stripe Payments", icon: "api", role: "Checkout and payment webhooks" });
   }
   if (allDeps.has("@google/genai") || allDeps.has("openai") || allDeps.has("@anthropic-ai/sdk")) {
@@ -197,63 +198,70 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
 
   // API items
   const apiItems = [];
-  if (allDeps.has("@trpc/server") || allDeps.has("@trpc/client")) addUnique(apiItems, { name: "tRPC", icon: "trpc", role: "End-to-end type-safe API" });
-  if (allDeps.has("graphql") || allDeps.has("@apollo/server") || prdLower.includes("graphql")) addUnique(apiItems, { name: "GraphQL", icon: "graphql", role: "Typed query & mutation schema" });
-  if (allDeps.has("@tanstack/react-query")) {
+  if (allDeps.has("@trpc/server") || allDeps.has("@trpc/client") || hasPrd(/\btrpc\b/)) addUnique(apiItems, { name: "tRPC", icon: "trpc", role: "End-to-end type-safe API" });
+  if (allDeps.has("graphql") || allDeps.has("@apollo/server") || hasPrd(/\bgraphql\b/)) addUnique(apiItems, { name: "GraphQL", icon: "graphql", role: "Typed query & mutation schema" });
+  if (allDeps.has("@tanstack/react-query") || hasPrd(/\btanstack\s*query\b|\breact-query\b/)) {
     const rqMaj = readMajorVersion(pkgs, "@tanstack/react-query");
     addUnique(apiItems, { name: rqMaj ? `TanStack Query v${rqMaj}` : "TanStack Query", icon: "query", role: "Client data sync & cache" });
   }
-  if (allDeps.has("openapi-typescript") || cargoText.includes("utoipa") || prdLower.includes("openapi")) addUnique(apiItems, { name: "REST OpenAPI", icon: "api", role: "Standardized endpoint contract" });
+  if (allDeps.has("openapi-typescript") || cargoText.includes("utoipa") || hasPrd(/\bopenapi\b|\brest\s+(?:api|json)\b/)) addUnique(apiItems, { name: "REST OpenAPI", icon: "api", role: "Standardized endpoint contract" });
   if (allDeps.has("openapi-typescript")) addUnique(apiItems, { name: "openapi-typescript", icon: "typescript", role: "Generates typed client from OpenAPI spec" });
-  if (allDeps.has("@supabase/supabase-js") || prdLower.includes("supabase")) addUnique(apiItems, { name: "Supabase SDK / PostgREST", icon: "supabase", role: "Managed Auth, API & realtime client" });
-  if (allDeps.has("firebase") || allDeps.has("firebase-admin") || prdLower.includes("firebase")) addUnique(apiItems, { name: "Firebase SDK", icon: "firebase", role: "Managed client SDK & realtime sync" });
+  if (hasPrd(/\binertia(?:\.?js)?\b/)) addUnique(apiItems, { name: "Inertia Bridge", icon: "laravel", role: "Direct server-to-client props & form sync" });
+  if (hasPrd(/\bserver\s+actions\b/)) addUnique(apiItems, { name: "Server Actions", icon: "nextjs", role: "Typed UI-to-server mutations" });
+  if (allDeps.has("@supabase/supabase-js") || hasPrd(/\bsupabase\b/)) addUnique(apiItems, { name: "Supabase SDK / PostgREST", icon: "supabase", role: "Managed Auth, API & realtime client" });
+  if (allDeps.has("firebase") || allDeps.has("firebase-admin") || hasPrd(/\bfirebase\b/)) addUnique(apiItems, { name: "Firebase SDK", icon: "firebase", role: "Managed client SDK & realtime sync" });
   if (apiItems.length === 0) addUnique(apiItems, { name: "REST JSON API", icon: "api", role: "Structured JSON endpoint contract" });
 
   // Auth & Security items
   const authItems = [];
-  if (cargoText.includes("argon2") || pyText.includes("argon2") || allDeps.has("argon2") || prdLower.includes("argon2")) addUnique(authItems, { name: "Argon2id Hash", icon: "auth", role: "Secure password hashing" });
-  if (prdLower.includes("httponly") || prdLower.includes("session") || prdLower.includes("rbac") || prdLower.includes("auth") || allDeps.has("better-auth") || allDeps.has("lucia")) {
+  if (allDeps.has("better-auth") || hasPrd(/\bbetter[\s-]auth\b/)) addUnique(authItems, { name: "Better Auth", icon: "auth", role: "Modern TypeScript session & OAuth framework" });
+  if (allDeps.has("lucia") || hasPrd(/\blucia(?:\s+auth)?\b/)) addUnique(authItems, { name: "Lucia Auth", icon: "auth", role: "Lightweight server session auth" });
+  if (hasPrd(/\bjwt\b/)) addUnique(authItems, { name: "JWT & Refresh Tokens", icon: "auth", role: "Stateless signed API bearer tokens" });
+  if (cargoText.includes("argon2") || pyText.includes("argon2") || allDeps.has("argon2") || hasPrd(/\bargon2(?:id)?\b/)) addUnique(authItems, { name: "Argon2id Hash", icon: "auth", role: "Secure password hashing" });
+  if (hasPrd(/\bhttponly\b|\bsession\b|\brbac\b|\bauth/) || allDeps.has("better-auth") || allDeps.has("lucia")) {
     addUnique(authItems, { name: "HttpOnly Cookie & RBAC", icon: "auth", role: "Session & role access protection" });
   }
-  if (allDeps.has("zod") || prdLower.includes("zod")) addUnique(authItems, { name: "Zod Validation", icon: "zod", role: "Input schema guard" });
-  if (pyText.includes("pydantic")) addUnique(authItems, { name: "Pydantic Validation", icon: "python", role: "Typed Python schema checks" });
-  if (prdLower.includes("csrf")) addUnique(authItems, { name: "CSRF Guard", icon: "auth", role: "Cross-site request forgery protection" });
+  if (allDeps.has("zod") || hasPrd(/\bzod\b/)) addUnique(authItems, { name: "Zod Validation", icon: "zod", role: "Input schema guard" });
+  if (pyText.includes("pydantic") || hasPrd(/\bpydantic\b/)) addUnique(authItems, { name: "Pydantic Validation", icon: "python", role: "Typed Python schema checks" });
+  if (cargoText.includes("serde") || hasPrd(/\bserde\b/)) addUnique(authItems, { name: "Serde Validation", icon: "rust", role: "Typed Rust serialization & schema checks" });
+  if (hasPrd(/\bcsrf\b/)) addUnique(authItems, { name: "CSRF Guard", icon: "auth", role: "Cross-site request forgery protection" });
   if (authItems.length === 0) addUnique(authItems, { name: "Input & Auth Guard", icon: "auth", role: "Data validation and access security" });
 
   // Backend items
   const beItems = [];
-  if (cargoText.includes("axum")) {
+  if (cargoText.includes("axum") || hasPrd(/\baxum\b/)) {
     const axumVer = readCargoVersion(cargos, "axum");
     addUnique(beItems, { name: axumVer ? `Rust + Axum ${axumVer}` : "Rust + Axum", icon: "axum", role: "High-performance safe API server" });
   }
-  else if (cargos.length > 0) addUnique(beItems, { name: "Rust", icon: "rust", role: "Memory-efficient backend runtime" });
-  if (cargoText.includes("tokio")) addUnique(beItems, { name: "Tokio Async", icon: "tokio", role: "Concurrent connection handling" });
-  if (pyText.includes("fastapi")) addUnique(beItems, { name: "Python + FastAPI", icon: "python", role: "Typed async Python REST API" });
-  else if (pyText.includes("django")) addUnique(beItems, { name: "Python + Django", icon: "python", role: "Batteries-included Python web framework" });
-  else if (pyText.includes("flask")) addUnique(beItems, { name: "Python + Flask", icon: "python", role: "Lightweight Python HTTP server" });
+  else if (cargos.length > 0 || hasPrd(/\brust\b/)) addUnique(beItems, { name: "Rust", icon: "rust", role: "Memory-efficient backend runtime" });
+  if (cargoText.includes("tokio") || hasPrd(/\btokio\b/)) addUnique(beItems, { name: "Tokio Async", icon: "tokio", role: "Concurrent connection handling" });
+  if (pyText.includes("fastapi") || hasPrd(/\bfastapi\b/)) addUnique(beItems, { name: "Python + FastAPI", icon: "python", role: "Typed async Python REST API" });
+  else if (pyText.includes("django") || hasPrd(/\bdjango\b/)) addUnique(beItems, { name: "Python + Django", icon: "python", role: "Batteries-included Python web framework" });
+  else if (pyText.includes("flask") || hasPrd(/\bflask\b/)) addUnique(beItems, { name: "Python + Flask", icon: "python", role: "Lightweight Python HTTP server" });
   else if (pyManifests.length > 0) addUnique(beItems, { name: "Python", icon: "python", role: "Python application backend" });
-  if (goText.includes("gin-gonic/gin")) addUnique(beItems, { name: "Go + Gin", icon: "go", role: "Fast Go HTTP router and middleware" });
-  else if (goText.includes("gofiber/fiber")) addUnique(beItems, { name: "Go + Fiber", icon: "go", role: "High-throughput Go web server" });
-  else if (goText.includes("labstack/echo")) addUnique(beItems, { name: "Go + Echo", icon: "go", role: "Minimalist Go API framework" });
-  else if (goText.includes("go-chi/chi")) addUnique(beItems, { name: "Go + Chi", icon: "go", role: "Composable Go HTTP router" });
-  else if (goMods.length > 0) addUnique(beItems, { name: "Go", icon: "go", role: "Compiled concurrent backend runtime" });
-  if (javaText.includes("spring-boot")) addUnique(beItems, { name: "Spring Boot", icon: "java", role: "Enterprise Java/Kotlin backend" });
+  if (goText.includes("gin-gonic/gin") || hasPrd(/\bgo\s*(?:\+|\/)?\s*gin\b/)) addUnique(beItems, { name: "Go + Gin", icon: "go", role: "Fast Go HTTP router and middleware" });
+  else if (goText.includes("gofiber/fiber") || hasPrd(/\bgofiber\b|\bgo\s*(?:\+|\/)?\s*fiber\b/)) addUnique(beItems, { name: "Go + Fiber", icon: "go", role: "High-throughput Go web server" });
+  else if (goText.includes("labstack/echo") || hasPrd(/\bgo\s*(?:\+|\/)?\s*echo\b/)) addUnique(beItems, { name: "Go + Echo", icon: "go", role: "Minimalist Go API framework" });
+  else if (goText.includes("go-chi/chi") || hasPrd(/\bgo\s*(?:\+|\/)?\s*chi\b/)) addUnique(beItems, { name: "Go + Chi", icon: "go", role: "Composable Go HTTP router" });
+  else if (goMods.length > 0 || hasPrd(/\bgolang\b/)) addUnique(beItems, { name: "Go", icon: "go", role: "Compiled concurrent backend runtime" });
+  if (javaText.includes("spring-boot") || hasPrd(/\bspring\s+boot\b/)) addUnique(beItems, { name: "Spring Boot", icon: "java", role: "Enterprise Java/Kotlin backend" });
   else if (javaManifests.length > 0) addUnique(beItems, { name: "Java / JVM", icon: "java", role: "JVM backend application" });
-  if (allDeps.has("hono")) addUnique(beItems, { name: "Hono Server", icon: "hono", role: "Ultra-fast edge & Node API" });
-  if (allDeps.has("fastify")) addUnique(beItems, { name: "Fastify", icon: "fastify", role: "Low-overhead Node web server" });
-  if (allDeps.has("@nestjs/core")) addUnique(beItems, { name: "NestJS", icon: "nestjs", role: "Modular enterprise Node architecture" });
-  if (allDeps.has("express")) addUnique(beItems, { name: "Node + Express", icon: "express", role: "HTTP middleware & routing" });
-  if (compText.includes("laravel") || prdLower.includes("laravel")) addUnique(beItems, { name: "Laravel PHP", icon: "laravel", role: "Fullstack PHP MVC & artisan" });
-  if (existsSync(join(paths.root, "bun.lockb")) || existsSync(join(paths.root, "bun.lock")) || prdLower.includes("bun ")) {
+  if (allDeps.has("hono") || hasPrd(/\bhono\b/)) addUnique(beItems, { name: "Hono Server", icon: "hono", role: "Ultra-fast edge & Node API" });
+  if (allDeps.has("fastify") || hasPrd(/\bfastify\b/)) addUnique(beItems, { name: "Fastify", icon: "fastify", role: "Low-overhead Node web server" });
+  if (allDeps.has("@nestjs/core") || hasPrd(/\bnestjs\b/)) addUnique(beItems, { name: "NestJS", icon: "nestjs", role: "Modular enterprise Node architecture" });
+  if (allDeps.has("express") || hasPrd(/\bexpress(?:\.?js)?\b/)) addUnique(beItems, { name: "Node + Express", icon: "express", role: "HTTP middleware & routing" });
+  if (hasPrd(/\bnext\.?js\s+(?:route\s+handlers|api\s+routes|backend)\b/)) addUnique(beItems, { name: "Next.js Route Handlers", icon: "nextjs", role: "Integrated Next.js server endpoints" });
+  if (compText.includes("laravel") || hasPrd(/\blaravel\b/)) addUnique(beItems, { name: "Laravel PHP", icon: "laravel", role: "Fullstack PHP MVC & artisan" });
+  if (existsSync(join(paths.root, "bun.lockb")) || existsSync(join(paths.root, "bun.lock")) || hasPrd(/\bbun\b/)) {
     addUnique(beItems, { name: "Bun Runtime", icon: "bun", role: "High-speed JS/TS runtime" });
   }
 
   // Database items
   const dbItems = [];
-  const hasPostgres = eng.includes("postgres") || cargoText.includes("postgres") || goText.includes("pgx") || pyText.includes("psycopg") || allDeps.has("pg") || allDeps.has("postgres") || prdLower.includes("postgresql") || allDeps.has("@supabase/supabase-js");
-  const hasMysql = eng.includes("mysql") || eng.includes("mariadb") || allDeps.has("mysql2") || prdLower.includes("mysql") || prdLower.includes("mariadb");
-  const hasSqlite = eng.includes("sqlite") || allDeps.has("better-sqlite3") || allDeps.has("@libsql/client") || prdLower.includes("sqlite") || prdLower.includes("libsql");
-  const hasMongo = eng.includes("mongo") || allDeps.has("mongodb") || allDeps.has("mongoose") || prdLower.includes("mongodb");
+  const hasPostgres = !isExplicitNoDb && (eng.includes("postgres") || cargoText.includes("postgres") || goText.includes("pgx") || pyText.includes("psycopg") || allDeps.has("pg") || allDeps.has("postgres") || hasPrd(/\bpostgresql\b|\bpostgres\b/) || allDeps.has("@supabase/supabase-js"));
+  const hasMysql = !isExplicitNoDb && (eng.includes("mysql") || eng.includes("mariadb") || allDeps.has("mysql2") || hasPrd(/\bmysql\b|\bmariadb\b/));
+  const hasSqlite = !isExplicitNoDb && (eng.includes("sqlite") || allDeps.has("better-sqlite3") || allDeps.has("@libsql/client") || hasPrd(/\bsqlite\b|\blibsql\b/));
+  const hasMongo = !isExplicitNoDb && (eng.includes("mongo") || allDeps.has("mongodb") || allDeps.has("mongoose") || hasPrd(/\bmongodb\b/));
   if (hasPostgres) {
     const pgMatch = /postgresql\s*(\d+)/i.exec(String(erdData?.engine || ""));
     addUnique(dbItems, { name: pgMatch ? `PostgreSQL ${pgMatch[1]}` : "PostgreSQL", icon: "postgres", role: "Primary high-integrity RDBMS" });
@@ -261,53 +269,59 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
   else if (hasMysql) addUnique(dbItems, { name: "MySQL / MariaDB", icon: "mysql", role: "Server relational database" });
   else if (hasSqlite) addUnique(dbItems, { name: "SQLite / LibSQL", icon: "sqlite", role: "Embedded relational database" });
   else if (hasMongo) addUnique(dbItems, { name: "MongoDB", icon: "mongodb", role: "Document database store" });
-  if (cargoText.includes("sqlx")) {
+  if (cargoText.includes("sqlx") || hasPrd(/\bsqlx\b/)) {
     const sqlxVer = readCargoVersion(cargos, "sqlx");
     addUnique(dbItems, { name: sqlxVer ? `SQLx ${sqlxVer}` : "SQLx Queries", icon: "sqlx", role: "Compile-time verified SQL" });
   }
-  if (pyText.includes("sqlalchemy") || pyText.includes("alembic")) addUnique(dbItems, { name: "SQLAlchemy / Alembic", icon: "python", role: "Python ORM & migrations" });
-  if (goText.includes("gorm.io/gorm") || goText.includes("jackc/pgx")) addUnique(dbItems, { name: goText.includes("gorm.io/gorm") ? "GORM" : "pgx SQL", icon: "go", role: "Go database driver & ORM" });
-  if (javaText.includes("hibernate") || javaText.includes("spring-boot-starter-data-jpa")) addUnique(dbItems, { name: "Hibernate / JPA", icon: "java", role: "JVM relational persistence" });
-  if (allDeps.has("drizzle-orm")) addUnique(dbItems, { name: "Drizzle ORM", icon: "drizzle", role: "TypeScript schema & queries" });
-  if (allDeps.has("prisma") || allDeps.has("@prisma/client")) addUnique(dbItems, { name: "Prisma ORM", icon: "prisma", role: "Migrations & database client" });
+  if (pyText.includes("sqlalchemy") || pyText.includes("alembic") || hasPrd(/\bsqlalchemy\b|\balembic\b/)) addUnique(dbItems, { name: "SQLAlchemy / Alembic", icon: "python", role: "Python ORM & migrations" });
+  if (goText.includes("gorm.io/gorm") || goText.includes("jackc/pgx") || hasPrd(/\bgorm\b|\bpgx\b/)) addUnique(dbItems, { name: goText.includes("gorm.io/gorm") || hasPrd(/\bgorm\b/) ? "GORM" : "pgx SQL", icon: "go", role: "Go database driver & ORM" });
+  if (javaText.includes("hibernate") || javaText.includes("spring-boot-starter-data-jpa") || hasPrd(/\bhibernate\b/)) addUnique(dbItems, { name: "Hibernate / JPA", icon: "java", role: "JVM relational persistence" });
+  if (allDeps.has("drizzle-orm") || hasPrd(/\bdrizzle(?:\s+orm)?\b/)) addUnique(dbItems, { name: "Drizzle ORM", icon: "drizzle", role: "TypeScript schema & queries" });
+  if (allDeps.has("prisma") || allDeps.has("@prisma/client") || hasPrd(/\bprisma(?:\s+orm)?\b/)) addUnique(dbItems, { name: "Prisma ORM", icon: "prisma", role: "Migrations & database client" });
 
   // Cache / Queue & Object Storage (optional extra topology nodes!)
   const cacheItems = [];
-  if (allDeps.has("redis") || allDeps.has("ioredis") || allDeps.has("bullmq") || cargoText.includes("redis") || prdLower.includes("redis")) {
+  if (allDeps.has("redis") || allDeps.has("ioredis") || allDeps.has("bullmq") || cargoText.includes("redis") || hasPrd(/\bredis\b/)) {
     addUnique(cacheItems, { name: "Redis Cache / Queue", icon: "redis", role: "In-memory cache & background jobs" });
   }
   const storageItems = [];
-  if (allDeps.has("@aws-sdk/client-s3") || allDeps.has("minio") || prdLower.includes("cloudflare r2") || prdLower.includes("s3 bucket") || prdLower.includes("object storage")) {
+  if (allDeps.has("@aws-sdk/client-s3") || allDeps.has("minio") || hasPrd(/\bcloudflare\s+r2\b|\bs3\s+bucket\b|\bobject\s+storage\b|\bminio\b/)) {
     addUnique(storageItems, { name: "S3 / R2 Object Storage", icon: "s3", role: "Media uploads & binary buckets" });
   }
 
   // Testing & Deploy items
   const opsItems = [];
-  if (allDeps.has("vitest")) addUnique(opsItems, { name: "Vitest", icon: "vitest", role: "Automated unit & domain tests" });
-  if (allDeps.has("@playwright/test") || allDeps.has("playwright")) addUnique(opsItems, { name: "Playwright", icon: "playwright", role: "End-to-end browser tests" });
-  if (cargos.length > 0) addUnique(opsItems, { name: "Cargo Test", icon: "rust", role: "Rust integration & unit tests" });
-  if (pyText.includes("pytest")) addUnique(opsItems, { name: "Pytest", icon: "python", role: "Automated Python test suite" });
-  if (goMods.length > 0) addUnique(opsItems, { name: "Go Test", icon: "go", role: "Standard Go unit & race checks" });
-  if (pubText.includes("flutter_test") || pubText.includes("flutter")) addUnique(opsItems, { name: "Flutter Test", icon: "flutter", role: "Widget & integration tests" });
-  if (prdLower.includes("k6")) addUnique(opsItems, { name: "k6 Load Test", icon: "k6", role: "Server load resilience tests" });
-  if (prdLower.includes("agent-browser")) addUnique(opsItems, { name: "Browser QA", icon: "chrome", role: "Interactive browser verification" });
+  if (allDeps.has("vitest") || hasPrd(/\bvitest\b/)) addUnique(opsItems, { name: "Vitest", icon: "vitest", role: "Automated unit & domain tests" });
+  if (allDeps.has("@playwright/test") || allDeps.has("playwright") || hasPrd(/\bplaywright\b/)) addUnique(opsItems, { name: "Playwright", icon: "playwright", role: "End-to-end browser tests" });
+  if (cargos.length > 0 || hasPrd(/\bcargo\s+test\b/)) addUnique(opsItems, { name: "Cargo Test", icon: "rust", role: "Rust integration & unit tests" });
+  if (pyText.includes("pytest") || hasPrd(/\bpytest\b/)) addUnique(opsItems, { name: "Pytest", icon: "python", role: "Automated Python test suite" });
+  if (goMods.length > 0 || hasPrd(/\bgo\s+test\b/)) addUnique(opsItems, { name: "Go Test", icon: "go", role: "Standard Go unit & race checks" });
+  if (pubText.includes("flutter_test") || pubText.includes("flutter") || hasPrd(/\bflutter\s+test\b/)) addUnique(opsItems, { name: "Flutter Test", icon: "flutter", role: "Widget & integration tests" });
+  if (hasPrd(/\bk6\b/)) addUnique(opsItems, { name: "k6 Load Test", icon: "k6", role: "Server load resilience tests" });
+  if (hasPrd(/\bagent-browser\b/)) addUnique(opsItems, { name: "Browser QA", icon: "chrome", role: "Interactive browser verification" });
   const hasDeployDir = existsSync(join(paths.root, "deploy")) || existsSync(join(paths.root, "Dockerfile")) || existsSync(join(paths.root, "docker-compose.yml"));
-  if (hasDeployDir || prdLower.includes("docker")) addUnique(opsItems, { name: "Docker & Proxy", icon: "docker", role: "Containers & HTTPS reverse proxy" });
-  if (existsSync(join(paths.root, "vercel.json")) || prdLower.includes("vercel")) addUnique(opsItems, { name: "Vercel Deploy", icon: "vercel", role: "Managed edge & serverless hosting" });
-  if (existsSync(join(paths.root, ".github", "workflows")) || prdLower.includes("github actions")) addUnique(opsItems, { name: "GitHub Actions", icon: "github", role: "Automated CI/CD checks" });
-  if (prdLower.includes("cloudflare")) addUnique(opsItems, { name: "Cloudflare", icon: "cloudflare", role: "CDN, tunnel & TLS protection" });
+  if (hasDeployDir || hasPrd(/\bdocker\b/)) addUnique(opsItems, { name: "Docker & Proxy", icon: "docker", role: "Containers & HTTPS reverse proxy" });
+  if (hasPrd(/\bcoolify\b|\bdokploy\b/)) addUnique(opsItems, { name: "Coolify / Dokploy", icon: "docker", role: "Self-hosted PaaS container deployment" });
+  if (hasPrd(/\bhomelab\b|\bproxmox\b|\btailscale\b/)) addUnique(opsItems, { name: "Homelab / Self-Hosted", icon: "docker", role: "Local server hosting with secure tunnel" });
+  if (hasPrd(/\bvps\b/)) addUnique(opsItems, { name: "Linux VPS Hosting", icon: "docker", role: "Dedicated virtual server infrastructure" });
+  if (existsSync(join(paths.root, "vercel.json")) || hasPrd(/\bvercel\b/)) addUnique(opsItems, { name: "Vercel Deploy", icon: "vercel", role: "Managed edge & serverless hosting" });
+  if (existsSync(join(paths.root, ".github", "workflows")) || hasPrd(/\bgithub\s+actions\b/)) addUnique(opsItems, { name: "GitHub Actions", icon: "github", role: "Automated CI/CD checks" });
+  if (hasPrd(/\bcloudflare\b/)) addUnique(opsItems, { name: "Cloudflare", icon: "cloudflare", role: "CDN, tunnel & TLS protection" });
+  if (hasPrd(/\brailway\b/)) addUnique(opsItems, { name: "Railway Deploy", icon: "default", role: "Managed container & Postgres hosting" });
+  if (hasPrd(/\bfly\.io\b/)) addUnique(opsItems, { name: "Fly.io Deploy", icon: "default", role: "Global edge micro-VM hosting" });
+  if (hasPrd(/\bcpanel\b|\bshared\s+hosting\b/)) addUnique(opsItems, { name: "Shared Hosting / cPanel", icon: "default", role: "Classic PHP & MySQL web hosting" });
   if (opsItems.length === 0) addUnique(opsItems, { name: "Automated QA & Build", icon: "vitest", role: "Test verification & release package" });
 
   // Determine dynamic topology from detected architecture
-  const hasSupabase = allDeps.has("@supabase/supabase-js") || prdLower.includes("supabase");
-  const hasFirebase = allDeps.has("firebase") || allDeps.has("firebase-admin") || prdLower.includes("firebase");
+  const hasSupabase = allDeps.has("@supabase/supabase-js") || hasPrd(/\bsupabase\b/);
+  const hasFirebase = allDeps.has("firebase") || allDeps.has("firebase-admin") || hasPrd(/\bfirebase\b/);
   const hasBaas = hasSupabase || hasFirebase;
   const hasCustomBackend = beItems.length > 0;
   const hasRemoteDb = hasPostgres || hasMysql || hasMongo;
   const hasWebFrontend = feItems.length > 0;
-  const hasLocalOnlySignals = allDeps.has("@types/chrome") || hasExtensionManifest || prdLower.includes("extension") || prdLower.includes("indexeddb") || hasSqlite;
+  const hasLocalOnlySignals = allDeps.has("@types/chrome") || hasExtensionManifest || hasPrd(/\bextension\b|\bindexeddb\b/) || hasSqlite;
   const hasSeparateSpa = allDeps.has("react") || allDeps.has("vue") || allDeps.has("nuxt") || allDeps.has("svelte") || allDeps.has("next");
-  const isLaravelOrDjango = compText.includes("laravel") || pyText.includes("django") || prdLower.includes("laravel");
+  const isLaravelOrDjango = compText.includes("laravel") || pyText.includes("django") || hasPrd(/\blaravel\b/);
 
   if (!hasCustomBackend && !hasBaas && !hasRemoteDb && hasLocalOnlySignals) {
     const localFe = [...feItems];
@@ -334,7 +348,7 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
     };
   }
 
-  if (allDeps.has("astro") && !hasCustomBackend && !hasBaas && !hasRemoteDb && !hasLocalOnlySignals) {
+  if ((allDeps.has("astro") || hasPrd(/\bastro\b/)) && !hasCustomBackend && !hasBaas && !hasRemoteDb && !hasLocalOnlySignals) {
     return {
       updatedAt: nowIso(),
       source: "auto-detected",
@@ -404,7 +418,13 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
   // Fullstack Client-Server / Multi-Client Monorepo Topology (default + optional Mobile / Extension / External API / Cache / Storage nodes)
   if (beItems.length === 0 && pkgs.length > 0) addUnique(beItems, { name: "Node.js", icon: "nodejs", role: "Server runtime & app scripts" });
   if (beItems.length === 0) addUnique(beItems, { name: "Backend Service", icon: "nodejs", role: "Application business logic" });
-  if (dbItems.length === 0) addUnique(dbItems, { name: erdData?.engine || "PostgreSQL", icon: "postgres", role: "Structured relational database" });
+  if (dbItems.length === 0) {
+    if (isExplicitNoDb) {
+      addUnique(dbItems, { name: "No Database (Stateless)", icon: "default", role: "Intentionally runs without a database server" });
+    } else {
+      addUnique(dbItems, { name: erdData?.engine && !isDefaultTemplateErd ? erdData.engine : "PostgreSQL", icon: "postgres", role: "Structured relational database" });
+    }
+  }
 
   const splitMobile = hasWebFrontend && mobileItems.length > 0;
   const splitExtension = extItems.length > 0;

@@ -2,6 +2,17 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [1.5.3] - 2026-12-16
+
+### Added
+- **Interactive Layer-by-Layer Phase 1B Consultation & Hosting Interview (`stage-1-planning.md`, `techstack-presets.md`):** Replaced upfront preset pitching with an educational layer-by-layer consultation across Frontend, Backend, API/Integration, Auth/Validation (+ Core API & RBAC Matrix), Database & Storage (explicitly evaluated against earlier chosen stack layers), and Hosting/Deployment targets (VPS + Docker, Homelab, Managed PaaS/Serverless, Shared Hosting/cPanel, Store/Desktop), followed by a mandatory **Architecture & Data Summary** confirmation checkpoint and explicit Track A (New) vs. Track B (Existing + Account/Auth guardrail) flows.
+- **Explicit ERD Engine Lock, Relation FK Auto-Sync & Strict Audits (`erd.mjs`, `crud.mjs`, `studio.mjs`):** Added `node studio.mjs erd set-engine --engine "<Engine|None>" --reason "..."`, automatic child column `fk`/`onDelete` mirroring in `erd add-relation`, and `--check --strict` enforcement rejecting placeholder `Not chosen yet` engines, non-`None` engines with zero tables, missing relation comments, and unsynced relation foreign keys.
+- **ADR Baseline Gate & `adr supersede` (`adr.mjs`, `gate.mjs`):** Added `node studio.mjs adr supersede --id <ADR-id> [--by <new-id>]` and updated Stage 2A Gate advisories so uncustomized `001-architecture-baseline.md` scaffolds still prompt for real stack/database/auth/hosting ADRs.
+- **Per-Stack Architecture Map Cards (`render-studio-ui.mjs`, `render-studio-styles.mjs`):** Upgraded `.wf-node` cards on `.studio/board.html` (`Architecture`) to display each chosen technology individually with its icon, name, and plain-language role alongside connection wires.
+
+### Changed
+- **PRD-Driven Tech Stack Detection & Cleanup (`techstack.mjs`):** Ordered PRD Chapter 6 updates before `techstack --sync` on New Projects, expanded word-boundary PRD detection across all 7 stack layers plus hosting targets (`Homelab`, `Coolify/Dokploy`, `VPS`, `Railway`, `Fly.io`, `cPanel`), handled `None` DB engines cleanly, and removed project-specific external API coupling.
+
 ## [1.5.2] - 2026-12-16
 
 ### Added

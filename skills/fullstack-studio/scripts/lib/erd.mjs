@@ -4,6 +4,9 @@ import { ERD_JSON_FILE, failExit, nowIso, printVisualCard, readJsonObjectSafe, r
 
 const VALID_CARDINALITIES = new Set(["1:1", "1:N", "M:N"]);
 const VALID_ON_DELETE = new Set(["CASCADE", "RESTRICT", "SET NULL", "NO ACTION"]);
+const PLACEHOLDER_ENGINE_RE = /^(not chosen|tbd|todo|placeholder|none yet)/i;
+const NO_DB_ENGINE_RE = /^(none|no database|no-db|n\/a|stateless|in-memory only)$/i;
+const PLACEHOLDER_REASON_RE = /^(discuss the rdbms choice|tbd|todo|placeholder)/i;
 
 function splitTopLevelCommas(text) {
   const parts = [];
@@ -463,11 +466,24 @@ export function auditErd(erdData) {
   const errors = [];
   const warnings = [];
 
-  if (!String(erd.engine || "").trim()) {
-    errors.push("Missing 'engine' in erd.json (e.g. PostgreSQL, MySQL, or SQLite).");
+  const engineStr = String(erd.engine || "").trim();
+  const reasonStr = String(erd.engineReason || "").trim();
+  const isNoDb = NO_DB_ENGINE_RE.test(engineStr);
+
+  if (!engineStr || PLACEHOLDER_ENGINE_RE.test(engineStr)) {
+    errors.push("Database engine is not chosen yet in erd.json (set an engine via 'erd set-engine --engine <Engine> --reason <Reason>', or use 'None' if no database is needed).");
   }
-  if (!String(erd.engineReason || "").trim()) {
-    warnings.push("Missing 'engineReason' explaining why this RDBMS fits the project.");
+  if (isNoDb) {
+    if (!reasonStr || PLACEHOLDER_REASON_RE.test(reasonStr)) {
+      errors.push("Database engine is 'None', so a concrete 'engineReason' is required explaining why no database is needed.");
+    }
+  } else {
+    if (!reasonStr || PLACEHOLDER_REASON_RE.test(reasonStr)) {
+      warnings.push("Missing concrete 'engineReason' explaining why this database fits the chosen stack.");
+    }
+    if (tables.length === 0) {
+      errors.push(`No tables defined in erd.json for engine '${engineStr || "unset"}'. Add tables with 'erd add-table' or run 'erd set-engine --engine None --reason ...' for database-free apps.`);
+    }
   }
 
   const seenIds = new Set();
@@ -608,6 +624,15 @@ export function auditErd(erdData) {
       const del = String(r.onDelete).trim().toUpperCase();
       if (!VALID_ON_DELETE.has(del)) {
         warnings.push(`Relation '${fromId} -> ${toId}' has unsupported onDelete '${r.onDelete}'.`);
+      }
+    }
+    if (!String(r?.comment || "").trim()) {
+      warnings.push(`Relation '${fromId} -> ${toId}' has no plain-language 'comment'.`);
+    }
+    if (fromTbl && toTbl && r?.toCol) {
+      const toColObj = (toTbl.columns || []).find((c) => c.name === r.toCol);
+      if (toColObj && !String(toColObj.fk || "").trim()) {
+        warnings.push(`Relation '${fromId}.${r.fromCol || "id"} -> ${toId}.${r.toCol}' is not mirrored on column '${toId}.${r.toCol}' (missing 'fk' property).`);
       }
     }
   }

@@ -238,7 +238,7 @@ function parseColumnSpec(spec, tableName) {
 }
 
 /**
- * CLI handler for `studio.mjs erd add-table` and `studio.mjs erd add-relation`.
+ * CLI handler for `studio.mjs erd set-engine`, `add-table`, and `add-relation`.
  */
 export function cmdErdMutate(paths, subcmd, flags, helpers) {
   const erdData = existsSync(paths.erdJson)
@@ -246,6 +246,31 @@ export function cmdErdMutate(paths, subcmd, flags, helpers) {
     : { updatedAt: nowIso(), engine: "PostgreSQL", engineReason: "Relational application data store", tables: [], relations: [] };
   if (!Array.isArray(erdData.tables)) erdData.tables = [];
   if (!Array.isArray(erdData.relations)) erdData.relations = [];
+
+  if (subcmd === "set-engine") {
+    const engine = typeof flags.engine === "string" ? flags.engine.trim() : "";
+    if (!engine) {
+      failExit('Usage: studio.mjs erd set-engine --engine "<Engine|None>" [--reason "<Why this database fits the chosen stack>"] [--json]');
+    }
+    const reasonRaw = typeof flags.reason === "string" && flags.reason.trim()
+      ? flags.reason.trim()
+      : (typeof flags["engine-reason"] === "string" && flags["engine-reason"].trim() ? flags["engine-reason"].trim() : "");
+    erdData.engine = engine;
+    if (reasonRaw) erdData.engineReason = reasonRaw;
+    erdData.updatedAt = nowIso();
+    writeFileAtomic(paths.erdJson, JSON.stringify(erdData, null, 2) + "\n");
+    if (typeof helpers.onChanged === "function") helpers.onChanged();
+
+    if (flags.json) {
+      console.log(JSON.stringify({ ok: true, engine: erdData.engine, engineReason: erdData.engineReason || "", totalTables: erdData.tables.length }, null, 2));
+      return;
+    }
+    printVisualCard("ERD ENGINE UPDATED", `${erdData.engine}`, [
+      `Reason  : ${erdData.engineReason || "(not set)"}`,
+      `Tables  : ${erdData.tables.length}`,
+    ]);
+    return;
+  }
 
   if (subcmd === "add-table") {
     const id = typeof flags.id === "string" && flags.id.trim()
@@ -315,6 +340,15 @@ export function cmdErdMutate(paths, subcmd, flags, helpers) {
     if (relIdx !== -1) erdData.relations[relIdx] = rel;
     else erdData.relations.push(rel);
 
+    const childTable = erdData.tables.find((t) => t.id === to || t.name === to);
+    const childCol = childTable && Array.isArray(childTable.columns)
+      ? childTable.columns.find((c) => c.name === toCol)
+      : null;
+    if (childCol) {
+      childCol.fk = `${from}.${fromCol}`;
+      if (onDelete) childCol.onDelete = onDelete;
+    }
+
     erdData.updatedAt = nowIso();
     writeFileAtomic(paths.erdJson, JSON.stringify(erdData, null, 2) + "\n");
     if (typeof helpers.onChanged === "function") helpers.onChanged();
@@ -330,5 +364,5 @@ export function cmdErdMutate(paths, subcmd, flags, helpers) {
     return;
   }
 
-  failExit(`Unknown erd subcommand '${subcmd}'. Use add-table or add-relation.`);
+  failExit(`Unknown erd subcommand '${subcmd}'. Use set-engine, add-table, or add-relation.`);
 }

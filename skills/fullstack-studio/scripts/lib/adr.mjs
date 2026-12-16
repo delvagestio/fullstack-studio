@@ -3,6 +3,14 @@ import { basename, join } from "node:path";
 import { failExit, nowIso, printVisualCard, writeFileAtomic } from "./common.mjs";
 
 const VALID_ADR_STATUSES = new Set(["Proposed", "Accepted", "Superseded", "Deprecated"]);
+const DEFAULT_BASELINE_TEXT = "Adopt the documented stack in techstack.json and relational schema in erd.json as the agreed architecture baseline.";
+
+/**
+ * Returns true if the record is still only the uncustomized baseline ADR scaffold.
+ */
+export function isDefaultBaselineAdr(record) {
+  return record?.file === "001-architecture-baseline.md" && String(record?.content || "").includes(DEFAULT_BASELINE_TEXT);
+}
 
 function slugifyTitle(text) {
   return String(text || "decision")
@@ -89,7 +97,7 @@ function writeAdrIndex(paths, records) {
 }
 
 /**
- * CLI handler for `studio.mjs adr [--init | add | list]`.
+ * CLI handler for `studio.mjs adr [--init | add | supersede | list]`.
  */
 export function cmdAdr(paths, subcmd, flags, helpers = {}) {
   mkdirSync(paths.adrDir, { recursive: true });
@@ -197,8 +205,47 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
     return;
   }
 
+  if (subcmd === "supersede") {
+    const idArg = typeof flags.id === "string" ? flags.id.trim() : "";
+    if (!idArg) {
+      failExit('Usage: studio.mjs adr supersede --id <ADR-001|001|filename> [--by <ADR-002>] [--json]');
+    }
+    const norm = idArg.toLowerCase();
+    const numMatch = norm.match(/^adr-0*(\d+)$/) || norm.match(/^0*(\d+)$/);
+    const targetNum = numMatch ? Number.parseInt(numMatch[1], 10) : null;
+    const match = existing.find((r) =>
+      r.id.toLowerCase() === norm
+      || r.file.toLowerCase() === norm
+      || (targetNum !== null && Number(r.num) === targetNum),
+    );
+    if (!match) {
+      failExit(`ADR '${idArg}' was not found in ${paths.dirName}/adr/.`);
+    }
+    const byArg = typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : "";
+    const nextStatus = byArg ? `Superseded by ${byArg}` : "Superseded";
+    const statusLineRe = /^([-*]\s*\*\*Status:\*\*)\s*[^\n\r]+/im;
+    const nextContent = statusLineRe.test(match.content)
+      ? match.content.replace(statusLineRe, `$1 ${nextStatus}`)
+      : `${match.content.trimEnd()}\n\n- **Status:** ${nextStatus}\n`;
+    writeFileAtomic(join(paths.adrDir, match.file), nextContent);
+    const updated = loadAdrDocs(paths).records;
+    writeAdrIndex(paths, updated);
+    if (typeof helpers.onChanged === "function") helpers.onChanged();
+    const updatedRec = updated.find((r) => r.file === match.file);
+    if (flags.json) {
+      console.log(JSON.stringify({ ok: true, adr: updatedRec, status: nextStatus, totalAdrs: updated.length }, null, 2));
+      return;
+    }
+    printVisualCard("ADR SUPERSEDED", `${match.id}: ${match.title}`, [
+      `Status : ${nextStatus}`,
+      `File   : ${paths.dirName}/adr/${match.file}`,
+      `Index  : ${paths.dirName}/ADR.md`,
+    ]);
+    return;
+  }
+
   if (subcmd && subcmd !== "list") {
-    failExit(`Unknown adr subcommand '${subcmd}'. Use --init, add, or list.`);
+    failExit(`Unknown adr subcommand '${subcmd}'. Use --init, add, supersede, or list.`);
   }
 
   const indexMd = writeAdrIndex(paths, existing);

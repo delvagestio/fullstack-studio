@@ -334,7 +334,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.5.2");
+    assert.equal(agManifest.version, "1.5.3");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -638,7 +638,7 @@ test("Dynamic Tech Stack topologies, real versions, techstack CLI, and Feature x
         react: "^19.0.0",
         "@capacitor/core": "^9.1.1",
         "@capacitor/local-notifications": "^9.0.0",
-        adhan: "^4.4.3",
+        stripe: "^17.0.0",
       },
       devDependencies: { vite: "^6.2.0", "openapi-typescript": "^7.13.0" },
     }), "utf8");
@@ -1019,6 +1019,7 @@ test("Workflow Wave 1 & 2: secret index guard, Stitch object map, fenced PRD, co
     runStudio(testDir, ["task", "add", "--ref", "billing/invoice-api", "--title", "Build invoice API", "--layer", "backend", "--files", "src/api.ts", "--json"]);
 
     // Composite PK + child before parent + table.id FK resolution + SQLite serial mapping
+    runStudio(testDir, ["erd", "set-engine", "--engine", "PostgreSQL", "--reason", "Transactional billing ledger with composite keys"]);
     runStudio(testDir, ["erd", "add-table", "--id", "order_items", "--name", "order_items", "--cols", "order_id:uuid:pk:fk=orders_tbl.id,item_id:serial:pk", "--comment", "Order line items"]);
     runStudio(testDir, ["erd", "add-table", "--id", "orders_tbl", "--name", "orders_tbl", "--cols", "id:uuid:pk,code:text:unique", "--comment", "Orders parent"]);
     runStudio(testDir, ["erd", "add-relation", "--from", "orders_tbl", "--to", "order_items", "--to-col", "order_id", "--cardinality", "1:N", "--on-delete", "CASCADE"]);
@@ -1231,6 +1232,7 @@ test("New vs Existing project mode detection, ERD/Design reverse-engineering, an
 
     // 3. Explicit --no-ui API/CLI service project skips DESIGN.md & Stitch gates
     runStudio(apiDir, ["init", "--name", "Worker CLI", "--no-ui"]);
+    runStudio(apiDir, ["erd", "set-engine", "--engine", "None", "--reason", "Stateless CLI worker without persistent relational database"]);
     runStudio(apiDir, ["feature", "add", "--id", "cli", "--name", "Worker CLI", "--phase", "1"]);
     runStudio(apiDir, ["task", "add", "--ref", "cli/run", "--title", "Run CLI job", "--layer", "backend"]);
     writeFileSync(join(apiDir, ".studio", "PRD.md"), readFileSync(join(existingDir, ".studio", "PRD.md"), "utf8").replace(/API Fix/g, "Worker CLI"), "utf8");
@@ -1369,6 +1371,7 @@ test("v1.5.1 Option A PRD quality checks: legacy compat, Open Questions strict g
     runStudio(dir, ["init", "--name", "LedgerOps", "--no-ui"]);
     runStudio(dir, ["epic", "add", "--id", "invoices", "--name", "Invoice Ledger", "--milestone", "1"]);
     runStudio(dir, ["subtask", "add", "--ref", "invoices/create-api", "--title", "Create invoice API", "--layer", "backend", "--files", "src/api/invoices.ts"]);
+    runStudio(dir, ["erd", "set-engine", "--engine", "PostgreSQL", "--reason", "Invoice ledger requires strict ACID relational integrity"]);
     runStudio(dir, ["erd", "add-table", "--name", "invoices", "--cols", "id:uuid:pk,total_cents:int", "--comment", "Customer invoices"]);
     runStudio(dir, ["erd", "add-table", "--name", "payments", "--cols", "id:uuid:pk,invoice_id:uuid:fk->invoices.id", "--comment", "Invoice payments"]);
     runStudio(dir, ["erd", "add-relation", "--from", "invoices", "--to", "payments", "--to-col", "invoice_id", "--cardinality", "1:N", "--comment", "Each invoice has many payments"]);
@@ -1519,6 +1522,7 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
       "- All tests and Gate 2A pass before Stitch prototyping.",
     ].join("\n");
     writeFileSync(join(dir, ".studio", "PRD.md"), prd, "utf8");
+    runStudio(dir, ["erd", "set-engine", "--engine", "PostgreSQL", "--reason", "Dispatch work orders require transactional relational storage"]);
     runStudio(dir, ["erd", "add-table", "--name", "jobs", "--cols", "id:uuid:pk,title:text", "--comment", "Dispatch work orders"]);
 
     // 1. design --init scaffolds new Section 1 fields and placeholder Section 8 screen line
@@ -1626,6 +1630,117 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
     const promptTpl = readFileSync(join(SKILL_DIR, "resources", "prompt-guide-template.md"), "utf8");
     assert.equal(/write DESIGN\.md first/i.test(promptTpl), false, "Stage 2A prompt guide must not tell the agent to draft DESIGN.md from scratch");
     assert.ok(promptTpl.includes("Stage 1 planning and DESIGN.md are approved"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("v1.5.3 Phase 1B overhaul: strict ERD engine/empty/relation checks, FK auto-sync, ADR supersede/baseline gate, PRD techstack detection, and per-stack board UI", () => {
+  const dir = makeTempDir("studio-phase1b-v153");
+  try {
+    runStudio(dir, ["init", "--name", "Homelab Ops", "--no-ui"]);
+
+    // 1. Fresh init ERD ("Not chosen yet", 0 tables) must FAIL erd --check --strict & gate 2a
+    const initErdErr = JSON.parse(runStudioExpectFail(dir, ["erd", "--check", "--strict", "--json"]));
+    assert.equal(initErdErr.ready, false);
+    assert.ok(initErdErr.errors.some((e) => e.includes("not chosen yet")));
+    assert.ok(initErdErr.errors.some((e) => e.includes("No tables defined")));
+
+    // 2. Database-free app (`erd set-engine --engine None --reason ...`) passes strict ERD check with 0 tables
+    runStudio(dir, ["erd", "set-engine", "--engine", "None", "--reason", "Static brand site with no persistent user database"]);
+    const noneErdOk = JSON.parse(runStudio(dir, ["erd", "--check", "--strict", "--json"]));
+    assert.equal(noneErdOk.ready, true);
+    assert.equal(noneErdOk.errors.length, 0);
+    assert.equal(noneErdOk.warnings.length, 0);
+
+    // 3. Switch back to PostgreSQL -> add-table + add-relation auto-syncs fk/onDelete onto child column
+    runStudio(dir, ["erd", "set-engine", "--engine", "PostgreSQL", "--reason", "PostgreSQL pairs cleanly with Drizzle ORM and Docker VPS hosting"]);
+    runStudio(dir, ["erd", "add-table", "--name", "nodes", "--cols", "id:uuid:pk,hostname:text:unique", "--comment", "Homelab server nodes"]);
+    runStudio(dir, ["erd", "add-table", "--name", "services", "--cols", "id:uuid:pk,node_id:uuid,title:text", "--comment", "Docker services running per node"]);
+    runStudio(dir, ["erd", "add-relation", "--from", "nodes", "--to", "services", "--to-col", "node_id", "--cardinality", "1:N", "--on-delete", "CASCADE", "--comment", "Each node hosts many services"]);
+
+    const syncedErdJson = JSON.parse(readFileSync(join(dir, ".studio", "erd.json"), "utf8"));
+    const nodeFkCol = syncedErdJson.tables.find((t) => t.name === "services").columns.find((c) => c.name === "node_id");
+    assert.equal(nodeFkCol.fk, "nodes.id");
+    assert.equal(nodeFkCol.onDelete, "CASCADE");
+    const relErdOk = JSON.parse(runStudio(dir, ["erd", "--check", "--strict", "--json"]));
+    assert.equal(relErdOk.ready, true);
+    assert.equal(relErdOk.warnings.length, 0);
+
+    // Unsynced relation lacking comment must fail --strict
+    syncedErdJson.relations[0].comment = "";
+    delete syncedErdJson.tables[1].columns[1].fk;
+    writeFileSync(join(dir, ".studio", "erd.json"), JSON.stringify(syncedErdJson, null, 2), "utf8");
+    const warnErd = JSON.parse(runStudioExpectFail(dir, ["erd", "--check", "--strict", "--json"]));
+    assert.ok(warnErd.warnings.some((w) => w.includes("no plain-language 'comment'")));
+    assert.ok(warnErd.warnings.some((w) => w.includes("not mirrored on column")));
+
+    // Restore clean ERD via add-relation
+    runStudio(dir, ["erd", "add-relation", "--from", "nodes", "--to", "services", "--to-col", "node_id", "--cardinality", "1:N", "--on-delete", "CASCADE", "--comment", "Each node hosts many services"]);
+
+    // 4. ADR baseline gate & adr supersede
+    runStudio(dir, ["epic", "add", "--id", "core", "--name", "Core Stack", "--milestone", "1"]);
+    runStudio(dir, ["subtask", "add", "--ref", "core/api", "--title", "Add API", "--layer", "backend", "--files", "src/api.ts"]);
+    runStudio(dir, ["adr", "--init"]);
+    const gateOnlyDefaultAdr = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--json"]));
+    assert.ok(gateOnlyDefaultAdr.targetGate.advisory.some((a) => a.includes("not only the default baseline template")));
+
+    runStudio(dir, ["adr", "add", "--title", "Host on Homelab Docker with Cloudflare Tunnel", "--decision", "Run Hono + PostgreSQL in Docker Compose on local mini PC."]);
+    const gateWithRealAdr = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--json"]));
+    assert.equal(gateWithRealAdr.targetGate.advisory.some((a) => a.includes("default baseline template")), false);
+
+    const supersedeRes = JSON.parse(runStudio(dir, ["adr", "supersede", "--id", "ADR-001", "--by", "ADR-002", "--json"]));
+    assert.equal(supersedeRes.status, "Superseded by ADR-002");
+    assert.ok(readFileSync(join(dir, ".studio", "ADR.md"), "utf8").includes("Superseded by ADR-002"));
+
+    // 5. PRD-driven Tech Stack detection (zero package.json) + no MyQuran leak + per-stack board UI
+    const prdWithCh6 = [
+      "# PRD — Homelab Ops",
+      "## 1. Executive Summary & Business Goals",
+      "- Monitor Homelab Docker containers from any browser cleanly.",
+      "## 2. Target Users, Personas & Roles",
+      "- Self-hoster admin.",
+      "## 3. Scope, Business Rules & Non-Goals",
+      "- **Explicit Non-Goals (Out of Scope for This Cycle):** Multi-tenant billing deferred.",
+      "## 4. Functional Requirements & User Flows",
+      "- List nodes and container health.",
+      "- [ ] GET /api/nodes returns HTTP 200 within 150ms",
+      "## 5. UX Direction & Visual Design (DESIGN.md -> Stitch)",
+      "- Clean diagnostic table view.",
+      "## 6. Technical Architecture, Data Model & Security",
+      "- **Frontend:** Next.js + Tailwind CSS + TypeScript.",
+      "- **Backend:** Node.js + Hono API server.",
+      "- **Database & ORM:** PostgreSQL + Drizzle ORM + Redis cache.",
+      "- **API & Integration:** REST OpenAPI + TanStack Query.",
+      "- **Auth & Validation:** Better Auth + HttpOnly session + Zod.",
+      "- **Testing & Hosting:** Vitest + Playwright; Homelab Docker + Cloudflare Tunnel.",
+      "- **Non-Functional Requirements (Measurable):**",
+      "  - Performance: p95 GET /api/nodes under 150ms.",
+      "## 7. Release Milestones, Testing & Risks",
+      "- Automated smoke suite before release.",
+    ].join("\n");
+    writeFileSync(join(dir, ".studio", "PRD.md"), prdWithCh6, "utf8");
+    runStudio(dir, ["techstack", "--sync"]);
+
+    const tsSynced = JSON.parse(readFileSync(join(dir, ".studio", "techstack.json"), "utf8"));
+    const tsNames = tsSynced.layers.flatMap((l) => l.items.map((i) => i.name));
+    assert.ok(tsNames.includes("Next.js") && tsNames.includes("Hono Server") && tsNames.includes("Drizzle ORM"));
+    assert.ok(tsNames.includes("Better Auth") && tsNames.includes("Homelab / Self-Hosted"));
+    assert.equal(tsNames.some((n) => /myquran|kemenag/i.test(n)), false);
+
+    runStudio(dir, ["board"]);
+    const boardHtml = readFileSync(join(dir, ".studio", "board.html"), "utf8");
+    assert.ok(boardHtml.includes("wf-stack-list") && boardHtml.includes("wf-stack-role"));
+
+    // 6. Phase 1B docs assert layer-by-layer consultation & Hosting options & Ch.6 before techstack --sync
+    const stage1Doc = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
+    const presetsDoc = readFileSync(join(SKILL_DIR, "resources", "techstack-presets.md"), "utf8");
+    assert.ok(stage1Doc.includes("Architecture & Data Summary Confirmation"));
+    assert.ok(stage1Doc.includes("Homelab") && stage1Doc.includes("VPS + Docker") && stage1Doc.includes("Managed PaaS"));
+    assert.ok(stage1Doc.includes("2. **Sync PRD Chapter 6 First:**") && stage1Doc.includes("3. **Per-Stack Architecture Map"));
+    assert.ok(stage1Doc.indexOf("2. **Sync PRD Chapter 6 First:**") < stage1Doc.indexOf("3. **Per-Stack Architecture Map"));
+    assert.ok(presetsDoc.includes("Step-by-Step 7-Layer Interactive Consultation Guide"));
+    assert.equal(presetsDoc.includes("PRD Stage 1.3"), false);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

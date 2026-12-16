@@ -1422,8 +1422,14 @@ ${renderStudioStyles()}
           const noteTxt = notes["techstack:" + l.id] ? notes["techstack:" + l.id].text : "";
           const nc = getTechLayerColorVar(l.id);
           const leadIcon = (l.items && l.items[0] && l.items[0].icon) ? l.items[0].icon : "default";
-          const pillsHtml = (l.items || []).map((it) =>
-            '<span class="wf-pill" title="' + esc(it.role || "") + '">' + techIcon(it.icon) + '<span>' + esc(it.name) + '</span></span>'
+          const stackRowsHtml = (l.items || []).map((it) =>
+            '<div class="wf-stack-row">' +
+              '<div class="wf-stack-icon">' + techIcon(it.icon) + '</div>' +
+              '<div class="wf-stack-info">' +
+                '<div class="wf-stack-name">' + esc(it.name) + '</div>' +
+                (it.role ? '<div class="wf-stack-role">' + esc(it.role) + '</div>' : '') +
+              '</div>' +
+            '</div>'
           ).join("");
 
           return '<article class="wf-node' + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '" style="--nc:' + esc(nc) + ';" data-drag-id="ts:' + esc(l.id) + '" data-ts-layer="' + esc(l.id) + '" aria-label="Architecture layer: ' + esc(l.title) + '. Press Enter for details">' +
@@ -1433,7 +1439,7 @@ ${renderStudioStyles()}
               '<div class="wf-icon-box">' + techIcon(leadIcon) + '</div>' +
               '<div><div class="wf-sub">' + esc(l.subtitle || "Architecture Layer") + '</div><div class="wf-title">' + esc(l.title) + '</div></div>' +
             '</div>' +
-            '<div class="wf-pills">' + pillsHtml + '</div>' +
+            '<div class="wf-stack-list">' + stackRowsHtml + '</div>' +
             (l.description ? '<div class="wf-explain">' + esc(l.description) + '</div>' : '') +
             (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 44)) + '</div>' : '') +
           '</article>';

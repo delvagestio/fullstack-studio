@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { isDefaultBaselineAdr } from "./adr.mjs";
 import { printVisualCard, readOptionalJson } from "./common.mjs";
 
 function countLayer(tasks, layerName) {
@@ -25,7 +26,8 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   const designSync = extras?.designSync || { missingScreens: [] };
   const erdCheck = extras?.erdCheck || { ready: false, errors: ["ERD check unavailable"] };
   const wikiPagesCount = Array.isArray(extras?.wikiPages) ? extras.wikiPages.length : 0;
-  const adrCount = Array.isArray(extras?.adrDocs?.records) ? extras.adrDocs.records.length : 0;
+  const adrRecords = Array.isArray(extras?.adrDocs?.records) ? extras.adrDocs.records : [];
+  const realAdrCount = adrRecords.filter((r) => !isDefaultBaselineAdr(r)).length;
   const indexProgress = extras?.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 };
 
   const proto = countLayer(tasks, "prototype");
@@ -72,8 +74,8 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
       gate2aAdvisory.push(adv);
     }
   }
-  if (adrCount === 0) {
-    gate2aAdvisory.push("Run studio.mjs adr --init to record key Architecture Decision Records (ADRs).");
+  if (realAdrCount === 0) {
+    gate2aAdvisory.push("Record real Architecture Decision Records (stack, database, auth, hosting) via studio.mjs adr add (not only the default baseline template).");
   }
   if (!hasTechstackLayers) {
     gate2aAdvisory.push("Run studio.mjs techstack --sync (or fill .studio/techstack.json) so the 7-layer Architecture diagram is populated.");
