@@ -6,6 +6,7 @@ import {
   nowIso,
   printVisualCard,
   readOptionalJson,
+  withTasksLock,
   writeFileAtomic,
 } from "./common.mjs";
 import { normalizeRoleId } from "./agents.mjs";
@@ -34,43 +35,47 @@ export function cmdFeature(paths, subcmd, flags, helpers) {
   if (subcmd !== "add") {
     failExit('Usage: studio.mjs epic add --id <slug> --name "<Name>" [--milestone <n>] [--stories "a,b"] [--desc "..."] [--json]');
   }
-  const data = helpers.readTasks(paths);
-  const id = typeof flags.id === "string" ? flags.id.trim() : "";
-  const name = typeof flags.name === "string" ? flags.name.trim() : "";
-  if (!id || !name) {
-    failExit("Both --id and --name are required to add an Epic.");
-  }
-  if (!Array.isArray(data.features)) data.features = [];
-  if (data.features.some((f) => f.id === id)) {
-    failExit(`Epic '${id}' already exists in ${paths.dirName}/tasks.json.`);
-  }
+  const lock = helpers.withTasksLock || withTasksLock;
+  const feature = lock(paths, () => {
+    const data = helpers.readTasks(paths);
+    const id = typeof flags.id === "string" ? flags.id.trim() : "";
+    const name = typeof flags.name === "string" ? flags.name.trim() : "";
+    if (!id || !name) {
+      failExit("Both --id and --name are required to add an Epic.");
+    }
+    if (!Array.isArray(data.features)) data.features = [];
+    if (data.features.some((f) => f.id === id)) {
+      failExit(`Epic '${id}' already exists in ${paths.dirName}/tasks.json.`);
+    }
 
-  const rawMilestone = flags.milestone ?? flags.phase ?? "1";
-  const phase = Math.max(1, Number.parseInt(String(rawMilestone), 10) || 1);
-  const subFeatures = parsePipeList(flags.stories ?? flags.sub);
-  const feature = {
-    id,
-    name,
-    phase,
-    ...(typeof flags.desc === "string" && flags.desc.trim() ? { description: flags.desc.trim() } : {}),
-    subFeatures,
-    stories: subFeatures.map((title, idx) => ({
-      id: `${id}-story-${idx + 1}`,
-      title,
-      userStory: title,
-      acceptanceCriteria: [],
-    })),
-  };
-  data.features.push(feature);
-  helpers.saveTasks(paths, data);
+    const rawMilestone = flags.milestone ?? flags.phase ?? "1";
+    const phase = Math.max(1, Number.parseInt(String(rawMilestone), 10) || 1);
+    const subFeatures = parsePipeList(flags.stories ?? flags.sub);
+    const entry = {
+      id,
+      name,
+      phase,
+      ...(typeof flags.desc === "string" && flags.desc.trim() ? { description: flags.desc.trim() } : {}),
+      subFeatures,
+      stories: subFeatures.map((title, idx) => ({
+        id: `${id}-story-${idx + 1}`,
+        title,
+        userStory: title,
+        acceptanceCriteria: [],
+      })),
+    };
+    data.features.push(entry);
+    helpers.saveTasks(paths, data);
+    return { entry, totalEpics: data.features.length, subFeatures };
+  });
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, epic: feature, feature, totalEpics: data.features.length, totalFeatures: data.features.length }, null, 2));
+    console.log(JSON.stringify({ ok: true, epic: feature.entry, feature: feature.entry, totalEpics: feature.totalEpics, totalFeatures: feature.totalEpics }, null, 2));
     return;
   }
-  printVisualCard("EPIC ADDED", `${feature.id}: ${feature.name}`, [
-    `Milestone    : Milestone ${feature.phase}`,
-    `User Stories : ${subFeatures.length > 0 ? subFeatures.join(", ") : "(none)"}`,
+  printVisualCard("EPIC ADDED", `${feature.entry.id}: ${feature.entry.name}`, [
+    `Milestone    : Milestone ${feature.entry.phase}`,
+    `User Stories : ${feature.subFeatures.length > 0 ? feature.subFeatures.join(", ") : "(none)"}`,
   ]);
 }
 
@@ -83,55 +88,59 @@ export function cmdStory(paths, subcmd, flags, helpers) {
   if (subcmd !== "add") {
     failExit('Usage: studio.mjs story add --epic <id> --title "<Title>" [--as "<role>"] [--want "<action>"] [--so "<benefit>"] [--ac "c1|c2"] [--json]');
   }
-  const data = helpers.readTasks(paths);
-  const epicId = String(flags.epic ?? flags.feature ?? "").trim();
-  const title = typeof flags.title === "string" ? flags.title.trim() : "";
-  if (!epicId || !title) {
-    failExit("Both --epic and --title are required to add a User Story.");
-  }
-  const epic = (data.features ?? []).find((f) => f.id === epicId);
-  if (!epic) {
-    failExit(`Epic '${epicId}' does not exist. Create it first with: studio.mjs epic add`);
-  }
-  if (!Array.isArray(epic.subFeatures)) epic.subFeatures = [];
-  if (!Array.isArray(epic.stories)) epic.stories = [];
+  const lock = helpers.withTasksLock || withTasksLock;
+  const saved = lock(paths, () => {
+    const data = helpers.readTasks(paths);
+    const epicId = String(flags.epic ?? flags.feature ?? "").trim();
+    const title = typeof flags.title === "string" ? flags.title.trim() : "";
+    if (!epicId || !title) {
+      failExit("Both --epic and --title are required to add a User Story.");
+    }
+    const epic = (data.features ?? []).find((f) => f.id === epicId);
+    if (!epic) {
+      failExit(`Epic '${epicId}' does not exist. Create it first with: studio.mjs epic add`);
+    }
+    if (!Array.isArray(epic.subFeatures)) epic.subFeatures = [];
+    if (!Array.isArray(epic.stories)) epic.stories = [];
 
-  const slug = String(flags.id || title)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48) || `story-${epic.stories.length + 1}`;
-  if (epic.stories.some((s) => s.id === slug)) {
-    failExit(`User Story '${slug}' already exists in Epic '${epicId}'.`);
-  }
+    const slug = String(flags.id || title)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || `story-${epic.stories.length + 1}`;
+    if (epic.stories.some((s) => s.id === slug)) {
+      failExit(`User Story '${slug}' already exists in Epic '${epicId}'.`);
+    }
 
-  const asRole = typeof flags.as === "string" ? flags.as.trim() : "";
-  const wantAction = typeof flags.want === "string" ? flags.want.trim() : "";
-  const soBenefit = typeof flags.so === "string" ? flags.so.trim() : "";
-  const userStory = typeof flags.statement === "string" && flags.statement.trim()
-    ? flags.statement.trim()
-    : (asRole || wantAction || soBenefit)
-      ? `As a ${asRole || "user"}, I want ${wantAction || title}, so that ${soBenefit || "the goal is achieved"}.`
-      : title;
-  const acceptanceCriteria = parsePipeList(flags.ac);
-  const storyObj = {
-    id: slug,
-    title,
-    userStory,
-    acceptanceCriteria: acceptanceCriteria.length > 0 ? acceptanceCriteria : [`${title} behavior verified by automated tests`],
-  };
+    const asRole = typeof flags.as === "string" ? flags.as.trim() : "";
+    const wantAction = typeof flags.want === "string" ? flags.want.trim() : "";
+    const soBenefit = typeof flags.so === "string" ? flags.so.trim() : "";
+    const userStory = typeof flags.statement === "string" && flags.statement.trim()
+      ? flags.statement.trim()
+      : (asRole || wantAction || soBenefit)
+        ? `As a ${asRole || "user"}, I want ${wantAction || title}, so that ${soBenefit || "the goal is achieved"}.`
+        : title;
+    const acceptanceCriteria = parsePipeList(flags.ac);
+    const storyObj = {
+      id: slug,
+      title,
+      userStory,
+      acceptanceCriteria: acceptanceCriteria.length > 0 ? acceptanceCriteria : [`${title} behavior verified by automated tests`],
+    };
 
-  epic.stories.push(storyObj);
-  if (!epic.subFeatures.includes(title)) epic.subFeatures.push(title);
-  helpers.saveTasks(paths, data);
+    epic.stories.push(storyObj);
+    if (!epic.subFeatures.includes(title)) epic.subFeatures.push(title);
+    helpers.saveTasks(paths, data);
+    return { epicId, storyObj, totalStories: epic.stories.length };
+  });
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, epicId, story: storyObj, totalStories: epic.stories.length }, null, 2));
+    console.log(JSON.stringify({ ok: true, epicId: saved.epicId, story: saved.storyObj, totalStories: saved.totalStories }, null, 2));
     return;
   }
-  printVisualCard("USER STORY ADDED", `${epicId} / ${storyObj.title}`, [
-    `Statement : ${storyObj.userStory}`,
-    `Criteria  : ${storyObj.acceptanceCriteria.length} acceptance criterion(a)`,
+  printVisualCard("USER STORY ADDED", `${saved.epicId} / ${saved.storyObj.title}`, [
+    `Statement : ${saved.storyObj.userStory}`,
+    `Criteria  : ${saved.storyObj.acceptanceCriteria.length} acceptance criterion(a)`,
   ]);
 }
 
@@ -142,76 +151,80 @@ export function cmdTask(paths, subcmd, flags, helpers) {
   if (subcmd !== "add") {
     failExit('Usage: studio.mjs subtask add --ref <epic/slug> --title "<Title>" [--epic <id>] [--story "<story>"] [--milestone <n>] [--layer <layer>] [--kind feature|revision|foundation] [--files "a,b"] [--deps "x,y"] [--ac "c1|c2"] [--role <specialist>] [--exclusive] [--json]');
   }
-  const data = helpers.readTasks(paths);
-  const ref = typeof flags.ref === "string" ? flags.ref.trim() : "";
-  const title = typeof flags.title === "string" ? flags.title.trim() : "";
-  if (!ref || !title) {
-    failExit("Both --ref and --title are required to add a Sub-task.");
-  }
+  const lock = helpers.withTasksLock || withTasksLock;
+  const saved = lock(paths, () => {
+    const data = helpers.readTasks(paths);
+    const ref = typeof flags.ref === "string" ? flags.ref.trim() : "";
+    const title = typeof flags.title === "string" ? flags.title.trim() : "";
+    if (!ref || !title) {
+      failExit("Both --ref and --title are required to add a Sub-task.");
+    }
 
-  const inferredFeature = ref.includes("/") ? ref.split("/")[0].trim() : "";
-  const rawEpic = flags.epic ?? flags.feature ?? "";
-  const featureId = (typeof rawEpic === "string" && rawEpic.trim()) ? rawEpic.trim() : inferredFeature;
-  const featureObj = (data.features ?? []).find((f) => f.id === featureId);
-  if (!featureObj) {
-    failExit(`Epic '${featureId || "(missing)"}' does not exist. Create it first with: studio.mjs epic add`);
-  }
-  if (!Array.isArray(data.tasks)) data.tasks = [];
-  if (data.tasks.some((t) => t.ref === ref)) {
-    failExit(`Sub-task '${ref}' already exists in ${paths.dirName}/tasks.json.`);
-  }
+    const inferredFeature = ref.includes("/") ? ref.split("/")[0].trim() : "";
+    const rawEpic = flags.epic ?? flags.feature ?? "";
+    const featureId = (typeof rawEpic === "string" && rawEpic.trim()) ? rawEpic.trim() : inferredFeature;
+    const featureObj = (data.features ?? []).find((f) => f.id === featureId);
+    if (!featureObj) {
+      failExit(`Epic '${featureId || "(missing)"}' does not exist. Create it first with: studio.mjs epic add`);
+    }
+    if (!Array.isArray(data.tasks)) data.tasks = [];
+    if (data.tasks.some((t) => t.ref === ref)) {
+      failExit(`Sub-task '${ref}' already exists in ${paths.dirName}/tasks.json.`);
+    }
 
-  const layer = typeof flags.layer === "string" && flags.layer.trim() ? flags.layer.trim().toLowerCase() : "frontend";
-  if (!LAYER_ORDER.includes(layer)) {
-    failExit(`Invalid --layer '${layer}'. Allowed: ${LAYER_ORDER.join(", ")}`);
-  }
-  const rawKind = typeof flags.kind === "string" ? flags.kind.trim().toLowerCase() : "feature";
-  const kind = rawKind === "revision" ? "revision" : rawKind === "foundation" ? "foundation" : "feature";
-  const rawMilestone = flags.milestone ?? flags.phase ?? featureObj.phase ?? "1";
-  const phase = Math.max(1, Number.parseInt(String(rawMilestone), 10) || 1);
+    const layer = typeof flags.layer === "string" && flags.layer.trim() ? flags.layer.trim().toLowerCase() : "frontend";
+    if (!LAYER_ORDER.includes(layer)) {
+      failExit(`Invalid --layer '${layer}'. Allowed: ${LAYER_ORDER.join(", ")}`);
+    }
+    const rawKind = typeof flags.kind === "string" ? flags.kind.trim().toLowerCase() : "feature";
+    const kind = rawKind === "revision" ? "revision" : rawKind === "foundation" ? "foundation" : "feature";
+    const rawMilestone = flags.milestone ?? flags.phase ?? featureObj.phase ?? "1";
+    const phase = Math.max(1, Number.parseInt(String(rawMilestone), 10) || 1);
 
-  const siblings = data.tasks.filter((t) => (t.phase ?? 1) === phase && t.layer === layer && t.feature === featureId);
-  const maxPos = siblings.reduce((m, t) => Math.max(m, Number(t.position) || 0), 0);
-  const position = Number.isInteger(Number(flags.position)) && Number(flags.position) > 0
-    ? Number(flags.position)
-    : maxPos + 1;
+    const siblings = data.tasks.filter((t) => (t.phase ?? 1) === phase && t.layer === layer && t.feature === featureId);
+    const maxPos = siblings.reduce((m, t) => Math.max(m, Number(t.position) || 0), 0);
+    const position = Number.isInteger(Number(flags.position)) && Number(flags.position) > 0
+      ? Number(flags.position)
+      : maxPos + 1;
 
-  const files = parseListFlag(flags.files);
-  const dependsOn = parseListFlag(flags.deps);
-  const ac = parsePipeList(flags.ac);
-  const role = typeof flags.role === "string" && flags.role.trim() ? normalizeRoleId(flags.role.trim()) : undefined;
-  const story = typeof flags.story === "string" && flags.story.trim() ? flags.story.trim() : undefined;
+    const files = parseListFlag(flags.files);
+    const dependsOn = parseListFlag(flags.deps);
+    const ac = parsePipeList(flags.ac);
+    const role = typeof flags.role === "string" && flags.role.trim() ? normalizeRoleId(flags.role.trim()) : undefined;
+    const story = typeof flags.story === "string" && flags.story.trim() ? flags.story.trim() : undefined;
 
-  const task = {
-    ref,
-    title,
-    ...(typeof flags.desc === "string" && flags.desc.trim() ? { description: flags.desc.trim() } : {}),
-    feature: featureId,
-    ...(story ? { story } : {}),
-    phase,
-    layer,
-    kind,
-    position,
-    status: "todo",
-    ...(role ? { role } : {}),
-    ...(flags.exclusive ? { exclusive: true } : {}),
-    ...(files.length > 0 ? { files } : {}),
-    ...(dependsOn.length > 0 ? { dependsOn } : {}),
-    acceptanceCriteria: ac.length > 0 ? ac : ["Verify implemented behavior and automated tests"],
-    log: [],
-  };
+    const task = {
+      ref,
+      title,
+      ...(typeof flags.desc === "string" && flags.desc.trim() ? { description: flags.desc.trim() } : {}),
+      feature: featureId,
+      ...(story ? { story } : {}),
+      phase,
+      layer,
+      kind,
+      position,
+      status: "todo",
+      ...(role ? { role } : {}),
+      ...(flags.exclusive ? { exclusive: true } : {}),
+      ...(files.length > 0 ? { files } : {}),
+      ...(dependsOn.length > 0 ? { dependsOn } : {}),
+      acceptanceCriteria: ac.length > 0 ? ac : ["Verify implemented behavior and automated tests"],
+      log: [],
+    };
 
-  data.tasks.push(task);
-  helpers.saveTasks(paths, data);
+    data.tasks.push(task);
+    helpers.saveTasks(paths, data);
+    return { task, totalTasks: data.tasks.length, files, story };
+  });
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, subtask: task, task, totalSubtasks: data.tasks.length, totalTasks: data.tasks.length }, null, 2));
+    console.log(JSON.stringify({ ok: true, subtask: saved.task, task: saved.task, totalSubtasks: saved.totalTasks, totalTasks: saved.totalTasks }, null, 2));
     return;
   }
-  printVisualCard("SUB-TASK ADDED", `${task.ref}: ${task.title}`, [
-    `Epic      : ${task.feature} | Milestone ${task.phase} | Layer ${task.layer}`,
-    `Kind      : ${task.kind} | Position ${task.position}${story ? ` | Story: ${story}` : ""}`,
-    ...(files.length > 0 ? [`Files     : ${files.join(", ")}`] : []),
+  printVisualCard("SUB-TASK ADDED", `${saved.task.ref}: ${saved.task.title}`, [
+    `Epic      : ${saved.task.feature} | Milestone ${saved.task.phase} | Layer ${saved.task.layer}`,
+    `Kind      : ${saved.task.kind} | Position ${saved.task.position}${saved.story ? ` | Story: ${saved.story}` : ""}`,
+    ...(saved.files.length > 0 ? [`Files     : ${saved.files.join(", ")}`] : []),
   ]);
 }
 

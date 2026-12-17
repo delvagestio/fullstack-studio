@@ -6,6 +6,7 @@ import {
   nowIso,
   printVisualCard,
   readOptionalJson,
+  withFileLock,
   writeFileAtomic,
 } from "./common.mjs";
 
@@ -59,7 +60,7 @@ function appendUnique(arr, items, normalize = false) {
  */
 export function defaultScopeData(projectName = "App") {
   return {
-    version: 1,
+    version: 2,
     updatedAt: nowIso(),
     project: projectName,
     inScope: [],
@@ -88,6 +89,7 @@ export function loadScope(paths) {
   return {
     ...defaultScopeData(loaded.project || basename(paths.root)),
     ...loaded,
+    version: typeof loaded.version === "number" ? loaded.version : 1,
     inScope: Array.isArray(loaded.inScope) ? loaded.inScope : [],
     outOfScope: Array.isArray(loaded.outOfScope) ? loaded.outOfScope : [],
     nonGoals: Array.isArray(loaded.nonGoals) ? loaded.nonGoals : [],
@@ -119,6 +121,14 @@ export function renderScopeMarkdown(paths, scopeData) {
   lines.push(`| Non-Goals | ${s.nonGoals.length ? s.nonGoals.join("; ") : "_None recorded_"} |`);
   lines.push(`| Allowed Edit Paths | ${s.allowedPaths.length ? s.allowedPaths.map((p) => `\`${p}\``).join(", ") : "_Any non-protected path_"} |`);
   lines.push(`| Read-Only Paths | ${s.readOnlyPaths.length ? s.readOnlyPaths.map((p) => `\`${p}\``).join(", ") : "_None_"} |`);
+  const activeCrUnlocks = [...new Set(
+    (s.changeRequests || [])
+      .filter((cr) => cr.status === "approved")
+      .flatMap((cr) => (Array.isArray(cr.paths) ? cr.paths : []))
+      .map(normalizeScopeEntry)
+      .filter(Boolean),
+  )];
+  lines.push(`| Active CR Unlocks | ${activeCrUnlocks.length ? activeCrUnlocks.map((p) => `\`${p}\``).join(", ") : "_None_"} |`);
   lines.push(`| Forbidden Actions | ${s.forbiddenActions.length ? s.forbiddenActions.join("; ") : "_None_"} |`);
   lines.push(`| Approved Dependencies | ${s.approvedDependencies.length ? s.approvedDependencies.map((d) => `\`${d}\``).join(", ") : "_None recorded_"} |`);
   lines.push(`| Data Boundaries | ${s.dataBoundaries.length ? s.dataBoundaries.join("; ") : "_Zero PII in logs/memory_"} |`);
@@ -204,79 +214,102 @@ export function checkScopeAccess(scopeData, targetFiles = []) {
   };
 }
 
+function mutateScopeLocked(paths, fn) {
+  return withFileLock(join(paths.dir, ".scope.lock"), fn);
+}
+
 /**
- * CLI handler for `studio.mjs scope [--init [--protect-existing] [--force]] [--show] [--add-* ...] [--json]`.
+ * CLI handler for `studio.mjs scope [--init [--protect-existing] [--force]] [--show] [--add-* ...] [--remove-readonly|--remove-allowed ...] [--json]`.
  */
 export function cmdScope(paths, subcmd, flags, helpers = {}) {
   const tasksData = typeof helpers.readTasksSafe === "function" ? helpers.readTasksSafe(paths) : null;
   const projectName = tasksData?.project || basename(paths.root);
-  let scopeData = loadScope(paths);
   const hasMutationFlag = [
     "init", "protect-existing", "add-in-scope", "add-out-of-scope", "add-non-goal",
-    "add-allowed", "add-readonly", "remove-readonly", "add-forbidden", "add-dep", "add-data-boundary",
+    "add-allowed", "remove-allowed", "add-readonly", "remove-readonly", "add-forbidden", "add-dep", "add-data-boundary",
   ].some((k) => Boolean(flags[k]));
 
-  if (!scopeData || (flags.init && flags.force)) {
-    if (!hasMutationFlag && subcmd !== "init") {
-      if (flags.json) {
-        console.log(JSON.stringify({ exists: false, scope: null }, null, 2));
-        return;
+  const runMutation = () => {
+    let scopeData = loadScope(paths);
+    if (!scopeData || (flags.init && flags.force)) {
+      if (!hasMutationFlag && subcmd !== "init") {
+        return { exists: false, mutated: false, scopeData: null };
       }
-      printVisualCard("SCOPE CONTRACT NOT INITIALIZED", `${paths.dirName}/scope.json`, [
-        "Run: node studio.mjs scope --init [--protect-existing]",
-      ]);
+      scopeData = defaultScopeData(projectName);
+    }
+
+    let mutated = Boolean(flags.init || subcmd === "init" || !existsSync(paths.scopeJson));
+
+    if (flags["protect-existing"]) {
+      const detected = detectBrownfieldReadOnlyPaths(paths);
+      if (appendUnique(scopeData.readOnlyPaths, detected, true) > 0) mutated = true;
+    }
+    if (typeof flags["add-in-scope"] === "string") {
+      if (appendUnique(scopeData.inScope, parseCsvList(flags["add-in-scope"])) > 0) mutated = true;
+    }
+    if (typeof flags["add-out-of-scope"] === "string") {
+      if (appendUnique(scopeData.outOfScope, parseCsvList(flags["add-out-of-scope"])) > 0) mutated = true;
+    }
+    if (typeof flags["add-non-goal"] === "string") {
+      if (appendUnique(scopeData.nonGoals, parseCsvList(flags["add-non-goal"])) > 0) mutated = true;
+    }
+    if (typeof flags["add-allowed"] === "string") {
+      if (appendUnique(scopeData.allowedPaths, parseCsvList(flags["add-allowed"]), true) > 0) mutated = true;
+    }
+    if (typeof flags["remove-allowed"] === "string") {
+      const toRemove = new Set(parseCsvList(flags["remove-allowed"]).map(normalizeScopeEntry));
+      const before = scopeData.allowedPaths.length;
+      scopeData.allowedPaths = scopeData.allowedPaths.filter((p) => !toRemove.has(normalizeScopeEntry(p)));
+      if (scopeData.allowedPaths.length !== before) mutated = true;
+    }
+    if (typeof flags["add-readonly"] === "string") {
+      if (appendUnique(scopeData.readOnlyPaths, parseCsvList(flags["add-readonly"]), true) > 0) mutated = true;
+    }
+    if (typeof flags["remove-readonly"] === "string") {
+      const toRemove = new Set(parseCsvList(flags["remove-readonly"]).map(normalizeScopeEntry));
+      const before = scopeData.readOnlyPaths.length;
+      scopeData.readOnlyPaths = scopeData.readOnlyPaths.filter((p) => !toRemove.has(normalizeScopeEntry(p)));
+      if (scopeData.readOnlyPaths.length !== before) mutated = true;
+    }
+    if (typeof flags["add-forbidden"] === "string") {
+      if (appendUnique(scopeData.forbiddenActions, parseCsvList(flags["add-forbidden"])) > 0) mutated = true;
+    }
+    if (typeof flags["add-dep"] === "string") {
+      if (appendUnique(scopeData.approvedDependencies, parseCsvList(flags["add-dep"])) > 0) mutated = true;
+    }
+    if (typeof flags["add-data-boundary"] === "string") {
+      if (appendUnique(scopeData.dataBoundaries, parseCsvList(flags["add-data-boundary"])) > 0) mutated = true;
+    }
+
+    if (mutated) {
+      scopeData = saveScope(paths, scopeData);
+    }
+    return { exists: true, mutated, scopeData };
+  };
+
+  const result = (hasMutationFlag || subcmd === "init")
+    ? mutateScopeLocked(paths, runMutation)
+    : runMutation();
+
+  if (!result.exists) {
+    if (flags.json) {
+      console.log(JSON.stringify({ exists: false, scope: null }, null, 2));
       return;
     }
-    scopeData = defaultScopeData(projectName);
+    printVisualCard("SCOPE CONTRACT NOT INITIALIZED", `${paths.dirName}/scope.json`, [
+      "Run: node studio.mjs scope --init [--protect-existing]",
+    ]);
+    return;
   }
 
-  let mutated = Boolean(flags.init || subcmd === "init" || !existsSync(paths.scopeJson));
-
-  if (flags["protect-existing"]) {
-    const detected = detectBrownfieldReadOnlyPaths(paths);
-    if (appendUnique(scopeData.readOnlyPaths, detected, true) > 0) mutated = true;
-  }
-  if (typeof flags["add-in-scope"] === "string") {
-    if (appendUnique(scopeData.inScope, parseCsvList(flags["add-in-scope"])) > 0) mutated = true;
-  }
-  if (typeof flags["add-out-of-scope"] === "string") {
-    if (appendUnique(scopeData.outOfScope, parseCsvList(flags["add-out-of-scope"])) > 0) mutated = true;
-  }
-  if (typeof flags["add-non-goal"] === "string") {
-    if (appendUnique(scopeData.nonGoals, parseCsvList(flags["add-non-goal"])) > 0) mutated = true;
-  }
-  if (typeof flags["add-allowed"] === "string") {
-    if (appendUnique(scopeData.allowedPaths, parseCsvList(flags["add-allowed"]), true) > 0) mutated = true;
-  }
-  if (typeof flags["add-readonly"] === "string") {
-    if (appendUnique(scopeData.readOnlyPaths, parseCsvList(flags["add-readonly"]), true) > 0) mutated = true;
-  }
-  if (typeof flags["remove-readonly"] === "string") {
-    const toRemove = new Set(parseCsvList(flags["remove-readonly"]).map(normalizeScopeEntry));
-    const before = scopeData.readOnlyPaths.length;
-    scopeData.readOnlyPaths = scopeData.readOnlyPaths.filter((p) => !toRemove.has(normalizeScopeEntry(p)));
-    if (scopeData.readOnlyPaths.length !== before) mutated = true;
-  }
-  if (typeof flags["add-forbidden"] === "string") {
-    if (appendUnique(scopeData.forbiddenActions, parseCsvList(flags["add-forbidden"])) > 0) mutated = true;
-  }
-  if (typeof flags["add-dep"] === "string") {
-    if (appendUnique(scopeData.approvedDependencies, parseCsvList(flags["add-dep"])) > 0) mutated = true;
-  }
-  if (typeof flags["add-data-boundary"] === "string") {
-    if (appendUnique(scopeData.dataBoundaries, parseCsvList(flags["add-data-boundary"])) > 0) mutated = true;
-  }
-
-  if (mutated) {
-    scopeData = saveScope(paths, scopeData);
-    if (typeof helpers.onChanged === "function") helpers.onChanged();
-  }
+  if (result.mutated && typeof helpers.onChanged === "function") helpers.onChanged();
+  const scopeData = result.scopeData;
 
   if (flags.json) {
     console.log(JSON.stringify({ ok: true, exists: true, scope: scopeData }, null, 2));
     return;
   }
-  printVisualCard(mutated ? "SCOPE CONTRACT UPDATED" : "SCOPE CONTRACT", `${paths.dirName}/scope.json`, [
+  printVisualCard(result.mutated ? "SCOPE CONTRACT UPDATED" : "SCOPE CONTRACT", `${paths.dirName}/scope.json`, [
     `In Scope     : ${scopeData.inScope.length} item(s)`,
     `Read-Only    : ${scopeData.readOnlyPaths.length ? scopeData.readOnlyPaths.join(", ") : "(none)"}`,
     `Allowed      : ${scopeData.allowedPaths.length ? scopeData.allowedPaths.join(", ") : "(any non-protected)"}`,
@@ -295,14 +328,61 @@ function nextCrId(changeRequests = []) {
   return `CR-${String(maxNum + 1).padStart(2, "0")}`;
 }
 
-function unlockCrPathsInScope(scopeData, crPaths = []) {
-  if (!Array.isArray(crPaths) || crPaths.length === 0) return;
-  scopeData.readOnlyPaths = (scopeData.readOnlyPaths || []).filter(
-    (ro) => !crPaths.some((cp) => normalizeScopeEntry(cp) === normalizeScopeEntry(ro)),
-  );
-  if (Array.isArray(scopeData.allowedPaths) && scopeData.allowedPaths.length > 0) {
-    appendUnique(scopeData.allowedPaths, crPaths, true);
+function recoverLegacyScopeOnReject(paths, scopeData, cr, wasApproved) {
+  const restoredRules = [];
+  const legacyDiagnostics = [];
+  const isLegacyApproval = wasApproved && !cr.preservedBaseRules && (scopeData.version || 1) < 2;
+  if (!isLegacyApproval) {
+    return { restoredRules, legacyDiagnostics };
   }
+
+  const crPaths = (Array.isArray(cr.paths) ? cr.paths : []).map(normalizeScopeEntry).filter(Boolean);
+  if (crPaths.length === 0) {
+    return { restoredRules, legacyDiagnostics };
+  }
+
+  const otherApprovedPaths = (scopeData.changeRequests || [])
+    .filter((other) => other !== cr && other.status === "approved")
+    .flatMap((other) => (Array.isArray(other.paths) ? other.paths : []))
+    .map(normalizeScopeEntry)
+    .filter(Boolean);
+  const brownfieldOnDisk = new Set(detectBrownfieldReadOnlyPaths(paths).map(normalizeScopeEntry));
+
+  for (const p of crPaths) {
+    const matchedBrownfield = [...brownfieldOnDisk].find((b) => pathMatchesRule(p, b));
+    const alreadyInReadOnly = (scopeData.readOnlyPaths || []).some((r) => pathMatchesRule(p, r));
+
+    if (matchedBrownfield && !alreadyInReadOnly) {
+      const restoreTarget = normalizeScopeEntry(p) === matchedBrownfield ? matchedBrownfield : p;
+      appendUnique(scopeData.readOnlyPaths, [restoreTarget], true);
+      if (Array.isArray(scopeData.allowedPaths) && scopeData.allowedPaths.length > 0) {
+        scopeData.allowedPaths = scopeData.allowedPaths.filter((a) => normalizeScopeEntry(a) !== restoreTarget);
+      }
+      restoredRules.push({
+        path: restoreTarget,
+        action: "restored-readonly",
+        reason: `Matched existing brownfield protected directory '${matchedBrownfield}' on disk.`,
+      });
+      continue;
+    }
+
+    const stillCoveredByOtherCr = otherApprovedPaths.some((r) => pathMatchesRule(p, r));
+    if (!stillCoveredByOtherCr && checkScopeAccess(scopeData, [p]).allowed) {
+      const remediation = [
+        `node studio.mjs scope --add-readonly "${p}"`,
+        ...(Array.isArray(scopeData.allowedPaths) && scopeData.allowedPaths.some((a) => normalizeScopeEntry(a) === p)
+          ? [`node studio.mjs scope --remove-allowed "${p}"`]
+          : []),
+      ];
+      legacyDiagnostics.push({
+        path: p,
+        reason: `Legacy approval in scope.json v1 may have removed the original protection rule for '${p}', so the exact base rule cannot be inferred safely.`,
+        remediation,
+      });
+    }
+  }
+
+  return { restoredRules, legacyDiagnostics };
 }
 
 /**
@@ -311,7 +391,7 @@ function unlockCrPathsInScope(scopeData, crPaths = []) {
 export function cmdCr(paths, subcmd, flags, helpers = {}) {
   const action = (subcmd || (flags.list ? "list" : "list")).toLowerCase();
   const tasksData = typeof helpers.readTasksSafe === "function" ? helpers.readTasksSafe(paths) : null;
-  let scopeData = loadScope(paths) || defaultScopeData(tasksData?.project || basename(paths.root));
+  const defaultProject = tasksData?.project || basename(paths.root);
 
   if (action === "add") {
     const title = typeof flags.title === "string" ? flags.title.trim() : "";
@@ -320,21 +400,26 @@ export function cmdCr(paths, subcmd, flags, helpers = {}) {
       failExit('Usage: studio.mjs cr add --title "<Title>" --reason "<Reason>" [--paths "a,b"] [--approve [--by "<name>"]] [--json]');
     }
     const crPaths = parseCsvList(flags.paths).map(normalizeScopeEntry).filter(Boolean);
-    const id = nextCrId(scopeData.changeRequests);
     const approved = Boolean(flags.approve);
     const approvedBy = typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : "user";
-    const entry = {
-      id,
-      title,
-      reason,
-      paths: crPaths,
-      status: approved ? "approved" : "pending",
-      createdAt: nowIso(),
-      ...(approved ? { approvedAt: nowIso(), approvedBy } : {}),
-    };
-    scopeData.changeRequests.push(entry);
-    if (approved) unlockCrPathsInScope(scopeData, crPaths);
-    scopeData = saveScope(paths, scopeData);
+
+    const { entry, scopeData } = mutateScopeLocked(paths, () => {
+      const cur = loadScope(paths) || defaultScopeData(defaultProject);
+      const id = nextCrId(cur.changeRequests);
+      const nextEntry = {
+        id,
+        title,
+        reason,
+        paths: crPaths,
+        status: approved ? "approved" : "pending",
+        preservedBaseRules: true,
+        createdAt: nowIso(),
+        ...(approved ? { approvedAt: nowIso(), approvedBy } : {}),
+      };
+      cur.changeRequests.push(nextEntry);
+      const saved = saveScope(paths, cur);
+      return { entry: nextEntry, scopeData: saved };
+    });
     if (typeof helpers.onChanged === "function") helpers.onChanged();
 
     if (flags.json) {
@@ -352,13 +437,19 @@ export function cmdCr(paths, subcmd, flags, helpers = {}) {
   if (action === "approve") {
     const id = typeof flags.id === "string" ? flags.id.trim().toUpperCase() : "";
     if (!id) failExit('Usage: studio.mjs cr approve --id <CR-01> [--by "<name>"] [--json]');
-    const cr = scopeData.changeRequests.find((c) => String(c.id).toUpperCase() === id);
-    if (!cr) failExit(`Change Request '${id}' was not found in ${paths.dirName}/scope.json.`);
-    cr.status = "approved";
-    cr.approvedAt = nowIso();
-    cr.approvedBy = typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : "user";
-    unlockCrPathsInScope(scopeData, cr.paths || []);
-    scopeData = saveScope(paths, scopeData);
+    const approvedBy = typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : "user";
+
+    const { cr, scopeData } = mutateScopeLocked(paths, () => {
+      const cur = loadScope(paths) || defaultScopeData(defaultProject);
+      const target = cur.changeRequests.find((c) => String(c.id).toUpperCase() === id);
+      if (!target) failExit(`Change Request '${id}' was not found in ${paths.dirName}/scope.json.`);
+      target.status = "approved";
+      target.preservedBaseRules = true;
+      target.approvedAt = nowIso();
+      target.approvedBy = approvedBy;
+      const saved = saveScope(paths, cur);
+      return { cr: target, scopeData: saved };
+    });
     if (typeof helpers.onChanged === "function") helpers.onChanged();
 
     if (flags.json) {
@@ -375,26 +466,40 @@ export function cmdCr(paths, subcmd, flags, helpers = {}) {
   if (action === "reject") {
     const id = typeof flags.id === "string" ? flags.id.trim().toUpperCase() : "";
     if (!id) failExit('Usage: studio.mjs cr reject --id <CR-01> [--reason "<why>"] [--json]');
-    const cr = scopeData.changeRequests.find((c) => String(c.id).toUpperCase() === id);
-    if (!cr) failExit(`Change Request '${id}' was not found in ${paths.dirName}/scope.json.`);
-    cr.status = "rejected";
-    cr.rejectedAt = nowIso();
-    if (typeof flags.reason === "string" && flags.reason.trim()) {
-      cr.rejectedReason = flags.reason.trim();
-    }
-    scopeData = saveScope(paths, scopeData);
+    const rejectReason = typeof flags.reason === "string" && flags.reason.trim() ? flags.reason.trim() : "";
+
+    const { cr, scopeData, restoredRules, legacyDiagnostics } = mutateScopeLocked(paths, () => {
+      const cur = loadScope(paths) || defaultScopeData(defaultProject);
+      const target = cur.changeRequests.find((c) => String(c.id).toUpperCase() === id);
+      if (!target) failExit(`Change Request '${id}' was not found in ${paths.dirName}/scope.json.`);
+      const wasApproved = target.status === "approved" || Boolean(target.approvedAt);
+      const recovery = recoverLegacyScopeOnReject(paths, cur, target, wasApproved);
+      target.status = "rejected";
+      target.rejectedAt = nowIso();
+      if (rejectReason) {
+        target.rejectedReason = rejectReason;
+      }
+      const saved = saveScope(paths, cur);
+      return { cr: target, scopeData: saved, ...recovery };
+    });
     if (typeof helpers.onChanged === "function") helpers.onChanged();
 
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, changeRequest: cr, scope: scopeData }, null, 2));
+      console.log(JSON.stringify({ ok: true, changeRequest: cr, restoredRules, legacyDiagnostics, scope: scopeData }, null, 2));
       return;
     }
     printVisualCard("CHANGE REQUEST REJECTED", `${cr.id}: ${cr.title}`, [
-      `Reason : ${cr.rejectedReason || "Rejected by user"}`,
+      `Reason   : ${cr.rejectedReason || "Rejected by user"}`,
+      ...restoredRules.map((r) => `Restored : ${r.path} -> readOnlyPaths (${r.reason})`),
+      ...legacyDiagnostics.flatMap((d) => [
+        `Warning  : ${d.reason}`,
+        `Fix      : ${d.remediation.join(" && ")}`,
+      ]),
     ]);
     return;
   }
 
+  const scopeData = loadScope(paths) || defaultScopeData(defaultProject);
   if (flags.json) {
     console.log(JSON.stringify({ total: scopeData.changeRequests.length, changeRequests: scopeData.changeRequests }, null, 2));
     return;

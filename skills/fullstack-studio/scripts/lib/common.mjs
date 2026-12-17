@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import http from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,7 +109,27 @@ export function getPaths(cwd = process.cwd(), preferInit = false) {
   };
 }
 
+const ACTIVE_PROCESS_LOCKS = new Set();
+
+export function releaseHeldLocks() {
+  for (const lockPath of [...ACTIVE_PROCESS_LOCKS]) {
+    ACTIVE_PROCESS_LOCKS.delete(lockPath);
+    try {
+      if (existsSync(lockPath)) unlinkSync(lockPath);
+    } catch {}
+  }
+}
+
+process.once("exit", releaseHeldLocks);
+
+const SLEEP_ARRAY = new Int32Array(new SharedArrayBuffer(4));
+
+function sleepSync(ms) {
+  Atomics.wait(SLEEP_ARRAY, 0, 0, Math.max(1, Math.floor(ms)));
+}
+
 export function failExit(msg) {
+  releaseHeldLocks();
   console.error(`Error: ${msg}`);
   process.exit(1);
 }
@@ -131,12 +151,15 @@ export function writeFileAtomic(filePath, content) {
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   try {
     writeFileSync(tmpPath, content, "utf8");
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 5; attempt++) {
       try {
         renameSync(tmpPath, filePath);
         return;
       } catch (err) {
-        if ((err?.code === "EPERM" || err?.code === "EBUSY") && attempt < 2) continue;
+        if ((err?.code === "EPERM" || err?.code === "EBUSY" || err?.code === "EACCES") && attempt < 4) {
+          sleepSync(20 * (attempt + 1));
+          continue;
+        }
         break;
       }
     }
@@ -146,6 +169,76 @@ export function writeFileAtomic(filePath, content) {
       if (existsSync(tmpPath)) unlinkSync(tmpPath);
     } catch {}
   }
+}
+
+/**
+ * Acquires an exclusive cross-process file lock around read-validate-mutate-save sections.
+ */
+export function withFileLock(lockPath, fn, options = {}) {
+  const absLock = resolve(lockPath);
+  if (ACTIVE_PROCESS_LOCKS.has(absLock)) {
+    return fn();
+  }
+
+  const envTimeout = Number(process.env.FULLSTACK_STUDIO_LOCK_TIMEOUT_MS);
+  const timeoutMs = Number.isFinite(Number(options.timeoutMs))
+    ? Number(options.timeoutMs)
+    : (Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 15000);
+  const staleMs = Number.isFinite(Number(options.staleMs)) ? Number(options.staleMs) : 30000;
+  const deadline = Date.now() + timeoutMs;
+
+  mkdirSync(dirname(absLock), { recursive: true });
+  while (true) {
+    try {
+      const fd = openSync(absLock, "wx");
+      try {
+        writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }) + "\n");
+      } finally {
+        closeSync(fd);
+      }
+      ACTIVE_PROCESS_LOCKS.add(absLock);
+      break;
+    } catch (err) {
+      if (err?.code !== "EEXIST") throw err;
+      let clearedStale = false;
+      try {
+        const raw = readFileSync(absLock, "utf8");
+        let meta = null;
+        try { meta = JSON.parse(raw); } catch {}
+        let mtimeMs = 0;
+        try { mtimeMs = statSync(absLock).mtimeMs; } catch {}
+        const ownerDead = Boolean(meta?.pid && !isPidAlive(Number(meta.pid)));
+        const expired = mtimeMs > 0 && (Date.now() - mtimeMs > staleMs);
+        if (ownerDead || expired) {
+          unlinkSync(absLock);
+          clearedStale = true;
+        }
+      } catch (inspectErr) {
+        if (inspectErr?.code === "ENOENT") clearedStale = true;
+      }
+      if (clearedStale) continue;
+      if (Date.now() >= deadline) {
+        failExit(`Timed out waiting for lock ${absLock} after ${timeoutMs}ms.`);
+      }
+      sleepSync(15 + Math.floor(Math.random() * 25));
+    }
+  }
+
+  try {
+    return fn();
+  } finally {
+    ACTIVE_PROCESS_LOCKS.delete(absLock);
+    try {
+      if (existsSync(absLock)) unlinkSync(absLock);
+    } catch {}
+  }
+}
+
+/**
+ * Acquires the exclusive workspace lock protecting .studio/tasks.json (and legacy .kanban/tasks.json).
+ */
+export function withTasksLock(paths, fn, options = {}) {
+  return withFileLock(join(paths.dir, ".tasks.lock"), fn, options);
 }
 
 export function readOptionalJson(filePath, fallback) {

@@ -334,7 +334,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "2.0.1");
+    assert.equal(agManifest.version, "2.0.2");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -975,7 +975,13 @@ test("Universal 1-command installer (scripts/install.mjs) installs all detected 
     assert.ok(existsSync(join(fakeHome, ".claude", "skills", "fullstack-studio", "SKILL.md")));
 
     const codexMarket = JSON.parse(readFileSync(join(fakeHome, ".agents", "plugins", "marketplace.json"), "utf8"));
-    assert.ok(codexMarket.plugins.some((p) => p.name === "fullstack-studio" && p.source?.source === "local"));
+    const codexEntry = codexMarket.plugins.find((p) => p.name === "fullstack-studio");
+    assert.ok(codexEntry);
+    assert.equal(codexEntry.source?.source, "local");
+    assert.equal(codexEntry.source?.path, "./.codex/plugins/fullstack-studio");
+    assert.equal(codexEntry.policy?.installation, "AVAILABLE");
+    assert.equal(codexEntry.policy?.authentication, "ON_USE");
+    assert.equal(codexEntry.category, "Productivity");
 
     const claudeSettings = JSON.parse(readFileSync(join(fakeHome, ".claude", "settings.json"), "utf8"));
     assert.ok(claudeSettings.hooks?.SessionStart?.some((e) => JSON.stringify(e).includes("auto-watch-hook.mjs")));
@@ -1374,7 +1380,7 @@ test("Industry-standard terminology (epic, story, subtask, adr, context), DoD te
 
     runStudio(dir, [
       "complete", "billing/checkout-api",
-      "--test-cmd", "npm test -- billing",
+      "--test-cmd", "node -e \"console.log('4/4 billing checkout unit tests pass')\"",
       "--test-proof", "4/4 billing checkout unit tests pass",
     ]);
 
@@ -1393,6 +1399,8 @@ test("Industry-standard terminology (epic, story, subtask, adr, context), DoD te
 
     const taskDetail = JSON.parse(runStudio(dir, ["get", "billing/checkout-api", "--json"]));
     assert.equal(taskDetail.testProof.proof, "4/4 billing checkout unit tests pass");
+    assert.equal(taskDetail.testProof.source, "cli-executed");
+    assert.equal(taskDetail.testProof.exitCode, 0);
 
     // 5. Render board.html & verify unified canvas palette, zero n8n strings, ADR viewer, and standard labels
     runStudio(dir, ["board"]);

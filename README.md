@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.0.1-ff6d5a" alt="Version 2.0.1">
+  <img src="https://img.shields.io/badge/version-2.0.2-ff6d5a" alt="Version 2.0.2">
   <img src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=nodedotjs&logoColor=white" alt="Node.js 18 or newer">
   <img src="https://img.shields.io/badge/license-MIT-f0c000" alt="MIT license">
 </p>
@@ -46,7 +46,8 @@ AI agents write code fast, but long chats drift, skip planning and forget decisi
 - **Quality gates, consistency & convergence audits.** A task is only Done with test proof (Definition of Done); `audit --consistency` catches unresolved `[NEEDS CLARIFICATION]`/`[Fill:]` markers, unclosed Markdown fences, broken links, tracked `.env` files, and leaked secrets, while `audit --converge` verifies docs-to-code alignment before release.
 - **Reviewer-owned requirements quality, Web Launch & Post-Deploy Gate (`6B`).** Keep `RQ-01..RQ-06` human-reviewer owned (`--reviewer "<human-name>"`, never AI self-approved), verify `STRIDE`/`3-2-1-1-0`/`MFA` & `RTO`/`RPO` anchors in enterprise specs, and track `WL-01`..`WL-20`, pre-deploy hardening, and 0-error backup restore drills (`PD-01`..`PD-05`).
 - **Parallel specialist subagents.** Up to 4 independent tasks run at once with file-lock protection.
-- **Live board, no refresh.** Roadmap, Workflow, Architecture, ERD, Kanban, Governance, and Enterprise Specs stream to your browser in real time.
+- **Definition of Done verified by real CLI test runs.** Passing `--test-cmd` executes the command from the project root and marks a task Done only after exit code `0`, while `--test-proof` records reported evidence and `--skip-tests` strictly requires `--skip-reason`.
+- **Live board, no refresh.** Roadmap, Workflow, Architecture, ERD, Kanban, Governance, and Enterprise Specs stream to your browser in real time (`board.html`) with exclusive file locking preventing lost updates across parallel agents.
 - **Fresh-session Context Packs & Offline Handoffs.** Each task gets a compact brief with Scope Guard boundaries and the latest append-only `.studio/handoff.json` continuity record.
 - **Private by default.** Everything runs locally and offline. Secrets (`.env*`, keys) are never scanned or stored.
 
@@ -161,6 +162,26 @@ Installer flags: `--agent antigravity,claude,codex,cursor|all`, `--no-antislop`,
 
 Then open a project and ask your agent to use `/fullstack-studio`. Projects that already contain `.studio/` open the live board automatically at `http://127.0.0.1:4173` (or the next free port).
 
+### Try Locally in 60 Seconds
+
+Everything in the core workflow (CLI state, exclusive task locks, real `--test-cmd` execution, ERD/SQL export, Scope Guard, checklists, and `.studio/board.html`) runs **100% locally offline**. Internet access is only needed when installing companion skills (`npx skills add miqdadbadjuber/anti-slop`) or calling the remote Google Stitch MCP during Stage 2A UI prototyping.
+
+```bash
+# 1. Initialize a local sandbox workspace with sample ERD & tech stack templates
+mkdir demo-app && cd demo-app
+node <plugin>/skills/fullstack-studio/scripts/studio.mjs init --name "Demo App" --with-samples
+
+# 2. Add an Epic and a Sub-task, then render .studio/board.html
+node <plugin>/skills/fullstack-studio/scripts/studio.mjs epic add --id core --name "Core API" --milestone 1
+node <plugin>/skills/fullstack-studio/scripts/studio.mjs subtask add --ref core/health --title "Add health endpoint" --layer backend --files "src/health.js"
+node <plugin>/skills/fullstack-studio/scripts/studio.mjs board
+
+# 3. Inspect the queue, start work, and close with a real exit-0 CLI test run
+node <plugin>/skills/fullstack-studio/scripts/studio.mjs next
+node <plugin>/skills/fullstack-studio/scripts/studio.mjs start core/health
+node <plugin>/skills/fullstack-studio/scripts/studio.mjs complete core/health --test-cmd "node -e \"console.log('ok')\""
+```
+
 <details>
 <summary>Manual install per agent</summary>
 
@@ -201,7 +222,7 @@ Run from your project root: `node <plugin>/skills/fullstack-studio/scripts/studi
 | `handoff add --summary "..." --next "..."` | Save secret-checked offline session handoffs (`H-001`, ...) embedded in Context Packs |
 | `epic add` / `story add` / `subtask add` | Build the backlog |
 | `next --parallel` / `start <ref> --parallel --agent --role` | Dispatch tasks to specialist subagents (with Scope Guard enforcement) |
-| `complete <ref> --test-proof "..."` | Close a task with test evidence |
+| `complete <ref> --test-cmd "<cmd>"` / `--test-proof "..."` | Execute a real CLI test command (or record reported proof / `--skip-tests --skip-reason`) to close a task |
 | `gate --stage <id\|post-deploy> --strict` | Run a stage quality gate (including Post-Deploy 6B) |
 | `context <ref>` | Export a fresh-session Context Pack |
 | `watch --open` / `stop` | Start or stop the live board |

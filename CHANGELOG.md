@@ -2,6 +2,14 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.2] - 2026-12-17
+
+### Fixed & Changed
+- **Exclusive Cross-OS Locking for `tasks.json` & Outputs (`lib/common.mjs`, `lib/crud.mjs`, `lib/audit.mjs`, `studio.mjs`):** Added `withFileLock` / `withTasksLock` (`<studio|kanban>/.tasks.lock` with PID liveness and stale-lock recovery plus exit/fail cleanup) around all read-validate-mutate-save cycles (`init`, `epic`/`story`/`subtask`, `audit --create-tasks`, `start`, `complete`, `fail`, `retry`, `reset`, `signoff`, `board`) and switched Markdown/HTML renders (`writeBoard`, `writeRoadmap`, `writeErdMd`, `writeLessonsMd`, `board.html`) to `writeFileAtomic` so concurrent agents never lose task state or collide without rejection. Legacy `.kanban/` projects share the same lock path automatically via `paths.dir`.
+- **Non-Destructive Change Request Approvals & Legacy `scope.json` Recovery (`lib/scope.mjs`):** Stopped removing base `readOnlyPaths` or mutating `allowedPaths` when approving `CR-xx`; `checkScopeAccess()` evaluates base rules together with active `status === "approved"` CRs, so `cr reject` revokes access while respecting any other active CR on overlapping paths. For legacy `scope.json` (`v1`) approvals that previously removed base protection, `cr reject` safely restores matching brownfield `readOnlyPaths` present on disk (`restoredRules`) and emits clear `legacyDiagnostics` with exact `scope --add-readonly` / `scope --remove-allowed` fix commands when the original rule cannot be inferred safely.
+- **Real CLI Test Execution & Honest DoD (`studio.mjs`, `render-studio-ui.mjs`):** `complete --test-cmd "<cmd>"` now executes the command from the project root (`shell: true`) outside the task lock and transitions the sub-task to `done` only when `exitCode === 0` (preserving previous status and printing diagnostic output on non-zero exit, missing executable, or signal). `--test-proof` continues recording agent/user-reported proof (`source: "reported"`), `--skip-tests` now strictly enforces non-empty `--skip-reason` (`--force` bypass remains separate), and `board.html` distinguishes `Tests Executed`, `Proof Reported`, `Tests Skipped`, and untouched pre-v2.0.2 `Legacy Proof` records without retrofitting verification flags.
+- **Official Codex Marketplace Registration (`.agents/plugins/marketplace.json`, `scripts/install.mjs`):** Updated repository and user `~/.agents/plugins/marketplace.json` entries to use `./` (repo) and `./.codex/plugins/fullstack-studio` (installed user home) relative to the marketplace root, `policy: { installation: "AVAILABLE", authentication: "ON_USE" }`, and `category: "Productivity"`, upgrading existing `fullstack-studio` entries in place while preserving unrelated plugins.
+
 ## [2.0.1] - 2026-12-17
 
 ### Added

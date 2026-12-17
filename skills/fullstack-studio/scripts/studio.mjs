@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
@@ -32,6 +33,7 @@ import {
   TECHSTACK_JSON_FILE,
   VALID_STATUSES,
   WIKI_DIR,
+  withTasksLock,
   writeFileAtomic,
 } from "./lib/common.mjs";
 import { cmdAdr, loadAdrDocs } from "./lib/adr.mjs";
@@ -79,8 +81,11 @@ import {
 import { renderStudioHtml } from "./render-studio-ui.mjs";
 
 function syncBoardIfTasksExist(paths) {
-  const existing = readTasksSafe(paths);
-  if (existing) writeAllOutputs(paths, existing);
+  if (!existsSync(paths.tasks)) return;
+  withTasksLock(paths, () => {
+    const existing = readTasksSafe(paths);
+    if (existing) writeAllOutputs(paths, existing);
+  });
 }
 
 function normalizeStitchScreens(stitchMeta) {
@@ -405,7 +410,7 @@ function writeErdMd(paths, erdData) {
     }
     lines.push("");
   }
-  writeFileSync(paths.erdMd, lines.join("\n"), "utf8");
+  writeFileAtomic(paths.erdMd, lines.join("\n"));
 }
 
 function writeLessonsMd(paths, lessonsData) {
@@ -428,7 +433,7 @@ function writeLessonsMd(paths, lessonsData) {
       lines.push("");
     }
   }
-  writeFileSync(paths.lessonsMd, lines.join("\n"), "utf8");
+  writeFileAtomic(paths.lessonsMd, lines.join("\n"));
 }
 
 function buildLivePayload(paths, data, extras) {
@@ -478,7 +483,7 @@ function writeAllOutputs(paths, data) {
   const extras = loadWorkspaceExtras(paths, data);
   writeErdMd(paths, extras.erdData);
   writeLessonsMd(paths, extras.lessonsData);
-  writeFileSync(paths.boardHtml, renderStudioHtml(paths, data, extras), "utf8");
+  writeFileAtomic(paths.boardHtml, renderStudioHtml(paths, data, extras));
   return extras;
 }
 
@@ -688,7 +693,7 @@ function writeBoard(paths, data) {
     }
   }
 
-  writeFileSync(paths.board, lines.join("\n"), "utf8");
+  writeFileAtomic(paths.board, lines.join("\n"));
 }
 
 function writeRoadmap(paths, data) {
@@ -773,7 +778,7 @@ function writeRoadmap(paths, data) {
     lines.push("");
   }
 
-  writeFileSync(paths.roadmap, lines.join("\n"), "utf8");
+  writeFileAtomic(paths.roadmap, lines.join("\n"));
 }
 
 const EXISTING_CODE_MARKERS = [
@@ -932,28 +937,30 @@ function cmdInit(paths, flags) {
     saveScope(paths, existingScope);
   }
 
-  if (!existsSync(paths.tasks) || flags.force) {
-    const initial = {
-      version: 2,
-      project: projectName,
-      projectType: profile.projectType,
-      docProfile: profile.docProfile,
-      hasUi: profile.hasUi,
-      executionMode: "checkpoint",
-      createdAt: nowIso(),
-      updatedAt: nowIso(),
-      lastCompleted: null,
-      features: [],
-      tasks: [],
-    };
-    saveTasks(paths, initial);
-  } else {
-    const existing = readTasks(paths);
-    if (!existing.projectType) existing.projectType = profile.projectType;
-    if (!existing.docProfile) existing.docProfile = profile.docProfile;
-    if (existing.hasUi === undefined) existing.hasUi = profile.hasUi;
-    writeAllOutputs(paths, existing);
-  }
+  withTasksLock(paths, () => {
+    if (!existsSync(paths.tasks) || flags.force) {
+      const initial = {
+        version: 2,
+        project: projectName,
+        projectType: profile.projectType,
+        docProfile: profile.docProfile,
+        hasUi: profile.hasUi,
+        executionMode: "checkpoint",
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+        lastCompleted: null,
+        features: [],
+        tasks: [],
+      };
+      saveTasks(paths, initial);
+    } else {
+      const existing = readTasks(paths);
+      if (!existing.projectType) existing.projectType = profile.projectType;
+      if (!existing.docProfile) existing.docProfile = profile.docProfile;
+      if (existing.hasUi === undefined) existing.hasUi = profile.hasUi;
+      writeAllOutputs(paths, existing);
+    }
+  });
 
   printVisualCard("INIT", `Fullstack Studio ready in ${paths.dirName}/`, [
     `Mode      : ${profile.projectType} (${profile.projectType === "existing" ? "reverse-planning" : "greenfield"}) | Profile: ${profile.docProfile} | UI: ${profile.hasUi ? "enabled" : "disabled (API/CLI)"}`,
@@ -1449,66 +1456,101 @@ function cmdGet(paths, ref, flags) {
   }
 }
 
+function formatCommandTail(stdout = "", stderr = "", maxChars = 1200) {
+  const combined = [stderr, stdout]
+    .map((s) => String(s || "").trim())
+    .filter(Boolean)
+    .join("\n");
+  if (!combined) return "";
+  if (combined.length <= maxChars) return combined;
+  return `...${combined.slice(-maxChars)}`;
+}
+
+function runDoDTestCommand(cwd, cmd) {
+  const startedAt = Date.now();
+  const res = spawnSync(cmd, {
+    cwd,
+    shell: true,
+    encoding: "utf8",
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  const durationMs = Date.now() - startedAt;
+  const ok = !res.error && !res.signal && res.status === 0;
+  return {
+    ok,
+    exitCode: typeof res.status === "number" ? res.status : null,
+    signal: res.signal || null,
+    errorCode: res.error?.code || null,
+    errorMessage: res.error?.message || "",
+    durationMs,
+    outputTail: formatCommandTail(res.stdout, res.stderr),
+  };
+}
+
 function cmdStart(paths, ref, flags) {
   if (!ref) failExit("Usage: studio.mjs start <ref> [--parallel] [--agent \"<name>\"] [--role \"<specialist>\"]");
-  const data = readTasks(paths);
-  const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
-  if (activeTasks.length > 0 && !flags.force && !flags.parallel) {
-    failExit(`Task '${activeTasks[0].ref}' is still 'doing'. Complete it, fail it, or pass --parallel / --force.`);
-  }
-  const task = findTask(paths, data, ref);
-  if (task.status === "done") {
-    failExit(`Task '${ref}' is already 'done'. Use 'reset' first to repeat it.`);
-  }
-  const missingDeps = unmetDependencies(data, task);
-  if (missingDeps.length > 0 && !flags.force) {
-    failExit(`Task '${ref}' is locked — dependencies not done yet: ${missingDeps.join(", ")}`);
-  }
-
-  if (!flags.force) {
-    const scopeAccess = checkScopeAccess(loadScope(paths), task.files || []);
-    if (!scopeAccess.allowed) {
-      const detail = scopeAccess.violations.map((v) => `${v.file} (${v.rule}${v.matched ? `: ${v.matched}` : ""})`).join(", ");
-      const pathArgs = scopeAccess.violations.map((v) => v.file).join(",");
-      failExit(
-        `Scope Guard blocked task '${ref}' for protected path(s): ${detail}. `
-        + `Create & approve a Change Request first: node studio.mjs cr add --title "Allow edit for ${ref}" --reason "..." --paths "${pathArgs}" --approve (or pass --force).`,
-      );
+  const result = withTasksLock(paths, () => {
+    const data = readTasks(paths);
+    const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
+    if (activeTasks.length > 0 && !flags.force && !flags.parallel) {
+      failExit(`Task '${activeTasks[0].ref}' is still 'doing'. Complete it, fail it, or pass --parallel / --force.`);
     }
-  }
-
-  let collisionWarning = "";
-  if (flags.parallel && !flags.force && activeTasks.length > 0) {
-    const collision = checkFileCollision(activeTasks, task, {
-      allowUnspecifiedFiles: Boolean(flags["allow-unspecified-files"]),
-    });
-    if (collision.blocked) {
-      const filesDetail = collision.overlappingFiles?.length ? ` (${collision.overlappingFiles.join(", ")})` : "";
-      failExit(`Parallel file-lock conflict for '${ref}': ${collision.reason} with active task '${collision.conflictingRef}'${filesDetail}. Pass --force to override.`);
+    const task = findTask(paths, data, ref);
+    if (task.status === "done") {
+      failExit(`Task '${ref}' is already 'done'. Use 'reset' first to repeat it.`);
     }
-    if (collision.unspecifiedFiles) {
-      collisionWarning = collision.warning;
+    const missingDeps = unmetDependencies(data, task);
+    if (missingDeps.length > 0 && !flags.force) {
+      failExit(`Task '${ref}' is locked — dependencies not done yet: ${missingDeps.join(", ")}`);
     }
-  }
 
-  const roleId = typeof flags.role === "string" && flags.role.trim()
-    ? normalizeRoleId(flags.role.trim())
-    : (task.role ? normalizeRoleId(task.role) : inferSpecialistRole(task));
-  const roleMeta = getSpecialistMeta(roleId);
+    if (!flags.force) {
+      const scopeAccess = checkScopeAccess(loadScope(paths), task.files || []);
+      if (!scopeAccess.allowed) {
+        const detail = scopeAccess.violations.map((v) => `${v.file} (${v.rule}${v.matched ? `: ${v.matched}` : ""})`).join(", ");
+        const pathArgs = scopeAccess.violations.map((v) => v.file).join(",");
+        failExit(
+          `Scope Guard blocked task '${ref}' for protected path(s): ${detail}. `
+          + `Create & approve a Change Request first: node studio.mjs cr add --title "Allow edit for ${ref}" --reason "..." --paths "${pathArgs}" --approve (or pass --force).`,
+        );
+      }
+    }
 
-  const agentName = typeof flags.agent === "string" && flags.agent.trim()
-    ? flags.agent.trim()
-    : (flags.parallel ? `${roleId}-${activeTasks.length + 1}` : "main-agent");
-  task.status = "doing";
-  task.assignedTo = agentName;
-  task.role = roleId;
-  task.startedAt = nowIso();
-  if (!Array.isArray(task.log)) task.log = [];
-  task.log.push({ at: nowIso(), action: "start", note: `Task started by ${agentName} (${roleMeta.label})`, agent: agentName, role: roleId });
-  saveTasks(paths, data);
-  printVisualCard("IN PROGRESS", `${task.ref} — ${task.title}`, [
-    `Worker : ${agentName} · ${roleMeta.label} | Phase ${task.phase} | Layer: ${task.layer}`,
-    ...(collisionWarning ? [`Warning: ${collisionWarning}`] : []),
+    let collisionWarning = "";
+    if (flags.parallel && !flags.force && activeTasks.length > 0) {
+      const collision = checkFileCollision(activeTasks, task, {
+        allowUnspecifiedFiles: Boolean(flags["allow-unspecified-files"]),
+      });
+      if (collision.blocked) {
+        const filesDetail = collision.overlappingFiles?.length ? ` (${collision.overlappingFiles.join(", ")})` : "";
+        failExit(`Parallel file-lock conflict for '${ref}': ${collision.reason} with active task '${collision.conflictingRef}'${filesDetail}. Pass --force to override.`);
+      }
+      if (collision.unspecifiedFiles) {
+        collisionWarning = collision.warning;
+      }
+    }
+
+    const roleId = typeof flags.role === "string" && flags.role.trim()
+      ? normalizeRoleId(flags.role.trim())
+      : (task.role ? normalizeRoleId(task.role) : inferSpecialistRole(task));
+    const roleMeta = getSpecialistMeta(roleId);
+
+    const agentName = typeof flags.agent === "string" && flags.agent.trim()
+      ? flags.agent.trim()
+      : (flags.parallel ? `${roleId}-${activeTasks.length + 1}` : "main-agent");
+    task.status = "doing";
+    task.assignedTo = agentName;
+    task.role = roleId;
+    task.startedAt = nowIso();
+    if (!Array.isArray(task.log)) task.log = [];
+    task.log.push({ at: nowIso(), action: "start", note: `Task started by ${agentName} (${roleMeta.label})`, agent: agentName, role: roleId });
+    saveTasks(paths, data);
+    return { task, agentName, roleMeta, collisionWarning };
+  });
+
+  printVisualCard("IN PROGRESS", `${result.task.ref} — ${result.task.title}`, [
+    `Worker : ${result.agentName} · ${result.roleMeta.label} | Phase ${result.task.phase} | Layer: ${result.task.layer}`,
+    ...(result.collisionWarning ? [`Warning: ${result.collisionWarning}`] : []),
     `Visual : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
 }
@@ -1517,64 +1559,113 @@ const CODE_DOD_LAYERS = new Set(["frontend", "backend", "integration", "testing"
 
 function cmdComplete(paths, ref, flags) {
   if (!ref) failExit('Usage: studio.mjs complete <ref> [--test-proof "<summary>"] [--test-cmd "<cmd>"] [--skip-tests --skip-reason "<why>"] [--note "..."]');
-  const data = readTasks(paths);
-  const task = findTask(paths, data, ref);
 
   const testProof = typeof flags["test-proof"] === "string" ? flags["test-proof"].trim() : "";
   const testCmd = typeof flags["test-cmd"] === "string" ? flags["test-cmd"].trim() : "";
-  const skipTests = Boolean(flags["skip-tests"]) || Boolean(flags.force);
+  const explicitSkip = Boolean(flags["skip-tests"]);
+  const forceBypass = Boolean(flags.force);
   const skipReason = typeof flags["skip-reason"] === "string" ? flags["skip-reason"].trim() : "";
 
-  if (CODE_DOD_LAYERS.has(task.layer) && !testProof && !testCmd && !skipTests) {
+  if (explicitSkip && !skipReason) {
+    failExit('--skip-tests requires a non-empty --skip-reason "<why>" explaining why tests were skipped.');
+  }
+
+  // Validate task existence and DoD prerequisites before running any external test command
+  const snapshotData = readTasks(paths);
+  const snapshotTask = findTask(paths, snapshotData, ref);
+  if (CODE_DOD_LAYERS.has(snapshotTask.layer) && !testProof && !testCmd && !explicitSkip && !forceBypass) {
     failExit(
-      `Definition of Done requires unit/integration test verification for '${task.layer}' sub-task '${ref}'. `
+      `Definition of Done requires unit/integration test verification for '${snapshotTask.layer}' sub-task '${ref}'. `
       + `Pass --test-proof "<summary>" (or --test-cmd "<command>"), or pass --skip-tests --skip-reason "<why>".`,
     );
   }
 
-  task.status = "done";
-  task.completedAt = nowIso();
-  if (testProof || testCmd) {
-    task.testProof = {
-      ...(testCmd ? { cmd: testCmd } : {}),
-      proof: testProof || `Verified via ${testCmd}`,
-      verifiedAt: task.completedAt,
-    };
-    delete task.testsSkippedReason;
-  } else if (skipTests && CODE_DOD_LAYERS.has(task.layer)) {
-    task.testsSkippedReason = skipReason || "Bypassed via --skip-tests";
+  let runResult = null;
+  if (testCmd) {
+    runResult = runDoDTestCommand(paths.root, testCmd);
+    if (!runResult.ok) {
+      const reasonPart = runResult.errorMessage
+        ? `spawn error (${runResult.errorCode || "ERR"}): ${runResult.errorMessage}`
+        : runResult.signal
+          ? `terminated by signal ${runResult.signal}`
+          : `exited with code ${runResult.exitCode}`;
+      if (runResult.outputTail) {
+        console.error(`Test command output:\n${runResult.outputTail}`);
+      }
+      failExit(
+        `Definition of Done test command failed for '${ref}' (${reasonPart}): ${testCmd}. `
+        + `Task status was left unchanged ('${snapshotTask.status}'). Fix the test failure and retry complete.`,
+      );
+    }
   }
 
-  const proofSummary = task.testProof
-    ? `Tests: ${task.testProof.proof}`
-    : task.testsSkippedReason
-      ? `Tests skipped: ${task.testsSkippedReason}`
-      : "No code test required for this layer";
-  const note = typeof flags.note === "string" ? flags.note : "Sub-task completed and verified";
-  appendLog(task, "complete", `${note} (${proofSummary})`);
-  data.lastCompleted = {
-    ref: task.ref,
-    phase: task.phase,
-    layer: task.layer,
-    feature: task.feature,
-    at: task.completedAt,
-  };
-  saveTasks(paths, data);
-  const doneCount = data.tasks.filter((t) => t.status === "done").length;
-  printVisualCard("SUB-TASK DONE", `${task.ref}: ${task.title}`, [
-    `Progress: ${renderProgressBar(doneCount, data.tasks.length)}`,
-    `DoD     : ${proofSummary}`,
-    `Note    : ${note}`,
+  const saved = withTasksLock(paths, () => {
+    const data = readTasks(paths);
+    const task = findTask(paths, data, ref);
+    task.status = "done";
+    task.completedAt = nowIso();
+
+    if (runResult) {
+      task.testProof = {
+        source: "cli-executed",
+        verified: true,
+        cmd: testCmd,
+        exitCode: 0,
+        durationMs: runResult.durationMs,
+        proof: testProof || `Executed via CLI (exit 0): ${testCmd}`,
+        verifiedAt: task.completedAt,
+      };
+      delete task.testsSkippedReason;
+    } else if (testProof) {
+      task.testProof = {
+        source: "reported",
+        proof: testProof,
+        verifiedAt: task.completedAt,
+      };
+      delete task.testsSkippedReason;
+    } else if ((explicitSkip || forceBypass) && CODE_DOD_LAYERS.has(task.layer)) {
+      task.testsSkippedReason = skipReason || "Bypassed via --force";
+      delete task.testProof;
+    }
+
+    const proofSummary = task.testProof
+      ? (task.testProof.source === "cli-executed"
+        ? `CLI tests passed (exit 0): ${task.testProof.proof}`
+        : `Reported proof: ${task.testProof.proof}`)
+      : task.testsSkippedReason
+        ? `Tests skipped: ${task.testsSkippedReason}`
+        : "No code test required for this layer";
+    const note = typeof flags.note === "string" ? flags.note : "Sub-task completed and verified";
+    appendLog(task, "complete", `${note} (${proofSummary})`);
+    data.lastCompleted = {
+      ref: task.ref,
+      phase: task.phase,
+      layer: task.layer,
+      feature: task.feature,
+      at: task.completedAt,
+    };
+    saveTasks(paths, data);
+    const doneCount = data.tasks.filter((t) => t.status === "done").length;
+    return { task, doneCount, totalTasks: data.tasks.length, proofSummary, note };
+  });
+
+  printVisualCard("SUB-TASK DONE", `${saved.task.ref}: ${saved.task.title}`, [
+    `Progress: ${renderProgressBar(saved.doneCount, saved.totalTasks)}`,
+    `DoD     : ${saved.proofSummary}`,
+    `Note    : ${saved.note}`,
   ]);
 }
 
 function cmdFail(paths, ref, reason) {
   if (!ref || !reason) failExit('Usage: studio.mjs fail <ref> "<reason>"');
-  const data = readTasks(paths);
-  const task = findTask(paths, data, ref);
-  task.status = "failed";
-  appendLog(task, "fail", reason);
-  saveTasks(paths, data);
+  const task = withTasksLock(paths, () => {
+    const data = readTasks(paths);
+    const target = findTask(paths, data, ref);
+    target.status = "failed";
+    appendLog(target, "fail", reason);
+    saveTasks(paths, data);
+    return target;
+  });
   printVisualCard("TASK FAILED", `${task.ref} — ${task.title}`, [
     `Reason: ${reason}`,
     `Retry : node studio.mjs retry "${task.ref}" --note "Fix applied..."`,
@@ -1583,68 +1674,75 @@ function cmdFail(paths, ref, reason) {
 
 function cmdRetry(paths, ref, flags) {
   if (!ref) failExit('Usage: studio.mjs retry <ref> [--note "<fix>"] [--parallel] [--agent "<name>"] [--role "<specialist>"] [--force]');
-  const data = readTasks(paths);
-  const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
-  if (activeTasks.length > 0 && !flags.force && !flags.parallel) {
-    failExit(`Task '${activeTasks[0].ref}' is still 'doing'. Complete or fail it before retrying, or pass --parallel.`);
-  }
-  const task = findTask(paths, data, ref);
-  if (task.status === "done" && !flags.force) {
-    failExit(`Task '${ref}' is already 'done'. Use --force if you really want to repeat it.`);
-  }
-  if (!flags.force) {
-    const scopeAccess = checkScopeAccess(loadScope(paths), task.files || []);
-    if (!scopeAccess.allowed) {
-      const detail = scopeAccess.violations.map((v) => `${v.file} (${v.rule}${v.matched ? `: ${v.matched}` : ""})`).join(", ");
-      const pathArgs = scopeAccess.violations.map((v) => v.file).join(",");
-      failExit(
-        `Scope Guard blocked retry for '${ref}' on protected path(s): ${detail}. `
-        + `Create & approve a Change Request first: node studio.mjs cr add --title "Allow edit for ${ref}" --reason "..." --paths "${pathArgs}" --approve (or pass --force).`,
-      );
+  const result = withTasksLock(paths, () => {
+    const data = readTasks(paths);
+    const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
+    if (activeTasks.length > 0 && !flags.force && !flags.parallel) {
+      failExit(`Task '${activeTasks[0].ref}' is still 'doing'. Complete or fail it before retrying, or pass --parallel.`);
     }
-  }
-  if (flags.parallel && !flags.force && activeTasks.length > 0) {
-    const collision = checkFileCollision(activeTasks, task, {
-      allowUnspecifiedFiles: Boolean(flags["allow-unspecified-files"]),
-    });
-    if (collision.blocked) {
-      const filesDetail = collision.overlappingFiles?.length ? ` (${collision.overlappingFiles.join(", ")})` : "";
-      failExit(`Parallel file-lock conflict for '${ref}': ${collision.reason} with active task '${collision.conflictingRef}'${filesDetail}. Pass --force to override.`);
+    const task = findTask(paths, data, ref);
+    if (task.status === "done" && !flags.force) {
+      failExit(`Task '${ref}' is already 'done'. Use --force if you really want to repeat it.`);
     }
-  }
-  if (typeof flags.agent === "string" && flags.agent.trim()) {
-    task.assignedTo = flags.agent.trim();
-  }
-  const roleId = typeof flags.role === "string" && flags.role.trim()
-    ? normalizeRoleId(flags.role.trim())
-    : (task.role ? normalizeRoleId(task.role) : inferSpecialistRole(task));
-  task.role = roleId;
-  const roleMeta = getSpecialistMeta(roleId);
-  const note = typeof flags.note === "string" ? flags.note : "Retrying task after fixing the blocker";
-  task.status = "doing";
-  task.startedAt = nowIso();
-  if (!Array.isArray(task.log)) task.log = [];
-  task.log.push({ at: nowIso(), action: "retry", note, ...(task.assignedTo ? { agent: task.assignedTo } : {}), role: roleId });
-  saveTasks(paths, data);
-  printVisualCard("RETRY IN PROGRESS", `${task.ref} — ${task.title}`, [
-    `Worker : ${task.assignedTo || "main-agent"} · ${roleMeta.label}`,
-    `Fix    : ${note}`,
+    if (!flags.force) {
+      const scopeAccess = checkScopeAccess(loadScope(paths), task.files || []);
+      if (!scopeAccess.allowed) {
+        const detail = scopeAccess.violations.map((v) => `${v.file} (${v.rule}${v.matched ? `: ${v.matched}` : ""})`).join(", ");
+        const pathArgs = scopeAccess.violations.map((v) => v.file).join(",");
+        failExit(
+          `Scope Guard blocked retry for '${ref}' on protected path(s): ${detail}. `
+          + `Create & approve a Change Request first: node studio.mjs cr add --title "Allow edit for ${ref}" --reason "..." --paths "${pathArgs}" --approve (or pass --force).`,
+        );
+      }
+    }
+    if (flags.parallel && !flags.force && activeTasks.length > 0) {
+      const collision = checkFileCollision(activeTasks, task, {
+        allowUnspecifiedFiles: Boolean(flags["allow-unspecified-files"]),
+      });
+      if (collision.blocked) {
+        const filesDetail = collision.overlappingFiles?.length ? ` (${collision.overlappingFiles.join(", ")})` : "";
+        failExit(`Parallel file-lock conflict for '${ref}': ${collision.reason} with active task '${collision.conflictingRef}'${filesDetail}. Pass --force to override.`);
+      }
+    }
+    if (typeof flags.agent === "string" && flags.agent.trim()) {
+      task.assignedTo = flags.agent.trim();
+    }
+    const roleId = typeof flags.role === "string" && flags.role.trim()
+      ? normalizeRoleId(flags.role.trim())
+      : (task.role ? normalizeRoleId(task.role) : inferSpecialistRole(task));
+    task.role = roleId;
+    const roleMeta = getSpecialistMeta(roleId);
+    const note = typeof flags.note === "string" ? flags.note : "Retrying task after fixing the blocker";
+    task.status = "doing";
+    task.startedAt = nowIso();
+    if (!Array.isArray(task.log)) task.log = [];
+    task.log.push({ at: nowIso(), action: "retry", note, ...(task.assignedTo ? { agent: task.assignedTo } : {}), role: roleId });
+    saveTasks(paths, data);
+    return { task, roleMeta, note };
+  });
+
+  printVisualCard("RETRY IN PROGRESS", `${result.task.ref} — ${result.task.title}`, [
+    `Worker : ${result.task.assignedTo || "main-agent"} · ${result.roleMeta.label}`,
+    `Fix    : ${result.note}`,
     `Visual : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
 }
 
 function cmdReset(paths, ref, reason, flags) {
   if (!ref) failExit('Usage: studio.mjs reset <ref> ["<reason>"] [--yes]');
-  const data = readTasks(paths);
-  const task = findTask(paths, data, ref);
-  if (task.status === "done" && !flags.yes) {
-    failExit(`Task '${ref}' is already 'done'. Add --yes after the user confirms the reset.`);
-  }
-  task.status = "todo";
-  delete task.assignedTo;
-  delete task.startedAt;
-  appendLog(task, "reset", reason || "Returned to todo");
-  saveTasks(paths, data);
+  const task = withTasksLock(paths, () => {
+    const data = readTasks(paths);
+    const target = findTask(paths, data, ref);
+    if (target.status === "done" && !flags.yes) {
+      failExit(`Task '${ref}' is already 'done'. Add --yes after the user confirms the reset.`);
+    }
+    target.status = "todo";
+    delete target.assignedTo;
+    delete target.startedAt;
+    appendLog(target, "reset", reason || "Returned to todo");
+    saveTasks(paths, data);
+    return target;
+  });
   printVisualCard("RESET TO CREATED", `${task.ref} — ${task.title}`);
 }
 
@@ -1772,8 +1870,10 @@ function cmdWorkers(paths, flags) {
 }
 
 function cmdBoard(paths) {
-  const data = readTasks(paths);
-  writeAllOutputs(paths, data);
+  withTasksLock(paths, () => {
+    const data = readTasks(paths);
+    writeAllOutputs(paths, data);
+  });
   printVisualCard("BOARD & ROADMAP UPDATED", `${paths.dirName}/${BOARD_FILE}`, [
     `Roadmap Markdown : ${paths.dirName}/${ROADMAP_FILE}`,
     `ERD Markdown     : ${paths.dirName}/${ERD_MD_FILE}`,
@@ -1869,10 +1969,6 @@ function cmdNotes(paths, flags) {
 }
 
 function cmdSignoff(paths, flags) {
-  const data = readTasks(paths);
-  if (!data.signoffs || typeof data.signoffs !== "object" || Array.isArray(data.signoffs)) {
-    data.signoffs = {};
-  }
   const rawStage = String(flags.stage || "1").trim().toLowerCase();
   if (!["1", "stage1", "stage-1"].includes(rawStage)) {
     failExit(`Unknown --stage '${flags.stage}' for signoff. Supported: 1`);
@@ -1880,7 +1976,8 @@ function cmdSignoff(paths, flags) {
   const stageKey = "stage1";
 
   if (flags.status) {
-    const rec = data.signoffs[stageKey] || null;
+    const data = readTasks(paths);
+    const rec = data.signoffs?.[stageKey] || null;
     if (flags.json) {
       console.log(JSON.stringify({ stage: stageKey, signedOff: Boolean(rec?.approvedAt), record: rec }, null, 2));
       return;
@@ -1894,8 +1991,13 @@ function cmdSignoff(paths, flags) {
   }
 
   if (flags.reset) {
-    delete data.signoffs[stageKey];
-    saveTasks(paths, data);
+    withTasksLock(paths, () => {
+      const data = readTasks(paths);
+      if (data.signoffs && typeof data.signoffs === "object" && !Array.isArray(data.signoffs)) {
+        delete data.signoffs[stageKey];
+        saveTasks(paths, data);
+      }
+    });
     if (flags.json) {
       console.log(JSON.stringify({ ok: true, stage: stageKey, signedOff: false }, null, 2));
       return;
@@ -1904,25 +2006,32 @@ function cmdSignoff(paths, flags) {
     return;
   }
 
-  const record = {
-    approvedAt: nowIso(),
-    approvedBy: typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : "user",
-    note: typeof flags.note === "string" && flags.note.trim()
-      ? flags.note.trim()
-      : "User approved Stage 1 Discovery Brief, Architecture, Design Direction, and Backlog.",
-    checkpoints: ["1A", "1B", "1C", "1D"],
-  };
-  data.signoffs[stageKey] = record;
-  saveTasks(paths, data);
+  const saved = withTasksLock(paths, () => {
+    const data = readTasks(paths);
+    if (!data.signoffs || typeof data.signoffs !== "object" || Array.isArray(data.signoffs)) {
+      data.signoffs = {};
+    }
+    const record = {
+      approvedAt: nowIso(),
+      approvedBy: typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : "user",
+      note: typeof flags.note === "string" && flags.note.trim()
+        ? flags.note.trim()
+        : "User approved Stage 1 Discovery Brief, Architecture, Design Direction, and Backlog.",
+      checkpoints: ["1A", "1B", "1C", "1D"],
+    };
+    data.signoffs[stageKey] = record;
+    saveTasks(paths, data);
+    return { project: data.project, record };
+  });
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, stage: stageKey, signedOff: true, record }, null, 2));
+    console.log(JSON.stringify({ ok: true, stage: stageKey, signedOff: true, record: saved.record }, null, 2));
     return;
   }
-  printVisualCard("STAGE 1 SIGNED OFF", data.project || basename(paths.root), [
-    `Approved At : ${record.approvedAt}`,
-    `Approved By : ${record.approvedBy}`,
-    `Note        : ${record.note}`,
+  printVisualCard("STAGE 1 SIGNED OFF", saved.project || basename(paths.root), [
+    `Approved At : ${saved.record.approvedAt}`,
+    `Approved By : ${saved.record.approvedBy}`,
+    `Note        : ${saved.record.note}`,
     `Next        : Run node studio.mjs gate --stage 2a --strict`,
   ]);
 }
@@ -1944,7 +2053,7 @@ Commands:
                                     Scaffold or verify docs/feature-map.md, docs/prompt-guide.md & root AGENTS/GEMINI.md
   specs [--init [--force] [--subset brd,srs,...]] [--list] [--check [--strict]] [--sync-index] [--json]
                                     Scaffold, inspect, or audit Enterprise Specs in docs/specs/ (BRD, SRS, SAD, API, Test, Deploy, Runbook, DRP)
-  scope [--init [--protect-existing] [--force]] [--show] [--add-in-scope|--add-readonly|--add-allowed|--add-forbidden ...] [--json]
+  scope [--init [--protect-existing] [--force]] [--show] [--add-in-scope|--add-readonly|--remove-readonly|--add-allowed|--remove-allowed|--add-forbidden ...] [--json]
                                     Manage Scope Contract boundaries and read-only path protection (.studio/scope.json)
   cr [add|approve|reject|list] [--title "..."] [--reason "..."] [--paths "a,b"] [--approve] [--id CR-01] [--json]
                                     Manage formal Change Requests (CR-xx) to unlock protected paths or expand scope
@@ -1986,7 +2095,7 @@ Commands:
                                     Mark Sub-task 'doing' with specialist role & file-lock verification
   retry <ref> [--note "..."]        Turn a 'failed' Sub-task back to 'doing' & log the fix
   complete <ref> [--test-proof "..."] [--test-cmd "..."] [--skip-tests --skip-reason "..."] [--note "..."]
-                                    Mark Sub-task 'done' (requires test proof on code layers) & update Roadmap + Board
+                                    Execute --test-cmd (exit 0) or record --test-proof / --skip-tests --skip-reason, then mark Sub-task 'done'
   fail <ref> "<reason>"             Mark task 'failed' & update Roadmap + Board
   reset <ref> ["reason"] [--yes]    Return task to 'todo' (--yes required if done)
   board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
@@ -2041,19 +2150,19 @@ async function main() {
       }
       break;
     case "epic":
-      cmdEpic(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      cmdEpic(paths, positional[0] || "", flags, { readTasks, saveTasks, withTasksLock });
       break;
     case "feature":
-      cmdFeature(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      cmdFeature(paths, positional[0] || "", flags, { readTasks, saveTasks, withTasksLock });
       break;
     case "story":
-      cmdStory(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      cmdStory(paths, positional[0] || "", flags, { readTasks, saveTasks, withTasksLock });
       break;
     case "subtask":
-      cmdSubtask(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      cmdSubtask(paths, positional[0] || "", flags, { readTasks, saveTasks, withTasksLock });
       break;
     case "task":
-      cmdTask(paths, positional[0] || "", flags, { readTasks, saveTasks });
+      cmdTask(paths, positional[0] || "", flags, { readTasks, saveTasks, withTasksLock });
       break;
     case "adr":
       cmdAdr(paths, positional[0] || "list", flags, {
@@ -2100,6 +2209,7 @@ async function main() {
         readTasks,
         readTasksSafe,
         saveTasks,
+        withTasksLock,
         loadWorkspaceExtras,
       });
       break;

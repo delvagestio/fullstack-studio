@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { detectSecretLeaks, failExit, printVisualCard } from "./common.mjs";
+import { detectSecretLeaks, failExit, printVisualCard, withTasksLock } from "./common.mjs";
 import { findDesignMdPath } from "./design.mjs";
 import { resolvePrdPath } from "./prd.mjs";
 
@@ -530,8 +530,12 @@ export function cmdAudit(paths, flags, helpers = {}) {
 
   let createdTasks = [];
   if (converge && flags["create-tasks"] && converge.gaps.length > 0) {
-    const writableData = data || helpers.readTasks(paths);
-    createdTasks = appendConvergeTasks(paths, writableData, converge.gaps, helpers);
+    const lock = helpers.withTasksLock || withTasksLock;
+    createdTasks = lock(paths, () => {
+      const writableData = typeof helpers.readTasks === "function" ? helpers.readTasks(paths) : data;
+      const latestConverge = auditConverge(paths, writableData, extras);
+      return appendConvergeTasks(paths, writableData, latestConverge.gaps, helpers);
+    });
   }
 
   let securityFindings = null;

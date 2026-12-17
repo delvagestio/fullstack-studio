@@ -11,8 +11,10 @@
         "path": "./"
       },
       "policy": {
-        "installation": "allowed"
-      }
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Productivity"
     }
   ]
 }

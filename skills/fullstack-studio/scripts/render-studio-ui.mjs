@@ -2694,6 +2694,44 @@ ${renderStudioStyles()}
       if ([...fFeat.options].some((o) => o.value === prevF)) fFeat.value = prevF;
     }
 
+    function getTestProofBadgeHtml(t) {
+      if (t && t.testProof) {
+        if (t.testProof.source === "cli-executed") {
+          return '<span class="gate-tag done">Tests Executed</span>';
+        }
+        if (t.testProof.source === "reported") {
+          return '<span class="gate-tag todo">Proof Reported</span>';
+        }
+        return '<span class="gate-tag note">Legacy Proof</span>';
+      }
+      if (t && t.testsSkippedReason) {
+        return '<span class="gate-tag doing">Tests Skipped</span>';
+      }
+      return '';
+    }
+
+    function getTestProofDrawerHtml(t) {
+      if (t && t.testProof) {
+        const src = t.testProof.source;
+        const borderVar = src === "cli-executed" ? "var(--done)" : (src === "reported" ? "var(--todo)" : "var(--note)");
+        const heading = src === "cli-executed"
+          ? "Definition of Done (CLI Test Executed · exit 0):"
+          : (src === "reported"
+            ? "Definition of Done (Proof Reported):"
+            : "Definition of Done (Recorded Proof, Legacy):");
+        const dur = typeof t.testProof.durationMs === "number" ? ' <span class="ref-txt">(' + esc(t.testProof.durationMs) + 'ms)</span>' : '';
+        return '<div class="drawer-box" style="border-color:' + borderVar + '"><strong>' + heading + '</strong><p style="margin:6px 0 0">' +
+          esc(t.testProof.proof || "") +
+          (t.testProof.cmd ? ' <span class="ref-txt">(' + esc(t.testProof.cmd) + ')</span>' : '') +
+          dur +
+        '</p></div>';
+      }
+      if (t && t.testsSkippedReason) {
+        return '<div class="drawer-box" style="border-color:var(--doing)"><strong>Tests Skipped:</strong><p style="margin:6px 0 0">' + esc(t.testsSkippedReason) + '</p></div>';
+      }
+      return '';
+    }
+
     function renderKanban() {
       renderSubagentMonitor();
       const qRaw = (document.getElementById("globalSearch").value || "").trim();
@@ -2831,7 +2869,7 @@ ${renderStudioStyles()}
               '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:6px;">' +
                 '<span class="crew-role-pill" style="--rc:' + rcVar + '">' + esc(rMeta.shortLabel) + '</span>' +
                 (t.kind === "revision" ? '<span class="rev-chip">Revision</span>' : (t.kind === "foundation" ? '<span class="dep-chip">Sprint 0</span>' : '')) +
-                (t.testProof ? '<span class="gate-tag done">Tests Verified</span>' : (t.testsSkippedReason ? '<span class="gate-tag note">Tests Skipped</span>' : '')) +
+                getTestProofBadgeHtml(t) +
                 (t.assignedTo ? '<span class="worker-pill"><span class="dot ' + esc(t.status) + '" aria-hidden="true"></span><span>' + esc(t.assignedTo) + '</span></span>' : '') +
                 (t.exclusive ? '<span class="rev-chip">Exclusive Lock</span>' : '') +
               '</div>' +
@@ -4100,9 +4138,7 @@ ${renderStudioStyles()}
             '</div>' +
           '</div>' +
           (t.story ? '<div class="drawer-box"><strong>User Story:</strong><p style="margin:6px 0 0;color:var(--muted);">' + esc(matchedStory?.userStory || t.story) + '</p></div>' : '') +
-          (t.testProof
-            ? '<div class="drawer-box" style="border-color:var(--done)"><strong>Definition of Done (Tests Verified):</strong><p style="margin:6px 0 0">' + esc(t.testProof.proof) + (t.testProof.cmd ? ' <span class="ref-txt">(' + esc(t.testProof.cmd) + ')</span>' : '') + '</p></div>'
-            : (t.testsSkippedReason ? '<div class="drawer-box" style="border-color:var(--doing)"><strong>Tests Skipped:</strong><p style="margin:6px 0 0">' + esc(t.testsSkippedReason) + '</p></div>' : '')) +
+          getTestProofDrawerHtml(t) +
           ((t.status === "failed") ? '<div class="drawer-box" style="border-color:var(--failed)"><strong>Automatic Recovery:</strong><p style="margin:6px 0 8px;color:var(--muted);font-size:12.5px;">Copy this instruction so the AI immediately analyzes the failure, moves the status back to In Progress, and fixes it.</p><button type="button" class="btn-sm primary" id="copyRetryPromptBtn">Copy Retry &amp; Fix Command</button></div>' : '') +
           '<div class="drawer-box"><strong>Acceptance Criteria:</strong>' +
             ((t.acceptanceCriteria && t.acceptanceCriteria.length)

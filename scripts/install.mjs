@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseFlags, printVisualCard, sameResolvedPath } from "../skills/fullstack-studio/scripts/lib/common.mjs";
 import {
@@ -101,6 +101,13 @@ function resolveTargetAgents(agentFlag, home) {
 
 function upsertCodexMarketplace(home, pluginDest) {
   const marketplaceFile = join(home, ".agents", "plugins", "marketplace.json");
+  const marketplaceRoot = resolve(dirname(marketplaceFile), "..", "..");
+  const relPosix = relative(marketplaceRoot, resolve(pluginDest)).replace(/\\/g, "/");
+  if (!relPosix || relPosix.startsWith("..") || isAbsolute(relPosix)) {
+    throw new Error(`Codex plugin destination '${pluginDest}' must sit inside marketplace root '${marketplaceRoot}'.`);
+  }
+  const relativeSourcePath = `./${relPosix.replace(/^\.\//, "")}`;
+
   let data = {
     name: "local-dev-marketplace",
     interface: { displayName: "Local Dev Plugins" },
@@ -125,11 +132,13 @@ function upsertCodexMarketplace(home, pluginDest) {
     name: "fullstack-studio",
     source: {
       source: "local",
-      path: pluginDest,
+      path: relativeSourcePath,
     },
     policy: {
-      installation: "allowed",
+      installation: "AVAILABLE",
+      authentication: "ON_USE",
     },
+    category: "Productivity",
   };
   const idx = data.plugins.findIndex((p) => p && p.name === "fullstack-studio");
   const existed = idx !== -1;
@@ -140,7 +149,7 @@ function upsertCodexMarketplace(home, pluginDest) {
   }
   mkdirSync(dirname(marketplaceFile), { recursive: true });
   writeFileSync(marketplaceFile, JSON.stringify(data, null, 2) + "\n", "utf8");
-  return { status: existed ? "updated" : "registered", marketplaceFile };
+  return { status: existed ? "updated" : "registered", marketplaceFile, sourcePath: relativeSourcePath };
 }
 
 function installForAgent(agent, home, dryRun) {
@@ -191,6 +200,7 @@ function installForAgent(agent, home, dryRun) {
       skillPath: skillDest,
       skillStatus: skillCopy.status,
       marketplaceFile: marketplaceRes.marketplaceFile,
+      marketplacePath: marketplaceRes.sourcePath,
       marketplaceStatus: marketplaceRes.status,
       hooksFile: hookRes.hooksFile,
       hookStatus: hookRes.action,
@@ -300,7 +310,7 @@ function main() {
 
   const postDeps = inspectDependencies({ home, cwd: home });
   const payload = {
-    version: "2.0.1",
+    version: "2.0.2",
     home,
     dryRun,
     targets,
@@ -322,7 +332,7 @@ function main() {
     `Stitch MCP : ${stitchResults.map((s) => s.target ? `${s.target}:${s.status}` : s.status).join(", ")}`,
     `Optional   : impeccable=${postDeps.optionalCompanions.impeccable.installed ? "OK" : "optional"}, Supermemory=${postDeps.optionalCompanions.supermemory.configured ? "OK" : "optional"}`,
   ];
-  printVisualCard("FULLSTACK STUDIO INSTALLED", `v2.0.1 -> ${home}`, cardLines);
+  printVisualCard("FULLSTACK STUDIO INSTALLED", `v2.0.2 -> ${home}`, cardLines);
 
   const actionNotes = [];
   for (const entry of installedAgents) {
