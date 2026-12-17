@@ -254,8 +254,20 @@ export function loadEnterpriseSpecs(paths) {
   };
 }
 
+export const REQUIRED_SPEC_ANCHORS = {
+  "03-sad.md": [
+    { label: "STRIDE", re: /\bSTRIDE\b/i },
+    { label: "3-2-1-1-0", re: /\b3-2-1-1-0\b/i },
+    { label: "MFA", re: /\b(?:MFA|multi-factor|multi factor|2FA)\b/i },
+  ],
+  "08-drp.md": [
+    { label: "RTO", re: /\bRTO\b/i },
+    { label: "RPO", re: /\bRPO\b/i },
+  ],
+};
+
 /**
- * Audits docs/specs/ completeness and placeholder hygiene.
+ * Audits docs/specs/ completeness, required domain anchors, and placeholder hygiene.
  */
 export function auditEnterpriseSpecs(paths) {
   const loaded = loadEnterpriseSpecs(paths);
@@ -267,6 +279,7 @@ export function auditEnterpriseSpecs(paths) {
       completedDocs: 0,
       missingDocs: ENTERPRISE_SPEC_CATALOG.map((s) => s.fileName),
       placeholderDocs: [],
+      missingAnchors: [],
       errors: ["docs/specs/ directory does not exist yet (run: node studio.mjs specs --init)"],
       warnings: [],
     };
@@ -274,6 +287,7 @@ export function auditEnterpriseSpecs(paths) {
 
   const missingDocs = [];
   const placeholderDocs = [];
+  const missingAnchors = [];
   const errors = [];
   const warnings = [];
   let completedDocs = 0;
@@ -292,6 +306,14 @@ export function auditEnterpriseSpecs(paths) {
     if (hasFill || hasClarify || tooThin) {
       placeholderDocs.push(spec.fileName);
       warnings.push(`docs/specs/${spec.fileName} still contains unfilled placeholders or needs detail.`);
+      continue;
+    }
+
+    const anchors = REQUIRED_SPEC_ANCHORS[spec.fileName] || [];
+    const absent = !isNa ? anchors.filter((a) => !a.re.test(raw)).map((a) => a.label) : [];
+    if (absent.length > 0) {
+      missingAnchors.push({ file: spec.fileName, missing: absent });
+      errors.push(`docs/specs/${spec.fileName} is missing required domain anchor(s): ${absent.join(", ")}`);
     } else {
       completedDocs++;
     }
@@ -308,6 +330,7 @@ export function auditEnterpriseSpecs(paths) {
     completedDocs,
     missingDocs,
     placeholderDocs,
+    missingAnchors,
     errors,
     warnings,
   };

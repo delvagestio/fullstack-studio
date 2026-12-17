@@ -334,7 +334,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "2.0.0");
+    assert.equal(agManifest.version, "2.0.1");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -2297,17 +2297,19 @@ test("v2.0 Phase 3: Enterprise init profile, docs/specs/ validation, and board.h
     // Unfilled templates must fail specs --check --strict
     runStudioExpectFail(dir, ["specs", "--check", "--strict"]);
 
-    // Customize all 8 specs cleanly
-    const specFiles = [
-      "01-brd.md", "02-srs.md", "03-sad.md", "04-api-spec.md",
-      "05-test-plan.md", "06-deployment-plan.md", "07-operations-runbook.md", "08-drp.md",
-    ];
-    for (const f of specFiles) {
-      writeFileSync(
-        join(dir, "docs", "specs", f),
-        `# ${f} — Enterprise FinTech\n\n## Overview\nVerified specification details for ${f} with concrete measurable targets, security controls, and operational ownership.\n`,
-        "utf8",
-      );
+    // Customize all 8 specs cleanly (including SAD & DRP required domain anchors)
+    const specBodies = {
+      "01-brd.md": "# 01-brd.md — Enterprise FinTech\n\n## Overview\nVerified BRD goals with measurable ROI targets and executive ownership.\n",
+      "02-srs.md": "# 02-srs.md — Enterprise FinTech\n\n## Overview\nVerified SRS functional and non-functional targets with RBAC boundaries.\n",
+      "03-sad.md": "# 03-sad.md — Enterprise FinTech\n\n## Security & Architecture\nVerified STRIDE threat model, MFA enforcement, and 3-2-1-1-0 immutable backup architecture.\n",
+      "04-api-spec.md": "# 04-api-spec.md — Enterprise FinTech\n\n## API Contract\nVerified REST OpenAPI contract, RBAC matrix, and uniform error envelope.\n",
+      "05-test-plan.md": "# 05-test-plan.md — Enterprise FinTech\n\n## Test Plan\nVerified unit, integration, browser E2E, and security regression scope.\n",
+      "06-deployment-plan.md": "# 06-deployment-plan.md — Enterprise FinTech\n\n## Deployment Plan\nVerified CI/CD build, secret scanning, rollout, and zero-downtime rollback steps.\n",
+      "07-operations-runbook.md": "# 07-operations-runbook.md — Enterprise FinTech\n\n## Runbook\nVerified health probes, alert thresholds, and incident response playbooks.\n",
+      "08-drp.md": "# 08-drp.md — Enterprise FinTech\n\n## Recovery Objectives\nVerified RTO <= 1 hour, RPO <= 15 minutes, and separated immutable backup restore steps.\n",
+    };
+    for (const [f, body] of Object.entries(specBodies)) {
+      writeFileSync(join(dir, "docs", "specs", f), body, "utf8");
     }
 
     const specsRes = JSON.parse(runStudio(dir, ["specs", "--sync-index", "--check", "--strict", "--json"]));
@@ -2369,6 +2371,105 @@ test("v2.0 Phase 4: Offline handoffs, secret rejection, Context Pack injection, 
     assert.ok(ctxOut.markdown.includes("docs/design"), "Context Pack must list read-only paths");
     assert.ok(ctxOut.markdown.includes("Latest Session Handoff (H-001)"), "Context Pack must include latest handoff");
     assert.ok(ctxOut.markdown.includes("Wire frontend checkout flow in Stage 4."), "Context Pack must include next step");
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("v2.0.1: Fence/git-env/anchor audits, reviewer-owned RQ-01..RQ-06 enforcement, and Discovery 1A compliance/shortcut", () => {
+  const dir = makeTempDir("studio-v201-polish");
+  try {
+    runStudio(dir, ["init", "--name", "V201 Governance App", "--profile", "enterprise", "--no-ui"]);
+
+    // 1. Enterprise specs domain anchors (03-sad.md & 08-drp.md)
+    const baseCleanDocs = {
+      "01-brd.md": "# BRD — V201 App\n\n## Goals\nClear business objectives, executive sponsor, budget constraints, and measurable ROI metrics verified.",
+      "02-srs.md": "# SRS — V201 App\n\n## Requirements\nDetailed functional rules, RBAC permissions, and non-functional p95 latency criteria verified.",
+      "03-sad.md": "# SAD — V201 App\n\n## Overview\nService boundaries, trust zones, and data isolation policies documented clearly without security anchor keywords yet.",
+      "04-api-spec.md": "# API Spec — V201 App\n\n## Endpoints\nJSON contract, bearer token rules, error envelope, and rate limiting matrix defined cleanly.",
+      "05-test-plan.md": "# Test Plan — V201 App\n\n## Coverage\nAutomated unit, integration, and regression verification suite with strict test-proof rules.",
+      "06-deployment-plan.md": "# Deploy Plan — V201 App\n\n## Rollout\nContainer deployment, CI/CD checks, secret scan, and staged rollback procedures.",
+      "07-operations-runbook.md": "# Runbook — V201 App\n\n## Monitoring\nHealth checks, alert escalation thresholds, key rotation, and log triage procedures.",
+      "08-drp.md": "# DRP — V201 App\n\n## Continuity\nOffsite encrypted database snapshots and restore verification drill without recovery objective metrics yet.",
+    };
+    for (const [file, content] of Object.entries(baseCleanDocs)) {
+      writeFileSync(join(dir, "docs", "specs", file), `${content}\n`, "utf8");
+    }
+
+    const anchorFail = JSON.parse(runStudioExpectFail(dir, ["specs", "--check", "--strict", "--json"]));
+    assert.equal(anchorFail.ready, false);
+    assert.equal(anchorFail.missingAnchors.length, 2);
+    assert.ok(anchorFail.errors.some((e) => e.includes("STRIDE") && e.includes("3-2-1-1-0") && e.includes("MFA")));
+    assert.ok(anchorFail.errors.some((e) => e.includes("RTO") && e.includes("RPO")));
+
+    writeFileSync(join(dir, "docs", "specs", "03-sad.md"), "# SAD — V201 App\n\n## Security\nUses STRIDE threat model, MFA enforcement on admin sessions, and 3-2-1-1-0 immutable offsite backups.\n", "utf8");
+    writeFileSync(join(dir, "docs", "specs", "08-drp.md"), "# DRP — V201 App\n\n## Continuity\nRecovery target RTO <= 1 hour and RPO <= 15 minutes with verified zero-error restore drills.\n", "utf8");
+    const anchorPass = JSON.parse(runStudio(dir, ["specs", "--check", "--strict", "--json"]));
+    assert.equal(anchorPass.ready, true);
+    assert.equal(anchorPass.missingAnchors.length, 0);
+
+    // 2. Unclosed Markdown fence in PRD must fail audit --consistency --strict
+    const prdPath = join(dir, ".studio", "PRD.md");
+    const fencedPrd = [
+      "# PRD — V201 Governance App",
+      "## 1. Executive Summary & Business Goals",
+      "- Compliance target ready.",
+      "```ts",
+      "const unclosed = true;",
+    ].join("\n");
+    writeFileSync(prdPath, fencedPrd, "utf8");
+    const fenceFail = JSON.parse(runStudioExpectFail(dir, ["audit", "--consistency", "--strict", "--json"]));
+    assert.equal(fenceFail.consistency.unclosedFences.length, 1);
+
+    writeFileSync(prdPath, `${fencedPrd}\n\`\`\`\n`, "utf8");
+    const fencePass = JSON.parse(runStudio(dir, ["audit", "--consistency", "--strict", "--json"]));
+    assert.equal(fencePass.consistency.unclosedFences.length, 0);
+
+    // 3. Git .env tracking + missing .gitignore rule must fail consistency, security & converge audits
+    execFileSync("git", ["init"], { cwd: dir, stdio: "ignore" });
+    writeFileSync(join(dir, ".env"), "LOCAL_MODE=development\n", "utf8");
+    writeFileSync(join(dir, ".env.example"), "LOCAL_MODE=development\n", "utf8");
+    writeFileSync(join(dir, "README.md"), "# V201 App\n", "utf8");
+    execFileSync("git", ["add", "-f", ".env"], { cwd: dir, stdio: "ignore" });
+
+    const trackedFail = JSON.parse(runStudioExpectFail(dir, ["audit", "--all", "--strict", "--json"]));
+    assert.ok(trackedFail.consistency.trackedEnvFiles.includes(".env"));
+    assert.equal(trackedFail.security.ok, false);
+    assert.ok(trackedFail.converge.gaps.some((g) => g.code === "TRACKED_ENV_FILE"));
+    assert.ok(trackedFail.converge.gaps.some((g) => g.code === "GITIGNORE_MISSING_ENV"));
+
+    execFileSync("git", ["rm", "--cached", ".env"], { cwd: dir, stdio: "ignore" });
+    writeFileSync(join(dir, ".gitignore"), "node_modules/\n.env\n", "utf8");
+    const hygienePass = JSON.parse(runStudio(dir, ["audit", "--all", "--strict", "--json"]));
+    assert.equal(hygienePass.ok, true);
+    assert.equal(hygienePass.security.trackedEnvFiles.length, 0);
+    assert.equal(hygienePass.security.missingEnvGitignore, false);
+
+    // 4. Reviewer-owned RQ-01..RQ-06 blocks missing/AI --reviewer and accepts human --reviewer
+    const missingReviewerErr = runStudioExpectFail(dir, [
+      "checklist", "--pass", "RQ-01", "--evidence", "All objectives mapped",
+    ]);
+    assert.ok(missingReviewerErr.includes("reviewer-owned"));
+
+    const aiReviewerErr = runStudioExpectFail(dir, [
+      "checklist", "--pass", "all-rq", "--reviewer", "claude", "--evidence", "Self check",
+    ]);
+    assert.ok(aiReviewerErr.includes("cannot be self-approved by AI"));
+
+    const humanPass = JSON.parse(runStudio(dir, [
+      "checklist", "--pass", "all-rq", "--reviewer", "Budi Santoso", "--evidence", "Reviewed PRD and AC IDs with product owner", "--json",
+    ]));
+    assert.equal(humanPass.summary.requirementsQuality.passed, 6);
+    assert.equal(humanPass.summary.requirementsQuality.ready, true);
+    assert.equal(humanPass.governance.requirementsQuality[0].reviewedBy, "Budi Santoso");
+    const govMd = readFileSync(join(dir, ".studio", "GOVERNANCE.md"), "utf8");
+    assert.ok(govMd.includes("Owner: human-reviewer") && govMd.includes("Reviewer: Budi Santoso"));
+
+    // 5. Stage 1 Discovery compliance, web conversion, multi-harness fallback & quick-default shortcut
+    const stage1Guide = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
+    assert.ok(!stage1Guide.includes("in the user's language"));
+    assert.ok(stage1Guide.includes("UU PDP") && stage1Guide.includes("GDPR") && stage1Guide.includes("PCI-DSS"));
+    assert.ok(stage1Guide.includes("default untuk sisanya") && stage1Guide.includes("AskUserQuestion"));
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

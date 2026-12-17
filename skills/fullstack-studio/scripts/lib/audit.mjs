@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { detectSecretLeaks, failExit, printVisualCard } from "./common.mjs";
@@ -61,7 +62,7 @@ function resolveRelativeMdLink(rootDir, sourceFilePath, rawTarget) {
 }
 
 /**
- * Scans project planning & spec Markdown documents for unresolved markers, broken links, and leaked secrets.
+ * Scans project planning & spec Markdown documents for unresolved markers, unclosed fences, broken links, and leaked secrets.
  */
 export function scanDocMarkers(paths) {
   const files = collectMarkdownFiles(paths);
@@ -71,6 +72,7 @@ export function scanDocMarkers(paths) {
   const waived = [];
   const brokenLinks = [];
   const secretLeaks = [];
+  const unclosedFences = [];
 
   for (const f of files) {
     let raw = "";
@@ -83,14 +85,29 @@ export function scanDocMarkers(paths) {
     secretLeaks.push(...detectSecretLeaks(raw, f.relPath));
 
     const lines = raw.split(/\r?\n/);
-    let inFence = false;
+    let fenceChar = "";
+    let fenceLen = 0;
+    let fenceStartLine = 0;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (/^\s*```/.test(line)) {
-        inFence = !inFence;
-        continue;
+      const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fenceMatch) {
+        const marker = fenceMatch[1];
+        const rest = fenceMatch[2] || "";
+        if (!fenceChar) {
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+          fenceStartLine = i + 1;
+          continue;
+        }
+        if (marker[0] === fenceChar && marker.length >= fenceLen && rest.trim() === "") {
+          fenceChar = "";
+          fenceLen = 0;
+          fenceStartLine = 0;
+          continue;
+        }
       }
-      if (inFence) continue;
+      if (fenceChar) continue;
       const lineNum = i + 1;
 
       for (const match of line.matchAll(NEEDS_CLARIFICATION_RE)) {
@@ -134,6 +151,14 @@ export function scanDocMarkers(paths) {
         }
       }
     }
+
+    if (fenceChar) {
+      unclosedFences.push({
+        file: f.relPath,
+        line: fenceStartLine,
+        detail: "Unclosed Markdown code fence",
+      });
+    }
   }
 
   return {
@@ -144,6 +169,7 @@ export function scanDocMarkers(paths) {
     waived,
     brokenLinks,
     secretLeaks,
+    unclosedFences,
   };
 }
 
@@ -185,11 +211,80 @@ function isClarificationWaived(item, waivers = []) {
   });
 }
 
+const TRACKED_ENV_BASENAME_RE = /^\.env(?:\..+)?$/i;
+const SAFE_ENV_TEMPLATE_RE = /^\.env\.(?:example|sample|template|dist)$/i;
+const GITIGNORE_ENV_RULE_RE = /^(?:\/|\*\*\/)?\.env(?:[*._-].*)?$/i;
+
 /**
- * Audits cross-document consistency, unresolved clarification/fill markers, broken links, secrets, and ID traceability.
+ * Checks whether Git tracks any real .env files or misses a .env ignore rule when .env exists on disk.
+ */
+export function auditGitEnvHygiene(paths) {
+  const hasGit = existsSync(join(paths.root, ".git"));
+  const envExistsOnDisk = existsSync(join(paths.root, ".env"));
+  const trackedEnvFiles = [];
+
+  if (hasGit) {
+    try {
+      const stdout = execFileSync("git", ["ls-files"], {
+        cwd: paths.root,
+        encoding: "utf8",
+        timeout: 5000,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      for (const rawLine of String(stdout || "").split(/\r?\n/)) {
+        const rel = rawLine.trim();
+        if (!rel) continue;
+        const base = rel.split(/[\\/]/).pop() || rel;
+        if (TRACKED_ENV_BASENAME_RE.test(base) && !SAFE_ENV_TEMPLATE_RE.test(base)) {
+          trackedEnvFiles.push(rel.replace(/\\/g, "/"));
+        }
+      }
+    } catch {
+      // Non-fatal if git binary is unavailable or repository has no commits yet
+    }
+  }
+
+  const gitignorePath = join(paths.root, ".gitignore");
+  const gitignoreExists = existsSync(gitignorePath);
+  let gitignoreIgnoresEnv = false;
+  if (gitignoreExists) {
+    try {
+      const raw = readFileSync(gitignorePath, "utf8").replace(/^\uFEFF/, "");
+      for (const rawLine of raw.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith("#")) continue;
+        if (line.startsWith("!")) {
+          if (GITIGNORE_ENV_RULE_RE.test(line.slice(1).trim())) {
+            gitignoreIgnoresEnv = false;
+          }
+          continue;
+        }
+        if (GITIGNORE_ENV_RULE_RE.test(line)) {
+          gitignoreIgnoresEnv = true;
+        }
+      }
+    } catch {
+      gitignoreIgnoresEnv = false;
+    }
+  }
+
+  return {
+    hasGit,
+    envExistsOnDisk,
+    trackedEnvFiles,
+    gitignoreExists,
+    gitignoreIgnoresEnv,
+    missingEnvGitignore: hasGit && envExistsOnDisk && !gitignoreIgnoresEnv,
+    advisoryMissingGitignore: hasGit && gitignoreExists && !envExistsOnDisk && !gitignoreIgnoresEnv,
+  };
+}
+
+/**
+ * Audits cross-document consistency, unresolved clarification/fill markers, broken links, fences, secrets, git .env hygiene, and ID traceability.
  */
 export function auditConsistency(paths, data = null, extras = {}) {
   const markers = scanDocMarkers(paths);
+  const gitEnvHygiene = auditGitEnvHygiene(paths);
   const waivers = Array.isArray(extras?.governanceData?.waivers) ? extras.governanceData.waivers : [];
   const openClarifications = markers.clarifications.filter((c) => !isClarificationWaived(c, waivers));
 
@@ -217,13 +312,17 @@ export function auditConsistency(paths, data = null, extras = {}) {
   const criticalBlockers = [
     ...openClarifications.map((c) => `Unresolved [NEEDS CLARIFICATION] in ${c.file}:${c.line} — ${c.detail}`),
     ...markers.fillPlaceholders.map((p) => `Unfilled [Fill:] placeholder in ${p.file}:${p.line} — ${p.detail}`),
+    ...markers.unclosedFences.map((f) => `Unclosed Markdown code fence in ${f.file}:${f.line}`),
     ...markers.brokenLinks.map((l) => `Broken relative link in ${l.file}:${l.line} -> ${l.target}`),
     ...markers.secretLeaks.map((s) => `Potential secret leak (${s.rule}) in ${s.file}:${s.line}`),
+    ...gitEnvHygiene.trackedEnvFiles.map((f) => `Secret environment file '${f}' is tracked by Git (run: git rm --cached ${f})`),
+    ...(gitEnvHygiene.missingEnvGitignore ? [".env exists on disk without a matching .env rule in .gitignore"] : []),
   ];
 
   const warnings = [
     ...markers.assumptions.map((a) => `Unconfirmed [ASSUMPTION] in ${a.file}:${a.line} — ${a.detail}`),
     ...unmappedRequirements.map((id) => `Requirement ID '${id}' is not mapped to any Story or Sub-task acceptanceCriteria`),
+    ...(gitEnvHygiene.advisoryMissingGitignore ? [".gitignore does not include a .env ignore rule yet"] : []),
     ...scopeWarnings,
   ];
 
@@ -233,9 +332,12 @@ export function auditConsistency(paths, data = null, extras = {}) {
     openClarifications,
     waivedCount: markers.waived.length + (markers.clarifications.length - openClarifications.length),
     fillPlaceholders: markers.fillPlaceholders,
+    unclosedFences: markers.unclosedFences,
     assumptions: markers.assumptions,
     brokenLinks: markers.brokenLinks,
     secretLeaks: markers.secretLeaks,
+    trackedEnvFiles: gitEnvHygiene.trackedEnvFiles,
+    gitEnvHygiene,
     requirementIds,
     unmappedRequirements,
     criticalBlockers,
@@ -278,6 +380,24 @@ export function auditConverge(paths, data = null, extras = {}) {
         detail: `Done ${t.layer} sub-task '${t.ref}' lacks --test-proof verification.`,
       });
     }
+  }
+
+  const gitEnvHygiene = auditGitEnvHygiene(paths);
+  for (const trackedEnv of gitEnvHygiene.trackedEnvFiles) {
+    gaps.push({
+      code: "TRACKED_ENV_FILE",
+      ref: "repo",
+      file: trackedEnv,
+      detail: `Environment file '${trackedEnv}' is tracked by Git; run git rm --cached ${trackedEnv} and rotate exposed secrets.`,
+    });
+  }
+  if (gitEnvHygiene.missingEnvGitignore) {
+    gaps.push({
+      code: "GITIGNORE_MISSING_ENV",
+      ref: "repo",
+      file: ".gitignore",
+      detail: ".env exists on disk without a matching .env rule in .gitignore.",
+    });
   }
 
   if (existsSync(join(paths.root, ".env")) && !existsSync(join(paths.root, ".env.example"))) {
@@ -414,12 +534,17 @@ export function cmdAudit(paths, flags, helpers = {}) {
     createdTasks = appendConvergeTasks(paths, writableData, converge.gaps, helpers);
   }
 
-  const securityFindings = wantSecurity
-    ? {
-        ok: (consistency?.secretLeaks?.length || 0) === 0,
-        secretLeaks: consistency ? consistency.secretLeaks : scanDocMarkers(paths).secretLeaks,
-      }
-    : null;
+  let securityFindings = null;
+  if (wantSecurity) {
+    const leaks = consistency ? consistency.secretLeaks : scanDocMarkers(paths).secretLeaks;
+    const gitEnv = consistency ? consistency.gitEnvHygiene : auditGitEnvHygiene(paths);
+    securityFindings = {
+      ok: leaks.length === 0 && gitEnv.trackedEnvFiles.length === 0 && !gitEnv.missingEnvGitignore,
+      secretLeaks: leaks,
+      trackedEnvFiles: gitEnv.trackedEnvFiles,
+      missingEnvGitignore: gitEnv.missingEnvGitignore,
+    };
+  }
 
   const overallOk =
     (consistency ? consistency.ok : true)
@@ -443,7 +568,9 @@ export function cmdAudit(paths, flags, helpers = {}) {
       }
     }
     if (securityFindings) {
-      details.push(`Security    : ${securityFindings.ok ? "PASS" : "SECRET LEAKS DETECTED"} (${securityFindings.secretLeaks.length} finding(s))`);
+      const trackedCount = securityFindings.trackedEnvFiles?.length || 0;
+      const gitignoreGap = securityFindings.missingEnvGitignore ? 1 : 0;
+      details.push(`Security    : ${securityFindings.ok ? "PASS" : "SECRET LEAKS DETECTED"} (${securityFindings.secretLeaks.length} leak(s), ${trackedCount} tracked env, ${gitignoreGap} gitignore gap)`);
     }
     printVisualCard(overallOk ? "AUDIT PASSED" : "AUDIT FINDINGS", paths.dirName, details);
   }

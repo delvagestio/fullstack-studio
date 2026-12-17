@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.0.0-ff6d5a" alt="Version 2.0.0">
+  <img src="https://img.shields.io/badge/version-2.0.1-ff6d5a" alt="Version 2.0.1">
   <img src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=nodedotjs&logoColor=white" alt="Node.js 18 or newer">
   <img src="https://img.shields.io/badge/license-MIT-f0c000" alt="MIT license">
 </p>
@@ -43,8 +43,8 @@ AI agents write code fast, but long chats drift, skip planning and forget decisi
 
 - **Plan before code (`standard` or `enterprise` profile).** A 7-chapter PRD, commented ERD, tech stack map, ADRs, and an anti-slop `DESIGN.md` come first—plus an optional `--profile enterprise` suite in `docs/specs/` (BRD, SRS, SAD with STRIDE & 3-2-1-1-0 backup, API Spec, Test Plan, Deployment Plan, Operations Runbook, DRP).
 - **Mechanical Scope Guard & Change Requests (`CR-xx`).** Protect read-only existing design, schema, and infra paths in `.studio/scope.json`; `start`/`retry` block unauthorized edits until an explicit `CR-xx` is approved.
-- **Quality gates, consistency & convergence audits.** A task is only Done with test proof (Definition of Done); `audit --consistency` catches unresolved `[NEEDS CLARIFICATION]`/`[Fill:]` markers, broken links, and leaked secrets, while `audit --converge` verifies docs-to-code alignment before release.
-- **Web Launch & Post-Deploy Gate (`6B`).** Track `WL-01`..`WL-20` launch readiness, pre-deploy security hardening, and post-deploy 0-error backup restore drills (`PD-01`..`PD-05`).
+- **Quality gates, consistency & convergence audits.** A task is only Done with test proof (Definition of Done); `audit --consistency` catches unresolved `[NEEDS CLARIFICATION]`/`[Fill:]` markers, unclosed Markdown fences, broken links, tracked `.env` files, and leaked secrets, while `audit --converge` verifies docs-to-code alignment before release.
+- **Reviewer-owned requirements quality, Web Launch & Post-Deploy Gate (`6B`).** Keep `RQ-01..RQ-06` human-reviewer owned (`--reviewer "<human-name>"`, never AI self-approved), verify `STRIDE`/`3-2-1-1-0`/`MFA` & `RTO`/`RPO` anchors in enterprise specs, and track `WL-01`..`WL-20`, pre-deploy hardening, and 0-error backup restore drills (`PD-01`..`PD-05`).
 - **Parallel specialist subagents.** Up to 4 independent tasks run at once with file-lock protection.
 - **Live board, no refresh.** Roadmap, Workflow, Architecture, ERD, Kanban, Governance, and Enterprise Specs stream to your browser in real time.
 - **Fresh-session Context Packs & Offline Handoffs.** Each task gets a compact brief with Scope Guard boundaries and the latest append-only `.studio/handoff.json` continuity record.
@@ -195,8 +195,8 @@ Run from your project root: `node <plugin>/skills/fullstack-studio/scripts/studi
 | `init --name "App" [--profile standard\|enterprise]` | Create `.studio/` (use `--profile enterprise` for full `docs/specs/`, Scope Contract & checklists) |
 | `prd --check` / `design --check` | Audit the PRD and `DESIGN.md` |
 | `scope --init` / `cr add --paths ... --approve` | Protect read-only paths and approve Change Requests (`CR-xx`) |
-| `checklist --init` / `checklist --pass ...` | Track Security Design, Web Launch (`WL-01..WL-20`), Pre-Deploy & Post-Deploy checklists |
-| `audit --consistency\|--converge\|--all --strict` | Check cross-doc markers, broken links, secrets & docs-to-code convergence (`CT-xx`) |
+| `checklist --init` / `checklist --pass ... [--reviewer "..."]` | Track reviewer-owned `RQ-01..RQ-06`, Security Design, Web Launch (`WL-01..WL-20`), Pre/Post-Deploy checklists |
+| `audit --consistency\|--converge\|--all --strict` | Check markers, fences, links, secrets, Git `.env`/`.gitignore` hygiene & docs-to-code convergence (`CT-xx`) |
 | `specs --init` / `specs --check --strict` | Scaffold or audit `docs/specs/` (BRD, SRS, SAD, API, Test, Deploy, Runbook, DRP) |
 | `handoff add --summary "..." --next "..."` | Save secret-checked offline session handoffs (`H-001`, ...) embedded in Context Packs |
 | `epic add` / `story add` / `subtask add` | Build the backlog |

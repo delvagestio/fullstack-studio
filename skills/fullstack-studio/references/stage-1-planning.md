@@ -4,6 +4,11 @@
 
 Use `ask_question` or concise numbered choices (2–3 options plus 1 primary recommendation with its reason) so both non-technical and technical users can decide quickly without endless loops.
 
+### Interactive Question & Quick-Default Protocol
+
+- **Portable Multi-Harness Question Fallback:** Use your host's structured choice tool when available (`ask_question` in Antigravity, `AskUserQuestion` in Claude Code, `request_user_input` in OpenAI Codex), or present concise numbered choices (`1..3`, with a primary recommendation) cleanly in Cursor or plain chat environments.
+- **Low-Risk Quick-Default Shortcut:** If the user replies `"default"`, `"default untuk sisanya"`, or `"use defaults for the rest"`, fill the remaining **low-risk** choices using your primary recommendations and mark them explicitly as `[ASSUMPTION: ...]`. **Never** auto-default high-risk decisions—always confirm authentication/RBAC, PII/billing, regulatory compliance, data retention/deletion rules, and backup/DR targets (`RTO`/`RPO`) directly with the user.
+
 ---
 
 ## Phase 1A — Context Scan & Structured Discovery Interview (Core PRD Chapters 1–4 & 7)
@@ -32,9 +37,9 @@ Draft [resources/prd-template.md](../resources/prd-template.md) Chapters **1–4
 Ask 2–3 focused questions per turn with 2–3 options and 1 recommendation until all 5 clusters are clear:
 
 - **Cluster 1 — Purpose, Background & Success Metrics:** Why is this app needed now, what core pain point does it solve, who are the primary users and admin roles, and what 2–4 measurable KPIs define success?
-- **Cluster 2 — MVP Scope, Explicit Non-Goals & Dependencies:** Which capabilities ship in MVP vs. stay intentionally out of scope (`Non-Goals`), and what business assumptions, compliance rules, or third-party dependencies exist?
+- **Cluster 2 — MVP Scope, Explicit Non-Goals, Compliance & Dependencies:** Which capabilities ship in MVP vs. stay intentionally out of scope (`Non-Goals`), what business assumptions or third-party dependencies exist, which **regulatory compliance scope** applies (`UU PDP`, `GDPR`, `PCI-DSS`, `HIPAA`, or `None / Internal Only`), and what **data retention / deletion rules** govern user or transaction records?
 - **Cluster 3 — Core User Flows, Rules & Open Questions:** Step-by-step journeys per feature (*"User taps X -> system does Y"*), error/edge cases, role permissions matrix, stable AC IDs (`F1-AC1`), and unresolved decisions tracked under **Open Questions** (`[OQ-1]` with owner and target).
-- **Cluster 4 — Measurable Quality & Security Targets:** Expected user volume/concurrency, target API latency, data sensitivity/privacy rules, uptime/backup needs, and primary user devices.
+- **Cluster 4 — Measurable Quality, Security & Web Presence Targets:** Expected user volume/concurrency, target API latency, data sensitivity/privacy rules, uptime/backup needs, and primary user devices. When UI is enabled (skip cleanly on `--no-ui` / internal-only services), also confirm web visibility and conversion basics: primary CTA / conversion event, authentic contact/legal footer links, public SEO indexability (`robots.txt` / `sitemap.xml`) vs. private routes, and privacy-safe analytics / cookie consent.
 - **Cluster 5 — Stop Rule & Discovery Brief Confirmation:** As soon as Clusters 1–4 are clear, **stop interviewing** and present a concise **1-page Discovery Brief** summarizing purpose, personas, MVP vs. Non-Goals, main flows, and measurable NFR targets. Ask the user to confirm or adjust before writing `.studio/PRD.md` (Chapters 1–4 & 7, leaving explicit `[OQ-x]` items only for genuinely pending stakeholder answers).
 
 #### Track B — Existing Projects: Small Features & Bug Fixes (2-Cluster Fast-Track)
@@ -171,4 +176,4 @@ Now that PRD (all 7 chapters), tech stack, ERD, ADRs, and `DESIGN.md` are all fi
    node $STUDIO status
    ```
 4. **Final Stage 1 User Sign-Off, Strict Gate 2A, Offline Handoff & Fresh-Session Context Boundary:**
-   Offer `.studio/board.html` (`node $STUDIO watch --open` on `.studio/` projects) so the user can review the PRD, Architecture, ERD, ADRs, Scope Contract, Checklists, Enterprise Specs, Design System tokens, and Roadmap. Once the user gives **final Stage 1 sign-off**, record it explicitly via `node $STUDIO signoff --stage 1 --note "..."`, pass `node $STUDIO gate --stage 2a --strict`, record an offline handoff (`node $STUDIO handoff add --stage "Stage 1" --summary "..." --next "..."`), export Context Packs (`node $STUDIO context <subtask-ref|epic-id>`), and recommend starting a **clean AI session** (or compacting context) before Stage 2A/2B execution so long planning brainstorming does not cause context poisoning.
+   Offer `.studio/board.html` (`node $STUDIO watch --open` on `.studio/` projects) so the user can review the PRD, Architecture, ERD, ADRs, Scope Contract, Checklists, Enterprise Specs, Design System tokens, and Roadmap. When `--profile enterprise` (or governance checklists) is active, ask the user or human reviewer to verify the reviewer-owned **Requirements Quality** items (`RQ-01..RQ-06`) and record approval explicitly via `node $STUDIO checklist --pass all-rq --reviewer "<human-name>" --evidence "..."` (AI agents must never self-approve `RQ-*`). Once the user gives **final Stage 1 sign-off**, record it explicitly via `node $STUDIO signoff --stage 1 --note "..."`, pass `node $STUDIO gate --stage 2a --strict`, record an offline handoff (`node $STUDIO handoff add --stage "Stage 1" --summary "..." --next "..."`), export Context Packs (`node $STUDIO context <subtask-ref|epic-id>`), and recommend starting a **clean AI session** (or compacting context) before Stage 2A/2B execution so long planning brainstorming does not cause context poisoning.

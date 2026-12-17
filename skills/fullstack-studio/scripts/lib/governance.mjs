@@ -2,6 +2,28 @@ import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { failExit, nowIso, printVisualCard, readOptionalJson, writeFileAtomic } from "./common.mjs";
 
+export const REQUIREMENTS_QUALITY_ITEMS = [
+  { id: "RQ-01", title: "Every functional requirement or User Story maps to a clear business objective" },
+  { id: "RQ-02", title: "Acceptance criteria are concrete and measurable without vague unmeasured adjectives" },
+  { id: "RQ-03", title: "Explicit Non-Goals and out-of-scope boundaries are documented" },
+  { id: "RQ-04", title: "Data retention, privacy, compliance, and deletion rules are defined (or marked N/A)" },
+  { id: "RQ-05", title: "Zero unresolved [NEEDS CLARIFICATION] or [Fill:] markers remain without a formal waiver" },
+  { id: "RQ-06", title: "Existing repository baseline, test health, and read-only paths are recorded (or Greenfield)" },
+];
+
+export const AI_SELF_APPROVAL_NAMES = new Set([
+  "ai", "agent", "assistant", "bot", "llm", "auto", "system",
+  "claude", "gemini", "codex", "cursor", "copilot", "antigravity", "gpt",
+]);
+
+export const DEFAULT_GROUP_OWNERS = {
+  requirementsQuality: "human-reviewer",
+  securityDesign: "agent-with-user-confirm",
+  webLaunch: "agent-with-user-confirm",
+  preDeploy: "agent-with-user-confirm",
+  postDeploy: "agent-with-user-confirm",
+};
+
 export const SECURITY_DESIGN_ITEMS = [
   { id: "SD-01", title: "Data classified (public / internal / confidential / restricted)" },
   { id: "SD-02", title: "STRIDE threat model documented for core trust boundaries" },
@@ -61,6 +83,7 @@ function hydrateGroup(defs, existing = [], naAllReason = "") {
         title: d.title,
         status: prev.status || "pending",
         evidence: prev.evidence || "",
+        reviewedBy: prev.reviewedBy || null,
         updatedAt: prev.updatedAt || null,
       };
     }
@@ -69,6 +92,7 @@ function hydrateGroup(defs, existing = [], naAllReason = "") {
       title: d.title,
       status: naAllReason ? "na" : "pending",
       evidence: naAllReason || "",
+      reviewedBy: null,
       updatedAt: naAllReason ? nowIso() : null,
     };
   });
@@ -83,6 +107,8 @@ export function createDefaultGovernance(hasUi = true) {
     version: 1,
     updatedAt: nowIso(),
     hasUi: Boolean(hasUi),
+    groupOwners: { ...DEFAULT_GROUP_OWNERS },
+    requirementsQuality: hydrateGroup(REQUIREMENTS_QUALITY_ITEMS),
     securityDesign: hydrateGroup(SECURITY_DESIGN_ITEMS),
     webLaunch: hydrateGroup(WEB_LAUNCH_ITEMS, [], noUiReason),
     preDeploy: hydrateGroup(PRE_DEPLOY_ITEMS),
@@ -105,6 +131,8 @@ export function loadGovernance(paths) {
     version: 1,
     updatedAt: raw.updatedAt || nowIso(),
     hasUi,
+    groupOwners: { ...DEFAULT_GROUP_OWNERS, ...(raw.groupOwners || {}) },
+    requirementsQuality: hydrateGroup(REQUIREMENTS_QUALITY_ITEMS, raw.requirementsQuality),
     securityDesign: hydrateGroup(SECURITY_DESIGN_ITEMS, raw.securityDesign),
     webLaunch: hydrateGroup(WEB_LAUNCH_ITEMS, raw.webLaunch, hasUi ? "" : "N/A — no web UI"),
     preDeploy: hydrateGroup(PRE_DEPLOY_ITEMS, raw.preDeploy),
@@ -133,11 +161,12 @@ export function summarizeChecklistGroup(items = []) {
 }
 
 /**
- * Summarizes all four governance checklist groups.
+ * Summarizes all five governance checklist groups.
  */
 export function summarizeGovernance(govData) {
   if (!govData) return null;
   return {
+    requirementsQuality: summarizeChecklistGroup(govData.requirementsQuality),
     securityDesign: summarizeChecklistGroup(govData.securityDesign),
     webLaunch: summarizeChecklistGroup(govData.webLaunch),
     preDeploy: summarizeChecklistGroup(govData.preDeploy),
@@ -146,16 +175,19 @@ export function summarizeGovernance(govData) {
   };
 }
 
-function renderChecklistTable(title, items) {
+function renderChecklistTable(title, items, ownerLabel = "") {
   const s = summarizeChecklistGroup(items);
   const lines = [];
-  lines.push(`## ${title} (${s.passed + s.na}/${s.total} cleared · ${s.ready ? "READY" : "INCOMPLETE"})`);
+  const ownerTag = ownerLabel ? ` · Owner: ${ownerLabel}` : "";
+  lines.push(`## ${title} (${s.passed + s.na}/${s.total} cleared · ${s.ready ? "READY" : "INCOMPLETE"}${ownerTag})`);
   lines.push("");
   lines.push("| ID | Check | Status | Evidence / Reason |");
   lines.push("| --- | --- | --- | --- |");
   for (const item of items) {
     const badge = item.status === "pass" ? "PASS" : item.status === "na" ? "N/A" : item.status === "fail" ? "FAIL" : "PENDING";
-    lines.push(`| \`${item.id}\` | ${item.title} | **${badge}** | ${item.evidence || "-"} |`);
+    const evBase = item.evidence || "-";
+    const evText = item.reviewedBy ? `${evBase} (Reviewer: ${item.reviewedBy})` : evBase;
+    lines.push(`| \`${item.id}\` | ${item.title} | **${badge}** | ${evText} |`);
   }
   lines.push("");
   return lines;
@@ -165,16 +197,18 @@ function renderChecklistTable(title, items) {
  * Renders .studio/GOVERNANCE.md from governance.json for visual inspection in board.html.
  */
 export function renderGovernanceMarkdown(paths, govData) {
+  const owners = govData.groupOwners || DEFAULT_GROUP_OWNERS;
   const lines = [];
   lines.push(`# Governance, Security & Web Launch Checklists — ${basename(paths.root)}`);
   lines.push("");
   lines.push(`> Auto-generated from \`${paths.dirName}/governance.json\` | Updated: ${govData.updatedAt || nowIso()}`);
   lines.push("");
-  lines.push(...renderChecklistTable("1. Security Design Baseline (Gate 2A)", govData.securityDesign));
-  lines.push(...renderChecklistTable("2. Web Launch Readiness (WL-01..WL-20)", govData.webLaunch));
-  lines.push(...renderChecklistTable("3. Pre-Deploy Security Gate (Gate 6)", govData.preDeploy));
-  lines.push(...renderChecklistTable("4. Post-Deploy & Restore Drill Gate (Gate 6B)", govData.postDeploy));
-  lines.push("## 5. Formal Clarification Waivers");
+  lines.push(...renderChecklistTable("1. Requirements Quality Review (Gate 2A — Reviewer-Owned)", govData.requirementsQuality || [], owners.requirementsQuality || "human-reviewer"));
+  lines.push(...renderChecklistTable("2. Security Design Baseline (Gate 2A)", govData.securityDesign, owners.securityDesign));
+  lines.push(...renderChecklistTable("3. Web Launch Readiness (WL-01..WL-20)", govData.webLaunch, owners.webLaunch));
+  lines.push(...renderChecklistTable("4. Pre-Deploy Security Gate (Gate 6)", govData.preDeploy, owners.preDeploy));
+  lines.push(...renderChecklistTable("5. Post-Deploy & Restore Drill Gate (Gate 6B)", govData.postDeploy, owners.postDeploy));
+  lines.push("## 6. Formal Clarification Waivers");
   lines.push("");
   if (!govData.waivers || govData.waivers.length === 0) {
     lines.push("_No formal waivers recorded._");
@@ -204,6 +238,7 @@ export function saveGovernance(paths, govData) {
 
 function resolveGroupByFlag(kindRaw) {
   const k = String(kindRaw || "").trim().toLowerCase();
+  if (k === "requirements-quality" || k === "requirements" || k === "req" || k === "rq") return "requirementsQuality";
   if (k === "security-design" || k === "security" || k === "sd") return "securityDesign";
   if (k === "web-launch" || k === "web" || k === "wl") return "webLaunch";
   if (k === "pre-deploy" || k === "pre" || k === "sec") return "preDeploy";
@@ -211,24 +246,38 @@ function resolveGroupByFlag(kindRaw) {
   return null;
 }
 
-function applyChecklistStatus(govData, rawTarget, status, evidence) {
+function assertHumanReviewer(reviewer) {
+  const clean = String(reviewer || "").trim();
+  const lower = clean.toLowerCase();
+  if (!clean || AI_SELF_APPROVAL_NAMES.has(lower) || /^(?:ai|agent|bot|llm)[-_ ]/i.test(clean)) {
+    failExit('RQ-* items are reviewer-owned and cannot be self-approved by AI. Ask the user or human reviewer to verify, then re-run with --reviewer "<human-name>".');
+  }
+  return clean;
+}
+
+function applyChecklistStatus(govData, rawTarget, status, evidence, reviewer = "") {
   const tokens = String(rawTarget || "")
     .split(/[|,]/)
     .map((s) => s.trim())
     .filter(Boolean);
   if (tokens.length === 0) return [];
 
-  const groups = ["securityDesign", "webLaunch", "preDeploy", "postDeploy"];
+  const groups = ["requirementsQuality", "securityDesign", "webLaunch", "preDeploy", "postDeploy"];
   const updated = [];
   const ts = nowIso();
 
   for (const token of tokens) {
     if (/^all-/i.test(token)) {
       const grpKey = resolveGroupByFlag(token.slice(4));
-      if (!grpKey) failExit(`Unknown checklist group '${token}'. Use all-security-design, all-web-launch, all-pre-deploy, or all-post-deploy.`);
+      if (!grpKey) failExit(`Unknown checklist group '${token}'. Use all-requirements-quality, all-security-design, all-web-launch, all-pre-deploy, or all-post-deploy.`);
+      let verifiedReviewer = null;
+      if (grpKey === "requirementsQuality" && (status === "pass" || status === "na")) {
+        verifiedReviewer = assertHumanReviewer(reviewer);
+      }
       for (const item of govData[grpKey]) {
         item.status = status;
         item.evidence = evidence;
+        if (verifiedReviewer) item.reviewedBy = verifiedReviewer;
         item.updatedAt = ts;
         updated.push(item.id);
       }
@@ -240,6 +289,11 @@ function applyChecklistStatus(govData, rawTarget, status, evidence) {
     for (const g of groups) {
       const found = govData[g].find((i) => i.id === upper);
       if (found) {
+        if (g === "requirementsQuality" && (status === "pass" || status === "na")) {
+          found.reviewedBy = assertHumanReviewer(reviewer);
+        } else if (reviewer && String(reviewer).trim()) {
+          found.reviewedBy = String(reviewer).trim();
+        }
         found.status = status;
         found.evidence = evidence;
         found.updatedAt = ts;
@@ -249,7 +303,7 @@ function applyChecklistStatus(govData, rawTarget, status, evidence) {
       }
     }
     if (!matched) {
-      failExit(`Checklist item '${token}' was not found (expected IDs like SD-01, WL-01, SEC-01, PD-01).`);
+      failExit(`Checklist item '${token}' was not found (expected IDs like RQ-01, SD-01, WL-01, SEC-01, PD-01).`);
     }
   }
   return updated;
@@ -274,6 +328,7 @@ export function cmdChecklist(paths, flags, helpers = {}) {
       }
       printVisualCard("GOVERNANCE CHECKLISTS INITIALIZED", `${paths.dirName}/governance.json`, [
         `UI Mode         : ${hasUi ? "Web UI enabled (WL-01..WL-20 active)" : "No Web UI (WL-01..WL-20 & PD-05 auto-N/A)"}`,
+        `Requirements Q. : ${summary.requirementsQuality.passed}/${summary.requirementsQuality.total} (human reviewer-owned)`,
         `Security Design : ${summary.securityDesign.passed}/${summary.securityDesign.total}`,
         `Web Launch      : ${summary.webLaunch.passed + summary.webLaunch.na}/${summary.webLaunch.total}`,
         `Pre-Deploy      : ${summary.preDeploy.passed}/${summary.preDeploy.total}`,
@@ -299,21 +354,22 @@ export function cmdChecklist(paths, flags, helpers = {}) {
     govData = createDefaultGovernance(hasUi);
   }
 
+  const reviewer = typeof flags.reviewer === "string" ? flags.reviewer.trim() : "";
   let changedIds = [];
   if (typeof flags.pass === "string" && flags.pass.trim()) {
     const evidence = typeof flags.evidence === "string" && flags.evidence.trim() ? flags.evidence.trim() : "";
     if (!evidence) failExit('Passing a checklist item requires --evidence "<proof>".');
-    changedIds.push(...applyChecklistStatus(govData, flags.pass, "pass", evidence));
+    changedIds.push(...applyChecklistStatus(govData, flags.pass, "pass", evidence, reviewer));
   }
   if (typeof flags.na === "string" && flags.na.trim()) {
     const reason = typeof flags.reason === "string" && flags.reason.trim() ? flags.reason.trim() : "";
     if (!reason) failExit('Marking a checklist item N/A requires --reason "<why>".');
-    changedIds.push(...applyChecklistStatus(govData, flags.na, "na", reason));
+    changedIds.push(...applyChecklistStatus(govData, flags.na, "na", reason, reviewer));
   }
   if (typeof flags.fail === "string" && flags.fail.trim()) {
     const reason = typeof flags.reason === "string" && flags.reason.trim() ? flags.reason.trim() : "";
     if (!reason) failExit('Marking a checklist item failed requires --reason "<why>".');
-    changedIds.push(...applyChecklistStatus(govData, flags.fail, "fail", reason));
+    changedIds.push(...applyChecklistStatus(govData, flags.fail, "fail", reason, reviewer));
   }
 
   let addedWaiver = null;
@@ -358,6 +414,7 @@ export function cmdChecklist(paths, flags, helpers = {}) {
 
   const lines = [
     ...(changedIds.length > 0 ? [`Updated         : ${changedIds.join(", ")}`] : []),
+    `Requirements Q. : ${summary.requirementsQuality.passed + summary.requirementsQuality.na}/${summary.requirementsQuality.total} (${summary.requirementsQuality.ready ? "READY" : "WAIT"}) [reviewer-owned]`,
     `Security Design : ${summary.securityDesign.passed + summary.securityDesign.na}/${summary.securityDesign.total} (${summary.securityDesign.ready ? "READY" : "WAIT"})`,
     `Web Launch      : ${summary.webLaunch.passed + summary.webLaunch.na}/${summary.webLaunch.total} (${summary.webLaunch.ready ? "READY" : "WAIT"})`,
     `Pre-Deploy      : ${summary.preDeploy.passed + summary.preDeploy.na}/${summary.preDeploy.total} (${summary.preDeploy.ready ? "READY" : "WAIT"})`,

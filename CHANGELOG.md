@@ -2,6 +2,13 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.1] - 2026-12-17
+
+### Added
+- **Deterministic Markdown Fence, Git `.env` & Enterprise Anchor Audits (`lib/audit.mjs`, `lib/specs.mjs`, `lib/gate.mjs`):** `scanDocMarkers()` now detects unclosed `` ``` `` and `~~~` Markdown fences; `auditGitEnvHygiene()` flags `.env*` files tracked by Git (`git ls-files`) and missing `.gitignore` `.env` rules across `audit --consistency`, `audit --converge`, `audit --security`, and Gate 6; and `auditEnterpriseSpecs()` verifies required domain anchors (`STRIDE`, `3-2-1-1-0`, `MFA` in `03-sad.md`; `RTO`, `RPO` in `08-drp.md`, unless marked `N/A`).
+- **Reviewer-Owned Requirements Quality Checklist (`RQ-01..RQ-06` in `lib/governance.mjs`, `lib/gate.mjs`):** Added `RQ-01`..`RQ-06` marked `human-reviewer` owned, requiring `--reviewer "<human-name>"` on `--pass`/`--na`, blocking AI/agent self-approval (`ai`, `agent`, `bot`, `claude`, `gemini`, `codex`, `cursor`, etc.), and enforcing `RQ-01..RQ-06` in Enterprise Gate 2A.
+- **Discovery 1A Compliance, Web Presence & Quick-Default Protocol (`references/stage-1-planning.md`, `SKILL.md`):** Added explicit regulatory compliance (`UU PDP`, `GDPR`, `PCI-DSS`, `HIPAA`) and data retention questions in Cluster 2, public web CTA/SEO/analytics checks in Cluster 4 (skipped cleanly on `--no-ui`), portable multi-harness question guidance (`ask_question` / `AskUserQuestion` / `request_user_input`), and the low-risk `"default"` / `"default untuk sisanya"` shortcut (excluding high-risk security/compliance/DR decisions).
+
 ## [2.0.0] - 2026-12-17
 
 ### Added

@@ -1948,8 +1948,8 @@ Commands:
                                     Manage Scope Contract boundaries and read-only path protection (.studio/scope.json)
   cr [add|approve|reject|list] [--title "..."] [--reason "..."] [--paths "a,b"] [--approve] [--id CR-01] [--json]
                                     Manage formal Change Requests (CR-xx) to unlock protected paths or expand scope
-  checklist [--init] [--kind security-design|web-launch|pre-deploy|post-deploy] [--pass|--na|--fail <IDs> --evidence|--reason "..."] [--waive --marker "..." --reason "..."] [--json]
-                                    Manage Security Design, Web Launch (WL-01..WL-20), Pre-Deploy, Post-Deploy checklists & waivers
+  checklist [--init] [--kind requirements-quality|security-design|web-launch|pre-deploy|post-deploy] [--pass|--na|--fail <IDs> --evidence|--reason "..."] [--reviewer "<human-name>"] [--waive --marker "..." --reason "..."] [--json]
+                                    Manage reviewer-owned Requirements Quality (RQ-01..RQ-06), Security Design, Web Launch, Pre/Post-Deploy checklists & waivers
   audit [--consistency | --converge | --security | --all] [--create-tasks] [--strict] [--json]
                                     Audit cross-doc markers/links/IDs, docs-to-code convergence (appends CT-xx tasks), and secret leaks
   handoff [add|list] [--summary "..."] [--next "..."] [--stage "..."] [--decisions "..."] [--risks "..."] [--latest] [--json]

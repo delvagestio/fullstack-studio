@@ -104,6 +104,7 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
     gate2aChecks.push(
       { ok: scopeReady, message: "Enterprise profile requires Scope Contract (.studio/scope.json) with inScope[] and forbiddenActions[]" },
       { ok: Boolean(specsAudit.ready), message: `Enterprise specs check incomplete (${specsAudit.errors?.[0] || specsAudit.warnings?.[0] || "run specs --check --strict"})` },
+      { ok: Boolean(govSummary?.requirementsQuality?.ready), message: `Requirements Quality checklist (RQ-01..RQ-06, reviewer-owned) incomplete (${govSummary ? `${govSummary.requirementsQuality.passed + govSummary.requirementsQuality.na}/${govSummary.requirementsQuality.total}` : "run checklist --init"})` },
       { ok: Boolean(govSummary?.securityDesign?.ready), message: `Security Design checklist incomplete (${govSummary ? `${govSummary.securityDesign.passed + govSummary.securityDesign.na}/${govSummary.securityDesign.total}` : "run checklist --init"})` },
     );
     if ((consistencyAudit.unmappedRequirements || []).length > 0 && tasks.length > 0) {
@@ -117,7 +118,9 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
       gate2aAdvisory.push("Optional: run `studio.mjs scope --init` to lock read-only paths and change requests (CR-xx).");
     }
     if (!governanceData) {
-      gate2aAdvisory.push("Optional: run `studio.mjs checklist --init` to enable security design and web launch checklists.");
+      gate2aAdvisory.push("Optional: run `studio.mjs checklist --init` to enable requirements quality, security design, and web launch checklists.");
+    } else if (!govSummary?.requirementsQuality?.ready) {
+      gate2aAdvisory.push("Requirements Quality checklist (RQ-01..RQ-06) is still pending human review (checklist --pass all-rq --reviewer \"<human-name>\" --evidence \"...\").");
     }
   }
   if (Array.isArray(prdCheck.advisories) && prdCheck.advisories.length > 0) {
@@ -211,6 +214,7 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
     { ok: failedTasks.length === 0, message: `${failedTasks.length} failed sub-task(s) remain unresolved` },
     { ok: readmeExists, message: "Project root README.md is missing before release" },
     { ok: (consistencyAudit.secretLeaks || []).length === 0, message: `Potential secret leak(s) detected in documentation (run audit --security)` },
+    { ok: (consistencyAudit.trackedEnvFiles || []).length === 0, message: `Tracked .env secret file(s) found in Git (run audit --security)` },
   ];
   if (docProfile === "enterprise" || Boolean(governanceData)) {
     gate6Checks.push({
