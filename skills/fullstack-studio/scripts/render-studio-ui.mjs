@@ -4057,7 +4057,7 @@ ${renderStudioStyles()}
           const sa = DATA.scopeAuditSummary || { checkedTasks: 0, violations: [], undeclared: [], unverifiable: [], overridden: [] };
           const brText = !br.hasReviews
             ? "Not reviewed yet (artifact checks do not prove acceptance criteria)"
-            : (br.total + " attestation(s) · satisfied=" + (br.countsByStatus.satisfied || 0) + ", partial=" + (br.countsByStatus.partial || 0) + ", missing=" + (br.countsByStatus.missing || 0) + ", critical open=" + (br.criticalOpen || []).length);
+            : (br.total + " attestation(s) · satisfied=" + (br.countsByStatus.satisfied || 0) + ", unreviewed critical=" + (br.unreviewedCritical || []).length + ", critical open=" + (br.criticalOpen || []).length);
 
           bodyEl.innerHTML =
             '<div class="doc-box" style="display:grid;gap:14px;">' +
@@ -4067,14 +4067,14 @@ ${renderStudioStyles()}
                 '<div class="drawer-box"><strong>1. Artifact Checks</strong><p style="margin:6px 0 0">' + (ca.ok ? 'Metadata Clean (' + esc(ca.checkedDoneTasks) + ' done tasks checked)' : esc(ca.gaps.length) + ' metadata gap(s) found') + '</p></div>' +
                 '<div class="drawer-box"><strong>2. Behavioral Review (Attestation)</strong><p style="margin:6px 0 0">' + esc(brText) + '</p></div>' +
                 '<div class="drawer-box"><strong>3. Test Evidence Breakdown</strong><p style="margin:6px 0 0">Executed: ' + esc(te.executed || 0) + ' · Reported: ' + esc(te.reported || 0) + ' · Skipped (Risk): ' + esc(te.skipped || 0) + ' · Legacy: ' + esc(te.legacy || 0) + '</p></div>' +
-                '<div class="drawer-box"><strong>4. Requirement Traceability</strong><p style="margin:6px 0 0">Total Reqs: ' + esc(tr.requirementsTotal || 0) + ' · Unmapped: ' + esc((tr.requirementsWithoutTasks || []).length) + ' · No Evidence: ' + esc((tr.requirementsWithoutEvidence || []).length) + ' · Inferred Only: ' + esc((tr.requirementsInferredOnly || []).length) + '</p></div>' +
+                '<div class="drawer-box"><strong>4. Requirement Traceability</strong><p style="margin:6px 0 0">Total Reqs: ' + esc(tr.requirementsTotal || 0) + ' · Unmapped: ' + esc((tr.requirementsWithoutTasks || []).length) + ' · No Valid Evidence: ' + esc((tr.requirementsWithoutEvidence || []).length) + ' · Broken Refs: ' + esc((tr.requirementsWithBrokenRefs || []).length) + ' · Inferred Only: ' + esc((tr.requirementsInferredOnly || []).length) + '</p></div>' +
                 '<div class="drawer-box"><strong>5. Actual File Scope Check</strong><p style="margin:6px 0 0">Checked: ' + esc(sa.checkedTasks || 0) + ' · Violations: ' + esc((sa.violations || []).length) + ' · Undeclared: ' + esc((sa.undeclared || []).length) + ' · Unverifiable: ' + esc((sa.unverifiable || []).length) + '</p></div>' +
-                '<div class="drawer-box"><strong>6. Definition of Ready &amp; Exceptions</strong><p style="margin:6px 0 0">Active Tasks: ' + esc(rd.totalEvaluated || 0) + ' (Ready: ' + esc((rd.counts && rd.counts.ready) || 0) + ', Blocked: ' + esc((rd.counts && rd.counts.blocked) || 0) + ', Unverifiable: ' + esc((rd.counts && rd.counts.unverifiable) || 0) + ') · Exceptions: ' + esc((br.activeExceptions || []).length + (te.skipped || 0)) + '</p></div>' +
+                '<div class="drawer-box"><strong>6. Definition of Ready &amp; Exceptions</strong><p style="margin:6px 0 0">Active Tasks: ' + esc(rd.totalEvaluated || 0) + ' (Ready: ' + esc((rd.counts && rd.counts.ready) || 0) + ', Blocked: ' + esc((rd.counts && rd.counts.blocked) || 0) + ', Unverifiable: ' + esc((rd.counts && rd.counts.unverifiable) || 0) + ') · Active Ex: ' + esc((br.activeExceptions || []).length) + ' · Legacy/Expired: ' + esc((br.expiredExceptions || []).length + (br.legacyIncompleteExceptions || []).length) + ' · Skipped: ' + esc(te.skipped || 0) + '</p></div>' +
               '</div>' +
               (tr.requirements && tr.requirements.length
-                ? '<div><h3 style="margin:6px 0;">Requirement Matrix</h3><div style="overflow-x:auto;"><table><thead><tr><th>Req ID</th><th>Critical</th><th>Tasks</th><th>Mapping</th><th>Evidence / Tests</th><th>Behavioral Review</th></tr></thead><tbody>' +
+                ? '<div><h3 style="margin:6px 0;">Requirement Matrix</h3><div style="overflow-x:auto;"><table><thead><tr><th>Req ID</th><th>Critical</th><th>Tasks</th><th>Mapping</th><th>Evidence / States</th><th>Behavioral Review</th></tr></thead><tbody>' +
                     tr.requirements.map((r) =>
-                      '<tr><td><code>' + esc(r.id) + '</code></td><td>' + (r.critical ? 'YES' : 'no') + '</td><td>' + esc([...r.explicitTaskRefs, ...r.inferredTaskRefs].join(', ') || 'none') + '</td><td>' + esc(r.mappingMode) + '</td><td>' + esc(r.evidenceKinds.join(', ') || (r.testRefs.length ? r.testRefs.join(', ') : 'none')) + '</td><td>' + esc(r.reviewStatus) + '</td></tr>'
+                      '<tr><td><code>' + esc(r.id) + '</code></td><td>' + (r.critical ? 'YES' : 'no') + '</td><td>' + esc([...r.explicitTaskRefs, ...r.inferredTaskRefs].join(', ') || 'none') + '</td><td>' + esc(r.mappingMode) + '</td><td>' + esc((r.evidenceStates && r.evidenceStates.length ? r.evidenceStates.join(', ') : (r.evidenceKinds.join(', ') || (r.testRefs.length ? r.testRefs.join(', ') : 'none')))) + '</td><td>' + esc(r.reviewStatus) + '</td></tr>'
                     ).join('') +
                   '</tbody></table></div></div>'
                 : '') +

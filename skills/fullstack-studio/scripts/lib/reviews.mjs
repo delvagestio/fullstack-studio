@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
+import { AI_SELF_APPROVAL_NAMES } from "./governance.mjs";
 import {
   detectSecretLeaks,
   failExit,
@@ -40,19 +41,74 @@ function nextReviewId(items = []) {
   return `BRV-${String(maxNum + 1).padStart(2, "0")}`;
 }
 
-/**
- * Checks whether an approved behavioral exception is still active (not expired).
- */
-export function isExceptionActive(exception, nowMs = Date.now()) {
-  if (!exception || exception.status !== "approved") return false;
-  if (!exception.expiresAt) return true;
-  const raw = String(exception.expiresAt).trim();
+function isHumanNamedPerson(name) {
+  const clean = String(name || "").trim();
+  const lower = clean.toLowerCase();
+  if (!clean || lower === "user" || AI_SELF_APPROVAL_NAMES.has(lower) || /^(?:ai|agent|bot|llm)[-_ ]/i.test(clean)) {
+    return false;
+  }
+  return true;
+}
+
+function assertHumanApprover(name, usageHint) {
+  if (!isHumanNamedPerson(name)) {
+    failExit(`Explicit named human approver required (cannot default to 'user' or AI/agent self-approval). ${usageHint}`);
+  }
+  return String(name).trim();
+}
+
+function parseExpiryMs(expiresAt) {
+  const raw = String(expiresAt || "").trim();
+  if (!raw) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     const endOfDayMs = Date.parse(`${raw}T23:59:59.999Z`);
-    return Number.isFinite(endOfDayMs) && endOfDayMs >= nowMs;
+    return Number.isFinite(endOfDayMs) ? endOfDayMs : NaN;
   }
   const parsed = Date.parse(raw);
-  return Number.isFinite(parsed) && parsed >= nowMs;
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+/**
+ * Evaluates exception validity and detects expired or legacy-incomplete exceptions without silent defaults.
+ */
+export function evaluateExceptionState(exception, nowMs = Date.now()) {
+  if (!exception || exception.status !== "approved") {
+    return { valid: false, status: exception?.status || "none", legacyIncomplete: false, expired: false, reason: "" };
+  }
+  const hasReason = Boolean(String(exception.reason || "").trim());
+  const hasOwner = Boolean(String(exception.owner || "").trim());
+  const hasApprover = isHumanNamedPerson(exception.approvedBy);
+  const hasTimestamp = Boolean(exception.approvedAt || exception.reviewedAt);
+  const hasExpiryPolicy = Boolean(exception.expiresAt) || exception.noExpiry === true;
+
+  if (!hasReason || !hasOwner || !hasApprover || !hasTimestamp || !hasExpiryPolicy) {
+    return {
+      valid: false,
+      status: "legacy-incomplete",
+      legacyIncomplete: true,
+      expired: false,
+      reason: "Legacy/incomplete exception lacks explicit owner, named human approver, review date, or expiry/no-expiry policy.",
+    };
+  }
+
+  if (exception.expiresAt) {
+    const expiryMs = parseExpiryMs(exception.expiresAt);
+    if (!Number.isFinite(expiryMs)) {
+      return { valid: false, status: "legacy-incomplete", legacyIncomplete: true, expired: false, reason: "Invalid exception expiry timestamp." };
+    }
+    if (expiryMs < nowMs) {
+      return { valid: false, status: "expired", legacyIncomplete: false, expired: true, reason: `Exception expired at ${exception.expiresAt}.` };
+    }
+  }
+
+  return { valid: true, status: "approved", legacyIncomplete: false, expired: false, reason: "" };
+}
+
+/**
+ * Checks whether an approved behavioral exception is valid, complete, and active (not expired).
+ */
+export function isExceptionActive(exception, nowMs = Date.now()) {
+  return evaluateExceptionState(exception, nowMs).valid;
 }
 
 /**
@@ -70,7 +126,7 @@ export function loadReviews(paths) {
 }
 
 /**
- * Summarizes behavioral convergence reviews without claiming automated semantic proof or identity verification.
+ * Summarizes behavioral convergence reviews across every cataloged requirement without claiming semantic proof.
  */
 export function summarizeBehavioralReviews(reviewsData, requirementIds = [], criticalReqSet = new Set()) {
   const exists = Boolean(reviewsData);
@@ -83,58 +139,106 @@ export function summarizeBehavioralReviews(reviewsData, requirementIds = [], cri
     unverifiable: 0,
   };
 
-  const reviewedReqSet = new Set();
-  const criticalOpen = [];
+  const normalizedReqs = [...new Set((requirementIds || []).map((r) => String(r).trim().toUpperCase()).filter(Boolean))];
+  const catalogSet = new Set(normalizedReqs);
+  const catalogCriticalSet = new Set(
+    [...(criticalReqSet || [])].map((r) => String(r).trim().toUpperCase()).filter(Boolean),
+  );
+
+  const reviewByReq = new Map();
+  const orphanedReviews = [];
   const activeExceptions = [];
   const expiredExceptions = [];
+  const legacyIncompleteExceptions = [];
   const nowMs = Date.now();
 
   for (const item of items) {
     const reqId = String(item?.requirementId || "").trim().toUpperCase();
-    if (reqId) reviewedReqSet.add(reqId);
     const st = VALID_REVIEW_STATUSES.has(item?.status) ? item.status : "unverifiable";
     countsByStatus[st]++;
 
-    const isCritical = Boolean(item?.critical) || (reqId && criticalReqSet.has(reqId));
-    const ex = item?.exception || null;
-    const exActive = isExceptionActive(ex, nowMs);
-    if (ex && ex.status === "approved") {
-      if (exActive) {
-        activeExceptions.push({ id: item.id, requirementId: reqId, status: st, ...ex });
+    const inCatalog = catalogSet.size === 0 || catalogSet.has(reqId);
+    if (reqId) {
+      if (inCatalog) {
+        reviewByReq.set(reqId, item);
+        if (item?.critical) catalogCriticalSet.add(reqId);
       } else {
-        expiredExceptions.push({ id: item.id, requirementId: reqId, status: st, ...ex });
+        orphanedReviews.push({ id: item.id, requirementId: reqId, status: st, critical: Boolean(item?.critical) });
       }
     }
 
-    if (isCritical && st !== "satisfied" && !exActive) {
+    const ex = item?.exception || null;
+    if (ex && ex.status === "approved") {
+      const exState = evaluateExceptionState(ex, nowMs);
+      if (exState.valid) {
+        activeExceptions.push({ id: item.id, requirementId: reqId, status: st, ...ex });
+      } else if (exState.legacyIncomplete) {
+        legacyIncompleteExceptions.push({ id: item.id, requirementId: reqId, status: st, reason: exState.reason, ...ex });
+      } else if (exState.expired) {
+        expiredExceptions.push({ id: item.id, requirementId: reqId, status: st, reason: exState.reason, ...ex });
+      }
+    }
+  }
+
+  const criticalOpen = [];
+  const unreviewedCritical = [];
+
+  for (const reqId of catalogCriticalSet) {
+    const item = reviewByReq.get(reqId);
+    if (!item) {
+      unreviewedCritical.push(reqId);
+      criticalOpen.push({
+        id: null,
+        requirementId: reqId,
+        status: "not-reviewed",
+        notes: "Critical requirement has no recorded behavioral review attestation.",
+        reviewer: "unreviewed",
+        source: "none",
+      });
+      continue;
+    }
+
+    const st = VALID_REVIEW_STATUSES.has(item.status) ? item.status : "unverifiable";
+    const exState = evaluateExceptionState(item.exception, nowMs);
+    if (st !== "satisfied" && !exState.valid) {
       criticalOpen.push({
         id: item.id,
         requirementId: reqId,
         status: st,
-        notes: item.notes || "",
+        notes: exState.reason ? `${item.notes || ""} (${exState.reason})`.trim() : (item.notes || ""),
         reviewer: item.reviewer || "unrecorded",
         source: item.source || "manual-review",
+        ...(exState.status !== "none" ? { exceptionStatus: exState.status } : {}),
       });
     }
   }
 
-  const normalizedReqs = [...new Set((requirementIds || []).map((r) => String(r).trim().toUpperCase()).filter(Boolean))];
-  const unreviewedRequirements = normalizedReqs.filter((id) => !reviewedReqSet.has(id));
+  const reviewedRequirementsCount = normalizedReqs.length > 0
+    ? normalizedReqs.filter((id) => reviewByReq.has(id)).length
+    : reviewByReq.size;
+  const catalogReviewCount = reviewByReq.size;
+  const unreviewedRequirements = normalizedReqs.filter((id) => !reviewByReq.has(id));
   const coveragePct = normalizedReqs.length > 0
-    ? Math.round(((normalizedReqs.length - unreviewedRequirements.length) / normalizedReqs.length) * 100)
+    ? Math.round((reviewedRequirementsCount / normalizedReqs.length) * 100)
     : 0;
 
   return {
     exists,
     hasReviews: items.length > 0,
+    catalogReviewCount,
+    orphanedReviews,
     total: items.length,
     countsByStatus,
+    criticalIds: [...catalogCriticalSet],
+    unreviewedCritical,
     criticalOpen,
     activeExceptions,
     expiredExceptions,
-    reviewedRequirementsCount: reviewedReqSet.size,
+    legacyIncompleteExceptions,
+    reviewedRequirementsCount,
     unreviewedRequirements,
     coveragePct,
+    criticalityRule: "A requirement is critical if its line in PRD/02-srs.md marks [CRITICAL], critical, or P0, or if review add sets --critical.",
     attestationDisclaimer: "Behavioral review statuses are recorded attestations, not verified reviewer identities or automated semantic proof.",
   };
 }
@@ -173,9 +277,12 @@ export function renderReviewsMarkdown(paths, reviewsData) {
     lines.push("| --- | --- | --- | --- | --- | --- |");
     for (const it of withExceptions) {
       const ex = it.exception;
-      const active = isExceptionActive(ex);
-      const label = ex.status === "approved" ? (active ? "APPROVED" : "EXPIRED") : String(ex.status).toUpperCase();
-      lines.push(`| \`${it.id}\` | \`${it.requirementId}\` | **${label}** | ${ex.owner || "-"} | ${ex.expiresAt || "none"} | ${ex.reason || "-"} |`);
+      const exState = evaluateExceptionState(ex);
+      const label = exState.legacyIncomplete
+        ? "LEGACY-INCOMPLETE"
+        : (exState.expired ? "EXPIRED" : String(exState.status).toUpperCase());
+      const expText = ex.noExpiry ? "no-expiry (explicit)" : (ex.expiresAt || "missing");
+      lines.push(`| \`${it.id}\` | \`${it.requirementId}\` | **${label}** | ${ex.owner || "-"} | ${expText} | ${ex.reason || "-"} |`);
     }
     lines.push("");
   }
@@ -227,7 +334,18 @@ export function cmdReview(paths, subcmd, flags, helpers = {}) {
     const exReason = typeof flags["exception-reason"] === "string" ? flags["exception-reason"].trim() : "";
     const exOwner = typeof flags["exception-owner"] === "string" ? flags["exception-owner"].trim() : "";
     const exExpires = typeof flags["exception-expires"] === "string" ? flags["exception-expires"].trim() : "";
-    const exBy = typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : reviewer;
+    const exNoExpiry = Boolean(flags["no-expiry"]);
+    const exBy = typeof flags.by === "string" ? flags.by.trim() : "";
+    if (exReason) {
+      if (!exOwner) failExit('Inline behavioral exception requires --exception-owner "<name>".');
+      assertHumanApprover(exBy, 'Pass --by "<human-approver>".');
+      if (!exExpires && !exNoExpiry) {
+        failExit('Inline behavioral exception requires --exception-expires "YYYY-MM-DD" or explicit --no-expiry.');
+      }
+      if (exExpires && !Number.isFinite(parseExpiryMs(exExpires))) {
+        failExit(`Invalid --exception-expires date '${exExpires}'. Expected ISO format like YYYY-MM-DD.`);
+      }
+    }
 
     const secretCheckText = [reqId, notes, reviewer, exReason, exOwner, ...implRefs, ...testRefs].join("\n");
     const leaks = detectSecretLeaks(secretCheckText, "review add");
@@ -244,10 +362,11 @@ export function cmdReview(paths, subcmd, flags, helpers = {}) {
         ? {
             status: "approved",
             reason: exReason,
-            owner: exOwner || reviewer,
+            owner: exOwner,
             approvedBy: exBy,
             approvedAt: nowIso(),
-            ...(exExpires ? { expiresAt: exExpires } : {}),
+            reviewedAt: nowIso(),
+            ...(exExpires ? { expiresAt: exExpires } : { noExpiry: true }),
           }
         : prevException;
 
@@ -290,11 +409,18 @@ export function cmdReview(paths, subcmd, flags, helpers = {}) {
     const reason = typeof flags.reason === "string" ? flags.reason.trim() : "";
     const owner = typeof flags.owner === "string" ? flags.owner.trim() : "";
     const expires = typeof flags.expires === "string" ? flags.expires.trim() : "";
-    const approvedBy = typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : "user";
-    if (!reqId || !reason || !owner) {
-      failExit('Usage: studio.mjs review exception --req <REQ-ID> --reason "<why>" --owner "<name>" [--expires "YYYY-MM-DD"] [--by "<approver>"] [--json]');
+    const noExpiry = Boolean(flags["no-expiry"]);
+    const rawBy = typeof flags.by === "string" ? flags.by.trim() : "";
+    if (!reqId || !reason || !owner || !rawBy || (!expires && !noExpiry)) {
+      failExit(
+        'Usage: studio.mjs review exception --req <REQ-ID> --reason "<why>" --owner "<name>" --by "<approver>" (--expires "YYYY-MM-DD" | --no-expiry) [--json]',
+      );
     }
-    const leaks = detectSecretLeaks(`${reason}\n${owner}`, "review exception");
+    const approvedBy = assertHumanApprover(rawBy, 'Pass --by "<human-approver>".');
+    if (expires && !Number.isFinite(parseExpiryMs(expires))) {
+      failExit(`Invalid --expires date '${expires}'. Expected ISO format like YYYY-MM-DD.`);
+    }
+    const leaks = detectSecretLeaks(`${reason}\n${owner}\n${approvedBy}`, "review exception");
     if (leaks.length > 0) {
       failExit(`Refused to save exception: potential secret (${leaks[0].rule}) detected.`);
     }
@@ -305,13 +431,15 @@ export function cmdReview(paths, subcmd, flags, helpers = {}) {
       if (!existing) {
         failExit(`No behavioral review found for '${reqId}'. Record a review first with: studio.mjs review add --req ${reqId} ...`);
       }
+      const ts = nowIso();
       existing.exception = {
         status: "approved",
         reason,
         owner,
         approvedBy,
-        approvedAt: nowIso(),
-        ...(expires ? { expiresAt: expires } : {}),
+        approvedAt: ts,
+        reviewedAt: ts,
+        ...(expires ? { expiresAt: expires } : { noExpiry: true }),
       };
       const persisted = saveReviews(paths, cur);
       return { entry: existing, saved: persisted };
@@ -323,8 +451,8 @@ export function cmdReview(paths, subcmd, flags, helpers = {}) {
       return;
     }
     printVisualCard("BEHAVIORAL EXCEPTION APPROVED", `${entry.id}: ${entry.requirementId}`, [
-      `Owner   : ${entry.exception.owner}`,
-      `Expires : ${entry.exception.expiresAt || "none"}`,
+      `Owner   : ${entry.exception.owner} | Approved By: ${entry.exception.approvedBy}`,
+      `Expires : ${entry.exception.noExpiry ? "no-expiry (explicit)" : entry.exception.expiresAt}`,
       `Reason  : ${entry.exception.reason}`,
     ]);
     return;

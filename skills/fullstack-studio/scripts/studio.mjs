@@ -46,6 +46,7 @@ import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
 import { cmdGate } from "./lib/gate.mjs";
 import {
+  AI_SELF_APPROVAL_NAMES,
   cmdChecklist,
   createDefaultGovernance,
   loadGovernance,
@@ -1523,8 +1524,7 @@ function runDoDTestCommand(cwd, cmd) {
 }
 
 function cmdStart(paths, ref, flags) {
-  if (!ref) failExit("Usage: studio.mjs start <ref> [--parallel] [--agent \"<name>\"] [--role \"<specialist>\"]");
-  const scopeBaseline = captureScopeBaseline(paths);
+  if (!ref) failExit("Usage: studio.mjs start <ref> [--parallel] [--agent \"<name>\"] [--role \"<specialist>\"] [--force --override-reason \"<why>\"]");
   const result = withTasksLock(paths, () => {
     const data = readTasks(paths);
     const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
@@ -1534,6 +1534,17 @@ function cmdStart(paths, ref, flags) {
     const task = findTask(paths, data, ref);
     if (task.status === "done") {
       failExit(`Task '${ref}' is already 'done'. Use 'reset' first to repeat it.`);
+    }
+    const overrideReason = typeof flags["override-reason"] === "string" ? flags["override-reason"].trim() : "";
+    let forceRestartNote = "";
+    if (task.status === "doing") {
+      if (!flags.force || !overrideReason) {
+        failExit(
+          `Task '${ref}' is already 'doing' (worker: ${task.assignedTo || "unassigned"}). `
+          + `Repeating 'start' without 'reset' is blocked to protect its scope baseline. Use 'reset "${ref}"' first, or pass --force --override-reason "<why>".`,
+        );
+      }
+      forceRestartNote = `Forced restart from 'doing': ${overrideReason}`;
     }
     const missingDeps = unmetDependencies(data, task);
     if (missingDeps.length > 0 && !flags.force) {
@@ -1574,12 +1585,16 @@ function cmdStart(paths, ref, flags) {
     const agentName = typeof flags.agent === "string" && flags.agent.trim()
       ? flags.agent.trim()
       : (flags.parallel ? `${roleId}-${activeTasks.length + 1}` : "main-agent");
+    const scopeBaseline = captureScopeBaseline(paths);
     task.status = "doing";
     task.assignedTo = agentName;
     task.role = roleId;
     task.startedAt = nowIso();
     task.scopeBaseline = scopeBaseline;
     if (!Array.isArray(task.log)) task.log = [];
+    if (forceRestartNote) {
+      task.log.push({ at: nowIso(), action: "lifecycle-override", note: forceRestartNote, agent: agentName, role: roleId });
+    }
     task.log.push({ at: nowIso(), action: "start", note: `Task started by ${agentName} (${roleMeta.label})`, agent: agentName, role: roleId });
     saveTasks(paths, data);
     return { task, agentName, roleMeta, collisionWarning };
@@ -1595,7 +1610,7 @@ function cmdStart(paths, ref, flags) {
 const CODE_DOD_LAYERS = new Set(["frontend", "backend", "integration", "testing"]);
 
 function cmdComplete(paths, ref, flags) {
-  if (!ref) failExit('Usage: studio.mjs complete <ref> [--test-proof "<summary>"] [--test-cmd "<cmd>"] [--skip-tests --skip-reason "<why>"] [--override-scope --override-reason "<why>"] [--note "..."]');
+  if (!ref) failExit('Usage: studio.mjs complete <ref> [--test-proof "<summary>"] [--test-cmd "<cmd>"] [--skip-tests --skip-reason "<why>"] [--override-scope --override-reason "<why>"] [--force --override-reason "<why>"] [--note "..."]');
 
   const testProof = typeof flags["test-proof"] === "string" ? flags["test-proof"].trim() : "";
   const testCmd = typeof flags["test-cmd"] === "string" ? flags["test-cmd"].trim() : "";
@@ -1615,9 +1630,23 @@ function cmdComplete(paths, ref, flags) {
     failExit('--override-scope requires a non-empty --override-reason "<why>" so the override audit trail is preserved.');
   }
 
-  // Validate task existence, Scope Diff, and DoD prerequisites before running any external test command
+  // Validate task existence, lifecycle transition, Scope Diff, and DoD prerequisites before running external command
   const snapshotData = readTasks(paths);
   const snapshotTask = findTask(paths, snapshotData, ref);
+  if (snapshotTask.status === "done") {
+    failExit(`Task '${ref}' is already 'done'. Use 'reset "${ref}" --yes' first to repeat it.`);
+  }
+  let lifecycleOverrideNote = "";
+  if (snapshotTask.status !== "doing") {
+    if (!forceBypass || !overrideReason) {
+      failExit(
+        `Task '${ref}' is currently '${snapshotTask.status}', not 'doing'. `
+        + `Start it with 'start "${ref}"' (or 'retry "${ref}"' if failed), or pass --force --override-reason "<why>" for an explicit admin override.`,
+      );
+    }
+    lifecycleOverrideNote = `Forced completion from '${snapshotTask.status}': ${overrideReason}`;
+  }
+
   const docProfile = snapshotData?.docProfile === "enterprise" ? "enterprise" : "standard";
   if (CODE_DOD_LAYERS.has(snapshotTask.layer) && !testProof && !testCmd && !explicitSkip && !forceBypass) {
     failExit(
@@ -1625,16 +1654,25 @@ function cmdComplete(paths, ref, flags) {
       + `Pass --test-proof "<summary>" (or --test-cmd "<command>"), or pass --skip-tests --skip-reason "<why>".`,
     );
   }
+  if (CODE_DOD_LAYERS.has(snapshotTask.layer) && forceBypass && !testProof && !testCmd && !explicitSkip && !overrideReason && !skipReason) {
+    failExit('--force DoD bypass requires --override-reason "<why>" or --skip-reason "<why>".');
+  }
 
-  const scopeData = loadScope(paths);
-  const scopeDiff = evaluateTaskScopeDiff(paths, snapshotTask, snapshotData.tasks || [], scopeData);
-  const hasScopeViolation = scopeDiff.scopeViolations.length > 0;
-  const hasStrictUndeclared = strictScope && scopeDiff.undeclaredChanged.length > 0;
-  const shouldBlockScope = ((docProfile === "enterprise" || strictScope) && hasScopeViolation) || hasStrictUndeclared;
+  const evaluateBlockingScope = (diff) => {
+    const hasViol = diff.scopeViolations.length > 0;
+    const hasStrictUndecl = strictScope && diff.undeclaredChanged.length > 0;
+    return {
+      hasViol,
+      blocked: ((docProfile === "enterprise" || strictScope) && hasViol) || hasStrictUndecl,
+    };
+  };
 
-  if (shouldBlockScope && !overrideScope) {
-    const violText = scopeDiff.scopeViolations.map((v) => `${v.file} (${v.rule})`).join(", ");
-    const undeclText = scopeDiff.undeclaredChanged.join(", ");
+  const preTestScopeData = loadScope(paths);
+  const preTestScopeDiff = evaluateTaskScopeDiff(paths, snapshotTask, snapshotData.tasks || [], preTestScopeData);
+  const preTestBlock = evaluateBlockingScope(preTestScopeDiff);
+  if (preTestBlock.blocked && !overrideScope) {
+    const violText = preTestScopeDiff.scopeViolations.map((v) => `${v.file} (${v.rule})`).join(", ");
+    const undeclText = preTestScopeDiff.undeclaredChanged.join(", ");
     failExit(
       `Actual file changes for '${ref}' failed Scope Check (${docProfile} profile): `
       + (violText ? `violations=[${violText}] ` : "")
@@ -1642,6 +1680,13 @@ function cmdComplete(paths, ref, flags) {
       + `Pass --override-scope --override-reason "<why>" to record an explicit exception, or approve a CR first.`,
     );
   }
+
+  const snapshotVersion = {
+    status: snapshotTask.status,
+    startedAt: snapshotTask.startedAt || null,
+    assignedTo: snapshotTask.assignedTo || null,
+    baselineAt: snapshotTask.scopeBaseline?.capturedAt || null,
+  };
 
   let runResult = null;
   let testGitState = null;
@@ -1674,6 +1719,36 @@ function cmdComplete(paths, ref, flags) {
   const saved = withTasksLock(paths, () => {
     const data = readTasks(paths);
     const task = findTask(paths, data, ref);
+
+    // Detect concurrent state/ownership/baseline modifications that happened while testCmd ran outside the lock
+    if (
+      task.status !== snapshotVersion.status
+      || (task.startedAt || null) !== snapshotVersion.startedAt
+      || (task.assignedTo || null) !== snapshotVersion.assignedTo
+      || (task.scopeBaseline?.capturedAt || null) !== snapshotVersion.baselineAt
+    ) {
+      failExit(
+        `Concurrent modification detected for '${ref}' while finalizing completion `
+        + `(status ${snapshotVersion.status} -> ${task.status}, worker ${snapshotVersion.assignedTo || "-"} -> ${task.assignedTo || "-"}). `
+        + `Inspect current task state before completing again.`,
+      );
+    }
+
+    // Re-evaluate scope after test execution and immediately before committing completion
+    const freshScopeData = loadScope(paths);
+    const scopeDiff = evaluateTaskScopeDiff(paths, task, data.tasks || [], freshScopeData);
+    const postBlock = evaluateBlockingScope(scopeDiff);
+    if (postBlock.blocked && !overrideScope) {
+      const violText = scopeDiff.scopeViolations.map((v) => `${v.file} (${v.rule})`).join(", ");
+      const undeclText = scopeDiff.undeclaredChanged.join(", ");
+      failExit(
+        `Post-test Scope Check blocked completion for '${ref}' (${docProfile} profile): `
+        + (violText ? `violations=[${violText}] ` : "")
+        + (undeclText ? `undeclared=[${undeclText}] ` : "")
+        + `Task status was left unchanged ('${task.status}'). Pass --override-scope --override-reason "<why>" or inspect modified files.`,
+      );
+    }
+
     task.status = "done";
     task.completedAt = nowIso();
 
@@ -1697,6 +1772,7 @@ function cmdComplete(paths, ref, flags) {
     task.scopeCheck = {
       ...scopeDiff,
       ...(overrideRecord ? { override: overrideRecord } : {}),
+      ...(lifecycleOverrideNote ? { lifecycleOverride: { at: task.completedAt, reason: overrideReason } } : {}),
     };
 
     if (runResult) {
@@ -1726,7 +1802,7 @@ function cmdComplete(paths, ref, flags) {
       delete task.testsSkippedReason;
       delete task.testException;
     } else if ((explicitSkip || forceBypass) && CODE_DOD_LAYERS.has(task.layer)) {
-      const resolvedSkipReason = skipReason || "Bypassed via --force";
+      const resolvedSkipReason = skipReason || overrideReason || "Bypassed via --force";
       task.testsSkippedReason = resolvedSkipReason;
       task.testException = {
         status: "active",
@@ -1746,6 +1822,9 @@ function cmdComplete(paths, ref, flags) {
         ? `Tests skipped (exception): ${task.testsSkippedReason}`
         : "No code test required for this layer";
     const note = typeof flags.note === "string" ? flags.note : "Sub-task completed and verified";
+    if (lifecycleOverrideNote) {
+      appendLog(task, "lifecycle-override", lifecycleOverrideNote);
+    }
     appendLog(task, "complete", `${note} (${proofSummary})`);
     if (overrideRecord) {
       appendLog(task, "scope-override", `Scope override by ${overrideRecord.by}: ${overrideRecord.reason}`);
@@ -1791,8 +1870,7 @@ function cmdFail(paths, ref, reason) {
 }
 
 function cmdRetry(paths, ref, flags) {
-  if (!ref) failExit('Usage: studio.mjs retry <ref> [--note "<fix>"] [--parallel] [--agent "<name>"] [--role "<specialist>"] [--force]');
-  const scopeBaseline = captureScopeBaseline(paths);
+  if (!ref) failExit('Usage: studio.mjs retry <ref> [--note "<fix>"] [--parallel] [--agent "<name>"] [--role "<specialist>"] [--force --override-reason "<why>"]');
   const result = withTasksLock(paths, () => {
     const data = readTasks(paths);
     const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
@@ -1800,8 +1878,16 @@ function cmdRetry(paths, ref, flags) {
       failExit(`Task '${activeTasks[0].ref}' is still 'doing'. Complete or fail it before retrying, or pass --parallel.`);
     }
     const task = findTask(paths, data, ref);
-    if (task.status === "done" && !flags.force) {
-      failExit(`Task '${ref}' is already 'done'. Use --force if you really want to repeat it.`);
+    const overrideReason = typeof flags["override-reason"] === "string" ? flags["override-reason"].trim() : "";
+    if (task.status === "done") {
+      failExit(`Task '${ref}' is already 'done'. Use 'reset "${ref}" --yes' first before retrying.`);
+    }
+    if (task.status === "doing") {
+      if (!flags.force || !overrideReason) {
+        failExit(`Task '${ref}' is already 'doing'. Do not overwrite active baseline via retry; fail/reset it first or pass --force --override-reason "<why>".`);
+      }
+    } else if (task.status !== "failed") {
+      failExit(`Task '${ref}' is '${task.status}', not 'failed'. Use 'start "${ref}"' instead.`);
     }
     if (!flags.force) {
       const scopeAccess = checkScopeAccess(loadScope(paths), task.files || []);
@@ -1832,18 +1918,21 @@ function cmdRetry(paths, ref, flags) {
     task.role = roleId;
     const roleMeta = getSpecialistMeta(roleId);
     const note = typeof flags.note === "string" ? flags.note : "Retrying task after fixing the blocker";
+    const scopeBaseline = captureScopeBaseline(paths);
+    const retryAttempt = (Array.isArray(task.log) ? task.log.filter((l) => l.action === "retry").length : 0) + 1;
     task.status = "doing";
     task.startedAt = nowIso();
     task.scopeBaseline = scopeBaseline;
     if (!Array.isArray(task.log)) task.log = [];
-    task.log.push({ at: nowIso(), action: "retry", note, ...(task.assignedTo ? { agent: task.assignedTo } : {}), role: roleId });
+    task.log.push({ at: nowIso(), action: "retry", note, attempt: retryAttempt, ...(task.assignedTo ? { agent: task.assignedTo } : {}), role: roleId });
     saveTasks(paths, data);
-    return { task, roleMeta, note };
+    return { task, roleMeta, note, retryAttempt };
   });
 
   printVisualCard("RETRY IN PROGRESS", `${result.task.ref} — ${result.task.title}`, [
-    `Worker : ${result.task.assignedTo || "main-agent"} · ${result.roleMeta.label}`,
+    `Worker : ${result.task.assignedTo || "main-agent"} · ${result.roleMeta.label} | Attempt #${result.retryAttempt}`,
     `Fix    : ${result.note}`,
+    ...(result.retryAttempt >= 3 ? ["Notice : Repeated retry attempt; if this fails again, pause and summarize root cause + options for the user."] : []),
     `Visual : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
 }
@@ -2123,10 +2212,12 @@ function cmdNotes(paths, flags) {
 
 function cmdSignoff(paths, flags) {
   const rawStage = String(flags.stage || "1").trim().toLowerCase();
-  if (!["1", "stage1", "stage-1"].includes(rawStage)) {
-    failExit(`Unknown --stage '${flags.stage}' for signoff. Supported: 1`);
+  let stageKey = null;
+  if (["1", "stage1", "stage-1"].includes(rawStage)) stageKey = "stage1";
+  else if (["2a-manual", "2a-local", "stage2a-manual"].includes(rawStage)) stageKey = "stage2aManual";
+  else {
+    failExit(`Unknown --stage '${flags.stage}' for signoff. Supported: 1, 2a-manual`);
   }
-  const stageKey = "stage1";
 
   if (flags.status) {
     const data = readTasks(paths);
@@ -2155,8 +2246,19 @@ function cmdSignoff(paths, flags) {
       console.log(JSON.stringify({ ok: true, stage: stageKey, signedOff: false }, null, 2));
       return;
     }
-    printVisualCard("STAGE SIGN-OFF RESET", stageKey, ["Stage 1 sign-off cleared."]);
+    printVisualCard("STAGE SIGN-OFF RESET", stageKey, [`${stageKey} sign-off cleared.`]);
     return;
+  }
+
+  const rawBy = typeof flags.by === "string" ? flags.by.trim() : "";
+  if (stageKey === "stage2aManual") {
+    const lower = rawBy.toLowerCase();
+    if (!rawBy || lower === "user" || AI_SELF_APPROVAL_NAMES.has(lower) || /^(?:ai|agent|bot|llm)[-_ ]/i.test(rawBy)) {
+      failExit('Manual Stage 2A fallback sign-off requires a named human approver (--by "<human-name>") and --note "<approved local design/wireframe summary>".');
+    }
+    if (typeof flags.note !== "string" || !flags.note.trim()) {
+      failExit('Manual Stage 2A fallback sign-off requires --note "<approved local wireframe/design summary>".');
+    }
   }
 
   const saved = withTasksLock(paths, () => {
@@ -2164,14 +2266,21 @@ function cmdSignoff(paths, flags) {
     if (!data.signoffs || typeof data.signoffs !== "object" || Array.isArray(data.signoffs)) {
       data.signoffs = {};
     }
-    const record = {
-      approvedAt: nowIso(),
-      approvedBy: typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : "user",
-      note: typeof flags.note === "string" && flags.note.trim()
-        ? flags.note.trim()
-        : "User approved Stage 1 Discovery Brief, Architecture, Design Direction, and Backlog.",
-      checkpoints: ["1A", "1B", "1C", "1D"],
-    };
+    const record = stageKey === "stage2aManual"
+      ? {
+          approvedAt: nowIso(),
+          approvedBy: rawBy,
+          note: flags.note.trim(),
+          manualFallback: true,
+        }
+      : {
+          approvedAt: nowIso(),
+          approvedBy: rawBy || "user",
+          note: typeof flags.note === "string" && flags.note.trim()
+            ? flags.note.trim()
+            : "User approved Stage 1 Discovery Brief, Architecture, Design Direction, and Backlog.",
+          checkpoints: ["1A", "1B", "1C", "1D"],
+        };
     data.signoffs[stageKey] = record;
     saveTasks(paths, data);
     return { project: data.project, record };
@@ -2181,11 +2290,11 @@ function cmdSignoff(paths, flags) {
     console.log(JSON.stringify({ ok: true, stage: stageKey, signedOff: true, record: saved.record }, null, 2));
     return;
   }
-  printVisualCard("STAGE 1 SIGNED OFF", saved.project || basename(paths.root), [
+  printVisualCard(stageKey === "stage2aManual" ? "MANUAL STAGE 2A SIGNED OFF" : "STAGE 1 SIGNED OFF", saved.project || basename(paths.root), [
     `Approved At : ${saved.record.approvedAt}`,
     `Approved By : ${saved.record.approvedBy}`,
     `Note        : ${saved.record.note}`,
-    `Next        : Run node studio.mjs gate --stage 2a --strict`,
+    `Next        : Run node studio.mjs gate --stage ${stageKey === "stage2aManual" ? "2b" : "2a"} --strict`,
   ]);
 }
 
@@ -2214,14 +2323,14 @@ Commands:
                                     Manage reviewer-owned Requirements Quality (RQ-01..RQ-06), Security Design, Web Launch, Pre/Post-Deploy checklists & waivers
   audit [--consistency | --converge | --traceability | --security | --all] [--create-tasks] [--strict] [--json]
                                     Audit doc markers/links/traceability, artifact convergence (appends CT-xx), and secret leaks
-  review [add|exception|list] [--req <ID>] [--status satisfied|partial|missing|contradicts|unverifiable] [--impl "..."] [--test-refs "..."] [--notes "..."] [--reviewer "..."] [--critical] [--json]
-                                    Record behavioral convergence attestations and exceptions (.studio/reviews.json)
+  review [add|exception|list] [--req <ID>] [--status satisfied|partial|missing|contradicts|unverifiable] [--impl "..."] [--test-refs "..."] [--notes "..."] [--reviewer "..."] [--critical] [--by "<approver>"] (--expires "YYYY-MM-DD" | --no-expiry) [--json]
+                                    Record behavioral convergence attestations and policy-checked exceptions (.studio/reviews.json)
   scope-check <ref> [--json]        Inspect actual Git file changes vs declared task.files and Scope Contract
   readiness [--json]                Evaluate lightweight Definition of Ready across active tasks
   handoff [add|list] [--summary "..."] [--next "..."] [--stage "..."] [--decisions "..."] [--risks "..."] [--latest] [--json]
                                     Record or inspect offline append-only session handoffs (.studio/handoff.json & HANDOFF.md)
-  signoff [--stage 1] [--by "<name>"] [--note "..."] [--status | --reset] [--json]
-                                    Record explicit user Stage 1 sign-off before passing Gate 2A
+  signoff [--stage 1|2a-manual] [--by "<name>"] [--note "..."] [--status | --reset] [--json]
+                                    Record explicit Stage 1 sign-off or manual Stage 2A local prototype approval before Gate 2A/2B
   techstack [--detect | --sync] [--json]
                                     Show, detect from code/PRD, or sync dynamic Tech Stack topology into techstack.json
   erd [--detect | --sync | --check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]

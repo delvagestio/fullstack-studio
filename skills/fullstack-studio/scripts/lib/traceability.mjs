@@ -7,6 +7,29 @@ const CODE_DOD_LAYERS = new Set(["frontend", "backend", "integration", "testing"
 const DEFAULT_GENERIC_AC = "Verify implemented behavior and automated tests";
 const FILE_LIKE_TEST_REF_RE = /^(?!https?:\/\/)(?:[^#\s]+\.(?:m?js|cjs|tsx?|jsx?|py|go|rs|java|rb|php|sh|ps1|spec\.\w+|test\.\w+)|(?:tests?|src|spec|e2e)\/[^#\s]+)/i;
 
+/**
+ * Classifies a declared test or evidence reference without network access.
+ */
+export function classifyReference(rootDir, rawRef, taskRefSet = new Set()) {
+  const ref = String(rawRef || "").trim();
+  if (!ref) return null;
+  if (/^https?:\/\//i.test(ref) || /^manual:/i.test(ref)) {
+    return { ref, kind: "unverifiable-external" };
+  }
+  if (taskRefSet.has(ref)) {
+    return { ref, kind: "task-ref" };
+  }
+  const clean = ref.split("#")[0].split("?")[0].trim();
+  if (clean && FILE_LIKE_TEST_REF_RE.test(clean)) {
+    return {
+      ref,
+      file: clean,
+      kind: existsSync(join(rootDir, clean)) ? "resolved-local" : "broken-local",
+    };
+  }
+  return { ref, kind: "declared-ref" };
+}
+
 function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -23,7 +46,7 @@ export function textContainsReqId(text, reqId) {
 }
 
 /**
- * Extracts requirement IDs (F#-AC#, FR-#, BR-#) and criticality markers from PRD and 02-srs.md.
+ * Extracts requirement IDs (F#-AC#, NFR-#, FR-#, BR-#) and criticality markers from PRD and 02-srs.md.
  */
 export function extractRequirementsCatalog(paths, extras = {}) {
   const ids = [];
@@ -40,7 +63,7 @@ export function extractRequirementsCatalog(paths, extras = {}) {
   const srsPath = paths?.specsDir ? join(paths.specsDir, "02-srs.md") : "";
   if (srsPath && existsSync(srsPath)) sources.push(readFileSync(srsPath, "utf8"));
 
-  const idRe = /\b(F\d+-AC\d+|FR-\d+|BR-\d+)\b/gi;
+  const idRe = /\b(F\d+-AC\d+|NFR-\d+|FR-\d+|BR-\d+)\b/gi;
   const criticalLineRe = /\[CRITICAL\]|\bcritical\b|\bP0\b/i;
 
   for (const src of sources) {
@@ -143,6 +166,7 @@ export function evaluateTraceability(paths, data = null, extras = {}) {
   }
 
   const taskLinks = new Map();
+  const taskRefSet = new Set(tasks.map((t) => String(t.ref || "")).filter(Boolean));
   const tasksWithoutRequirements = [];
   const exemptTechnicalTasks = [];
   const unknownRequirementRefs = [];
@@ -206,19 +230,23 @@ export function evaluateTraceability(paths, data = null, extras = {}) {
       }
     }
 
-    for (const tref of Array.isArray(t.testRefs) ? t.testRefs : []) {
-      const clean = String(tref || "").split("#")[0].trim();
-      if (clean && FILE_LIKE_TEST_REF_RE.test(clean) && !existsSync(join(paths.root, clean))) {
+    for (const tref of ev.refs) {
+      const classified = classifyReference(paths.root, tref, taskRefSet);
+      if (classified && classified.kind === "broken-local") {
         missingTestRefFiles.push({ source: "task", ref: t.ref, testRef: tref });
       }
     }
   }
 
-  if (catalogSet.size > 0) {
-    for (const r of reviews) {
-      const rid = String(r?.requirementId || "").trim().toUpperCase();
-      if (rid && !catalogSet.has(rid)) {
-        unknownRequirementRefs.push({ source: "review", ref: r.id, requirementId: rid });
+  for (const r of reviews) {
+    const rid = String(r?.requirementId || "").trim().toUpperCase();
+    if (catalogSet.size > 0 && rid && !catalogSet.has(rid)) {
+      unknownRequirementRefs.push({ source: "review", ref: r.id, requirementId: rid });
+    }
+    for (const tref of Array.isArray(r.testRefs) ? r.testRefs : []) {
+      const classified = classifyReference(paths.root, tref, taskRefSet);
+      if (classified && classified.kind === "broken-local") {
+        missingTestRefFiles.push({ source: "review", ref: r.id, testRef: tref });
       }
     }
   }
@@ -226,12 +254,33 @@ export function evaluateTraceability(paths, data = null, extras = {}) {
   const requirements = catalog.ids.map((reqId) => {
     const explicitTaskRefs = [];
     const inferredTaskRefs = [];
-    const testRefs = new Set();
+    const declaredRefs = new Set();
+    const resolvedLocalRefs = new Set();
+    const brokenLocalRefs = new Set();
+    const unverifiableExternalRefs = new Set();
+    const evidenceStates = new Set();
     const evidenceKinds = new Set();
     let executedCount = 0;
     let reportedCount = 0;
     let skippedCount = 0;
     let legacyCount = 0;
+
+    const recordClassifiedRef = (rawRef) => {
+      const cls = classifyReference(paths.root, rawRef, taskRefSet);
+      if (!cls) return;
+      declaredRefs.add(cls.ref);
+      evidenceStates.add("declared-ref");
+      if (cls.kind === "resolved-local") {
+        resolvedLocalRefs.add(cls.ref);
+        evidenceStates.add("resolved-local");
+      } else if (cls.kind === "broken-local") {
+        brokenLocalRefs.add(cls.ref);
+        evidenceStates.add("broken-local");
+      } else if (cls.kind === "unverifiable-external") {
+        unverifiableExternalRefs.add(cls.ref);
+        evidenceStates.add("unverifiable-external");
+      }
+    };
 
     for (const t of tasks) {
       const link = taskLinks.get(t.ref);
@@ -242,25 +291,28 @@ export function evaluateTraceability(paths, data = null, extras = {}) {
       if (isExp) explicitTaskRefs.push(t.ref);
       else inferredTaskRefs.push(t.ref);
 
-      for (const tr of link.ev.refs) testRefs.add(tr);
-      if (link.ev.kind !== "none") evidenceKinds.add(link.ev.kind);
+      for (const tr of link.ev.refs) recordClassifiedRef(tr);
+      if (link.ev.kind !== "none" && link.ev.kind !== "declared-refs") {
+        evidenceKinds.add(link.ev.kind);
+        evidenceStates.add(link.ev.kind);
+      }
       if (link.ev.kind === "cli-executed") executedCount++;
-      else if (link.ev.kind === "reported" || link.ev.kind === "declared-refs") reportedCount++;
+      else if (link.ev.kind === "reported") reportedCount++;
       else if (link.ev.kind === "legacy") legacyCount++;
       else if (link.ev.kind === "skipped") skippedCount++;
     }
 
     const rev = reviewByReq.get(reqId);
     if (rev && Array.isArray(rev.testRefs)) {
-      for (const tr of rev.testRefs) {
-        if (tr) testRefs.add(tr);
-      }
+      for (const tr of rev.testRefs) recordClassifiedRef(tr);
     }
 
     const allTaskRefs = [...explicitTaskRefs, ...inferredTaskRefs];
     const hasTask = allTaskRefs.length > 0;
-    const hasEvidence = executedCount > 0 || reportedCount > 0 || legacyCount > 0 || testRefs.size > 0;
-    const reportedOnly = !executedCount && hasEvidence;
+    const hasDeclaredRefs = declaredRefs.size > 0;
+    const hasBrokenRefs = brokenLocalRefs.size > 0;
+    const hasValidEvidence = executedCount > 0 || reportedCount > 0 || legacyCount > 0 || resolvedLocalRefs.size > 0;
+    const reportedOnly = !executedCount && (reportedCount > 0 || legacyCount > 0 || resolvedLocalRefs.size > 0);
 
     return {
       id: reqId,
@@ -268,10 +320,18 @@ export function evaluateTraceability(paths, data = null, extras = {}) {
       explicitTaskRefs,
       inferredTaskRefs,
       mappingMode: explicitTaskRefs.length > 0 ? "explicit" : (inferredTaskRefs.length > 0 ? "inferred/legacy" : "unmapped"),
-      testRefs: [...testRefs],
+      testRefs: [...declaredRefs],
+      declaredRefs: [...declaredRefs],
+      resolvedLocalRefs: [...resolvedLocalRefs],
+      brokenLocalRefs: [...brokenLocalRefs],
+      unverifiableExternalRefs: [...unverifiableExternalRefs],
+      evidenceStates: [...evidenceStates],
       evidenceKinds: [...evidenceKinds],
       hasTask,
-      hasEvidence,
+      hasDeclaredRefs,
+      hasBrokenRefs,
+      hasValidEvidence,
+      hasEvidence: hasValidEvidence,
       executedCount,
       reportedCount,
       skippedCount,
@@ -283,7 +343,8 @@ export function evaluateTraceability(paths, data = null, extras = {}) {
 
   const requirementsWithoutTasks = requirements.filter((r) => !r.hasTask).map((r) => r.id);
   const requirementsInferredOnly = requirements.filter((r) => r.mappingMode === "inferred/legacy").map((r) => r.id);
-  const requirementsWithoutEvidence = requirements.filter((r) => !r.hasEvidence).map((r) => r.id);
+  const requirementsWithoutEvidence = requirements.filter((r) => !r.hasValidEvidence).map((r) => r.id);
+  const requirementsWithBrokenRefs = requirements.filter((r) => r.hasBrokenRefs).map((r) => r.id);
   const requirementsReportedOrSkippedOnly = requirements
     .filter((r) => (r.reportedOnly || (r.skippedCount > 0 && r.executedCount === 0)))
     .map((r) => r.id);
@@ -295,6 +356,7 @@ export function evaluateTraceability(paths, data = null, extras = {}) {
     requirementsWithoutTasks,
     requirementsInferredOnly,
     requirementsWithoutEvidence,
+    requirementsWithBrokenRefs,
     requirementsReportedOrSkippedOnly,
     tasksWithoutRequirements,
     exemptTechnicalTasks,

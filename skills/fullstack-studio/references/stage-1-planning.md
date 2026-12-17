@@ -28,6 +28,17 @@ Run `node $STUDIO init --name "<Project Name>"` (pass `--mode new|existing` to o
   5. **Reverse-Map Architecture, ERD & Theme Tokens:** Run `node $STUDIO techstack --sync`, `node $STUDIO erd --sync` (extracts Prisma, Drizzle, and SQL migration schemas automatically), and `node $STUDIO design --detect` (plus `design --init` or `stitch::extract-design-md` if UI exists) before planning changes. Record already-shipped features in Milestone 1 (`status: "done"`) as the Roadmap baseline.
   6. **Backend-Only / API-Only Changes:** On existing projects where no UI change or screen addition is needed, `gate --stage 2a` / `2b` automatically bypasses Stitch/DESIGN.md blockers (or pass `--skip-ui`).
 
+### 1A.1b Rebuild, Replacement & Data Boundary Checkpoint
+
+Whenever the user is rebuilding, replacing, or migrating an existing application (compatible with both `standard` and `enterprise` profiles), clarify these 6 boundaries before authoring architecture or feature code—never assume live stacks, schemas, users, or deployments without explicit confirmation:
+
+1. **Strategy:** Is this (a) a brand-new app using the old app only as reference, (b) an in-place refactor, (c) a replacement with data/account migration, or (d) another user-defined path?
+2. **Inspection & Read-Only Scope:** Which existing repos, docs, screenshots, or environments may be inspected, and which must remain strictly read-only (`scope --add-readonly`)?
+3. **Preservation List:** Which existing assets, user behaviors, data schemas, and external integrations must be preserved?
+4. **Isolation:** Should old and new repositories, containers, databases, local ports, and deployments remain strictly separated?
+5. **Existing Data Policy:** Is old data untouched, exported manually, or migrated? Never alter, re-hash, reset, or drop live user/account schemas or databases without explicit user approval.
+6. **Migration Safety (only if migration is in scope):** Require verified backup + 0-error restore drill, non-destructive migration rehearsal, rollback plan, and explicit cutover approval.
+
 ### 1A.2 Structured PRD Discovery Interview Protocol (`.studio/PRD.md`)
 
 Draft [resources/prd-template.md](../resources/prd-template.md) Chapters **1–4 and 7** first (Chapters **6** and **5** are completed after dedicated consultations in Phases **1B** and **1C**). Follow the calibrated interview cadence below (optionally using a `grilling` skill if installed):

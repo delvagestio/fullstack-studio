@@ -181,13 +181,40 @@ export function evaluateTaskScopeDiff(paths, task, allTasks = [], scopeData = nu
     };
   }
 
+  const committedFilesSet = new Set();
+  if (baseline.headSha && current.headSha && baseline.headSha !== current.headSha) {
+    try {
+      const committed = runGit(paths.root, ["diff", "--name-only", `${baseline.headSha}..${current.headSha}`]);
+      for (const line of String(committed || "").split(/\r?\n/)) {
+        const rel = normalizeFilePath(line.trim());
+        if (!rel || isStudioInternalPath(rel)) continue;
+        committedFilesSet.add(rel);
+      }
+    } catch {
+      // Non-fatal if history was rebased or squashed
+    }
+  }
+
   const baseMap = new Map((baseline.dirtyEntries || []).map((e) => [e.path, e]));
+  const currentMap = new Map(current.entries.map((e) => [e.path, e]));
+  const currentOldSet = new Set(current.entries.map((e) => e.oldPath).filter(Boolean));
   const changedRecords = new Map();
+  const baselineChangesUncertain = [];
 
   for (const cur of current.entries) {
     const prev = baseMap.get(cur.path) || (cur.oldPath ? baseMap.get(cur.oldPath) : null);
     if (prev && entryMatchesBaseline(cur, prev)) {
       continue; // Pre-existing user dirty file untouched since baseline
+    }
+    if (prev && !cur.oldPath && cur.exists === prev.exists && cur.size === prev.size && Math.abs(cur.mtimeMs - prev.mtimeMs) <= 2 && cur.status !== prev.status) {
+      baselineChangesUncertain.push({
+        path: cur.path,
+        kind: "staging-changed",
+        baselineStatus: prev.status,
+        currentStatus: cur.status,
+        reason: `Pre-existing dirty file '${cur.path}' changed Git index/staging status (${prev.status} -> ${cur.status}); exact attribution cannot be guaranteed.`,
+      });
+      continue;
     }
     changedRecords.set(cur.path, {
       path: cur.path,
@@ -196,20 +223,42 @@ export function evaluateTaskScopeDiff(paths, task, allTasks = [], scopeData = nu
     });
   }
 
-  // Also include files committed between baseline.headSha and current.headSha if HEAD moved
-  if (baseline.headSha && current.headSha && baseline.headSha !== current.headSha) {
-    try {
-      const committed = runGit(paths.root, ["diff", "--name-only", `${baseline.headSha}..${current.headSha}`]);
-      for (const line of String(committed || "").split(/\r?\n/)) {
-        const rel = normalizeFilePath(line.trim());
-        if (!rel || isStudioInternalPath(rel)) continue;
-        if (!changedRecords.has(rel)) {
-          changedRecords.set(rel, { path: rel, changeType: "committed" });
-        }
-      }
-    } catch {
-      // Non-fatal if history was rebased or squashed
+  for (const rel of committedFilesSet) {
+    if (!changedRecords.has(rel)) {
+      changedRecords.set(rel, { path: rel, changeType: "committed" });
     }
+  }
+
+  // Bidirectional check: detect pre-existing dirty files that disappeared from current status
+  const baselineDisappeared = [];
+  for (const base of baseline.dirtyEntries || []) {
+    if (currentMap.has(base.path) || currentOldSet.has(base.path) || committedFilesSet.has(base.path)) {
+      continue;
+    }
+    const fp = statFingerprint(paths.root, base.path);
+    let isIgnored = false;
+    try {
+      runGit(paths.root, ["check-ignore", "-q", base.path]);
+      isIgnored = true;
+    } catch {
+      isIgnored = false;
+    }
+    const kind = isIgnored ? "became-ignored" : (!fp.exists ? "deleted-or-cleaned" : "returned-to-head");
+    const reason = isIgnored
+      ? `Pre-existing dirty file '${base.path}' is now ignored by Git.`
+      : (!fp.exists
+          ? `Pre-existing dirty/untracked file '${base.path}' disappeared from disk and status.`
+          : `Pre-existing dirty file '${base.path}' returned to clean HEAD state since baseline.`);
+    const rec = {
+      path: base.path,
+      kind,
+      baselineStatus: base.status,
+      existsNow: fp.exists,
+      ignored: isIgnored,
+      reason,
+    };
+    baselineDisappeared.push(rec);
+    baselineChangesUncertain.push(rec);
   }
 
   const declaredSet = new Set((task.files || []).map(normalizeFilePath).filter(Boolean));
@@ -246,6 +295,12 @@ export function evaluateTaskScopeDiff(paths, task, allTasks = [], scopeData = nu
     }
   }
 
+  for (const u of baselineChangesUncertain) {
+    if (!ambiguousFiles.includes(u.path)) {
+      ambiguousFiles.push(u.path);
+    }
+  }
+
   const scopeAccess = checkScopeAccess(scopeData, [...new Set(filesToCheckScope)]);
   const scopeViolations = scopeAccess.violations || [];
 
@@ -263,10 +318,13 @@ export function evaluateTaskScopeDiff(paths, task, allTasks = [], scopeData = nu
     undeclaredChanged,
     ambiguousFiles,
     concurrentPeerFiles,
+    baselineDisappeared,
+    baselineChangesUncertain,
     scopeViolations,
     limitations: [
-      "Change detection compares Git working-tree state against task start baseline; it is a guard/detection check, not a filesystem sandbox.",
+      "Change detection compares Git working-tree state against task start baseline; it is a guard/detection check, not a filesystem sandbox or perfect TOCTOU attribution.",
       ...(hasConcurrentPeers ? [`${concurrentPeers.length} concurrent peer task(s) overlapped during execution; unowned changes are marked ambiguous.`] : []),
+      ...(baselineChangesUncertain.length > 0 ? [`${baselineChangesUncertain.length} baseline dirty entry(s) vanished or changed staging state; cannot claim clean without ambiguity.`] : []),
     ],
   };
 }

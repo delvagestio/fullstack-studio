@@ -118,8 +118,8 @@ test("v2.0.3 Regression 1: Artifact audit vs behavioral convergence, skipped tes
     const gatePartial = JSON.parse(runStudio(dir, ["gate", "--stage", "6", "--json"]));
     assert.ok(gatePartial.targetGate.blockers.some((b) => b.includes("critical behavioral review item")));
 
-    // Grant active exception on FR-1 -> critical blocker clears
-    runStudio(dir, ["review", "exception", "--req", "FR-1", "--reason", "Accepted for beta cohort", "--owner", "Budi", "--expires", "2027-06-01"]);
+    // Grant active exception on FR-1 with named approver -> critical blocker clears
+    runStudio(dir, ["review", "exception", "--req", "FR-1", "--reason", "Accepted for beta cohort", "--owner", "Budi", "--by", "Engineering Lead", "--expires", "2027-06-01"]);
     const gateException = JSON.parse(runStudio(dir, ["gate", "--stage", "6", "--json"]));
     assert.ok(!gateException.targetGate.blockers.some((b) => b.includes("critical behavioral review item")));
   } finally {
@@ -237,7 +237,8 @@ test("v2.0.3 Regression 3: Actual scope detection (dirty baseline, rename/delete
     // Finish peer, revert to-delete.js, and modify protected prisma/schema.prisma outside task declaration
     runStudio(dir, ["complete", "api/peer", "--test-proof", "peer ok"]);
     runGit(dir, ["checkout", "--", "src/to-delete.js"]);
-    // Restart api/feature cleanly in isolation to test solo undeclared + violation detection
+    // Reset api/feature first (lifecycle prevents silent baseline overwrite while 'doing'), then restart cleanly
+    runStudio(dir, ["reset", "api/feature", "Restart cleanly after concurrent peer test"]);
     runStudio(dir, ["start", "api/feature"]);
     writeFileSync(join(dir, "prisma", "schema.prisma"), "// modified unexpectedly\n", "utf8");
     writeFileSync(join(dir, "src", "extra-untracked.js"), "// extra\n", "utf8");

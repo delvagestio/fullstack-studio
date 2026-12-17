@@ -285,7 +285,7 @@ const BOOLEAN_FLAGS = new Set([
   "clear-all", "no-ui", "api-only", "skip-ui", "force", "skip-tests", "strict-dod",
   "show", "approve", "list", "consistency", "converge", "security", "traceability", "create-tasks",
   "latest", "protect-existing", "sync-index", "waive", "reset-all",
-  "critical", "override-scope", "strict-scope", "technical-only", "files-unknown", "preview",
+  "critical", "override-scope", "strict-scope", "technical-only", "files-unknown", "preview", "no-expiry",
 ]);
 
 export function sameResolvedPath(a, b) {

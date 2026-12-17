@@ -25,10 +25,11 @@ Explain the options in simple language and recommend the best package:
 
 Run `node $STUDIO gate --stage 5 --strict` before moving to Stage 6.
 
-## Automatic Failed-Task Recovery & AI Self-Learning (No Permission Needed)
+## Bounded Failed-Task Recovery & AI Self-Learning
 
-This rule applies to every coding stage (2B to 5). It runs **automatically** in two situations: (a) when a task hits a problem or fails (`failed`), and (b) whenever the user gives a correction or a phase finishes.
+Safe local retries are allowed within the task's approved scope, subject to these strict safety and honesty limits:
 
-1. **Never leave a task stuck in Failed:** When a problem occurs and a task was marked `fail`, immediately analyze the root cause, run `node $STUDIO retry "<ref>" --note "<fix explanation>"` so the card moves back to **In Progress**, fix the implementation, then re-verify until it passes and becomes `done`.
-2. **Record the Lesson & Optionally Sync to Memory:** Run `node $STUDIO lesson add --phase <number> --category <preference|mistake|guardrail|architecture> --trigger "<what failed or was corrected>" --summary "<lesson essence>" --action "<how the AI should behave going forward>" --scope <project|global>`. If a memory MCP such as Supermemory is installed, pass `--synced` and save the lesson with `add_memory` (tag `[global]` or `[<project-name>]`); otherwise `.studio/lessons.json` and `.studio/LESSONS.md` store the lesson locally offline.
-3. **Permanent Rule Updates:** If the user sets a permanent working standard across all projects, also update the relevant guideline or contract file and tell the user in the final summary.
+1. **Bounded automated retries (max 2 retry cycles):** When a task fails (`node $STUDIO fail "<ref>" "<reason>"`), diagnose the root cause, run `node $STUDIO retry "<ref>" --note "<fix explanation>"` (never overwrite an active `doing` task's baseline), fix the issue within approved scope, and re-test. **If it still fails after 2 automated retry attempts (`retryAttempt >= 3` warning), stop retrying**, leave the failure visible, and present the root cause, options, and impact to the user before proceeding.
+2. **Hard escalation boundaries (never auto-execute):** Always ask for explicit user approval before modifying production data, auth/account schemas, running live migrations, running destructive commands, triggering paid API calls, or deploying externally. Never hide a failure or force-close a failing task just to make it look done.
+3. **Record the Lesson & Optionally Sync to Memory:** Run `node $STUDIO lesson add --phase <number> --category <preference|mistake|guardrail|architecture> --trigger "<what failed or was corrected>" --summary "<lesson essence>" --action "<how the AI should behave going forward>" --scope <project|global>`. If a memory MCP such as Supermemory is installed and consented, pass `--synced` and save the lesson with `add_memory` (tag `[global]` or `[<project-name>]`); otherwise `.studio/lessons.json` and `.studio/LESSONS.md` store the lesson locally offline.
+4. **Permanent Rule Updates:** If the user sets a permanent working standard across all projects, also update the relevant guideline or contract file and tell the user in the final summary.

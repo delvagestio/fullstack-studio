@@ -160,13 +160,19 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   }
   const gate2a = buildGate("2a", "Quality Gate 2A: Stage 1 Planning -> Stage 2A Stitch Prototype", gate2aChecks, gate2aAdvisory);
 
-  const protoOk = proto.total > 0 ? proto.pending === 0 : designPages.length > 0;
+  const stage2aManualSignoff = data?.signoffs?.stage2aManual || null;
+  const manual2aAllowed = Boolean(stage2aManualSignoff?.approvedAt) && Boolean(designCheck.ready) && (designSync.missingScreens || []).length === 0;
+  const protoOk = (proto.total > 0 ? proto.pending === 0 : designPages.length > 0) || manual2aAllowed;
+  const gate2bAdvisory = [];
+  if (manual2aAllowed && (proto.total > 0 ? proto.pending > 0 : designPages.length === 0)) {
+    gate2bAdvisory.push(`Manual/local Stage 2A prototype sign-off recorded by ${stage2aManualSignoff.approvedBy}; Stitch screens remain absent and are NOT marked verified.`);
+  }
   const gate2b = needsUiDesign
     ? buildGate("2b", "Quality Gate 2B: Stage 2A Stitch Prototype -> Stage 2B Frontend Code", [
         { ok: gate2a.ready, message: "Stage 2A Planning prerequisites must pass first" },
-        { ok: protoOk, message: proto.total > 0 ? `${proto.pending} prototype sub-task(s) remain unfinished` : "Download Stitch screen HTML or images into .stitch/designs/" },
+        { ok: protoOk, message: proto.total > 0 ? `${proto.pending} prototype sub-task(s) remain unfinished (or sign off local/manual prototype: signoff --stage 2a-manual --by "<human-name>" --note "...")` : 'Download Stitch screen HTML/images into .stitch/designs/ (or record manual local design approval via: signoff --stage 2a-manual --by "<human-name>" --note "...")' },
         { ok: (designSync.missingScreens || []).length === 0, message: `${(designSync.missingScreens || []).length} Stitch screen(s) listed in metadata.json are missing on disk` },
-      ])
+      ], gate2bAdvisory)
     : buildGate(
         "2b",
         "Quality Gate 2B: Stage 2A Stitch Prototype -> Stage 2B Frontend Code",
@@ -240,20 +246,28 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   if (docProfile === "enterprise") {
     const needsBehavioral = Boolean(traceability ? (traceability.requirementsTotal > 0 || tasks.length > 0) : tasks.length > 0);
     if (needsBehavioral) {
-      const hasReviews = Boolean(behavioralReview?.hasReviews);
+      const hasCatalogReviews = traceability && traceability.requirementsTotal > 0
+        ? Boolean(behavioralReview?.catalogReviewCount > 0)
+        : Boolean(behavioralReview?.hasReviews);
       gate6Checks.push({
-        ok: hasReviews,
-        message: "Behavioral convergence review not recorded (legacy/new enterprise projects are never auto-reviewed; run: studio.mjs review add --req <ID> --status satisfied ...)",
+        ok: hasCatalogReviews,
+        message: "Behavioral convergence review not recorded for cataloged requirements (legacy/new enterprise projects are never auto-reviewed; run: studio.mjs review add --req <ID> --status satisfied ...)",
       });
       const critOpen = behavioralReview?.criticalOpen || [];
       gate6Checks.push({
         ok: critOpen.length === 0,
-        message: `${critOpen.length} critical behavioral review item(s) open (${critOpen.map((c) => `${c.requirementId}:${c.status}`).join(", ") || "resolve or record studio.mjs review exception"})`,
+        message: `${critOpen.length} critical behavioral review item(s) open or unreviewed (${critOpen.map((c) => `${c.requirementId}:${c.status}`).join(", ") || "resolve or record studio.mjs review exception"})`,
       });
+    }
+    if ((behavioralReview?.orphanedReviews || []).length > 0) {
+      gate6Advisory.push(`${behavioralReview.orphanedReviews.length} out-of-catalog behavioral review(s) ignored for catalog coverage (${behavioralReview.orphanedReviews.map((o) => o.requirementId).join(", ")}).`);
+    }
+    if ((behavioralReview?.legacyIncompleteExceptions || []).length > 0) {
+      gate6Advisory.push(`${behavioralReview.legacyIncompleteExceptions.length} legacy/incomplete behavioral exception(s) require --owner, named human --by, and explicit --expires or --no-expiry.`);
     }
     if (traceability) {
       const critMissingTask = traceability.requirements.filter((r) => r.critical && !r.hasTask).map((r) => r.id);
-      const critMissingEv = traceability.requirements.filter((r) => r.critical && !r.hasEvidence).map((r) => r.id);
+      const critMissingEv = traceability.requirements.filter((r) => r.critical && !r.hasValidEvidence).map((r) => r.id);
       if (critMissingTask.length > 0) {
         gate6Checks.push({
           ok: false,
@@ -263,7 +277,7 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
       if (critMissingEv.length > 0) {
         gate6Checks.push({
           ok: false,
-          message: `Critical requirement(s) lack test/evidence refs: ${critMissingEv.join(", ")}`,
+          message: `Critical requirement(s) lack valid test/evidence refs (broken local refs do not count): ${critMissingEv.join(", ")}`,
         });
       }
     }
@@ -277,13 +291,16 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
       });
     }
   } else {
-    if (!behavioralReview?.hasReviews && tasks.length > 0) {
+    if (!behavioralReview?.hasReviews && (tasks.length > 0 || (traceability?.requirementsTotal || 0) > 0)) {
       gate6Advisory.push("Behavioral review not recorded (artifact checks do not prove acceptance criteria; optionally run: studio.mjs review add).");
     } else if ((behavioralReview?.criticalOpen || []).length > 0) {
-      gate6Advisory.push(`${behavioralReview.criticalOpen.length} critical behavioral review item(s) are open.`);
+      gate6Advisory.push(`${behavioralReview.criticalOpen.length} critical behavioral review item(s) open/unreviewed (${behavioralReview.criticalOpen.map((c) => `${c.requirementId}:${c.status}`).join(", ")}).`);
     }
     if (traceability && traceability.requirementsWithoutEvidence.length > 0) {
-      gate6Advisory.push(`Traceability: ${traceability.requirementsWithoutEvidence.length} requirement(s) lack test/evidence refs (${traceability.requirementsWithoutEvidence.slice(0, 4).join(", ")}).`);
+      gate6Advisory.push(`Traceability: ${traceability.requirementsWithoutEvidence.length} requirement(s) lack valid test/evidence refs (${traceability.requirementsWithoutEvidence.slice(0, 4).join(", ")}).`);
+    }
+    if (traceability && (traceability.requirementsWithBrokenRefs || []).length > 0) {
+      gate6Advisory.push(`Traceability warning: broken local test refs on ${traceability.requirementsWithBrokenRefs.join(", ")}.`);
     }
   }
 

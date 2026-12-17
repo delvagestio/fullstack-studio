@@ -175,36 +175,6 @@ export function scanDocMarkers(paths) {
   };
 }
 
-function extractRequirementIds(paths, extras) {
-  const ids = new Set();
-  const sources = [];
-  if (extras?.prdMarkdown) sources.push(extras.prdMarkdown);
-  else {
-    const prdPath = resolvePrdPath(paths);
-    if (prdPath && existsSync(prdPath)) sources.push(readFileSync(prdPath, "utf8"));
-  }
-  const srsPath = paths?.specsDir ? join(paths.specsDir, "02-srs.md") : "";
-  if (srsPath && existsSync(srsPath)) sources.push(readFileSync(srsPath, "utf8"));
-
-  const idRe = /\b(F\d+-AC\d+|FR-\d+|BR-\d+)\b/g;
-  for (const src of sources) {
-    const lines = String(src || "").split(/\r?\n/);
-    let inFence = false;
-    for (const line of lines) {
-      if (/^\s*```/.test(line)) {
-        inFence = !inFence;
-        continue;
-      }
-      if (inFence) continue;
-      if (/\[Fill:|e\.g\./i.test(line)) continue;
-      for (const m of line.matchAll(idRe)) {
-        ids.add(m[1].toUpperCase());
-      }
-    }
-  }
-  return [...ids];
-}
-
 function isClarificationWaived(item, waivers = []) {
   const targetHay = `${item.file}:${item.line} ${item.detail} ${item.raw}`.toLowerCase();
   return (waivers || []).some((w) => {
@@ -447,15 +417,24 @@ export function auditConverge(paths, data = null, extras = {}) {
     }
   }
 
-  const openBehavioralGaps = (reviewsData?.items || [])
-    .filter((it) => it.status !== "satisfied" && !isExceptionActive(it.exception))
-    .map((it) => ({
-      code: "BEHAVIORAL_GAP",
-      ref: it.id,
-      requirementId: it.requirementId,
-      status: it.status,
-      detail: `Behavioral review '${it.id}' for ${it.requirementId} is '${it.status}' without an active exception.`,
-    }));
+  const openBehavioralGaps = [
+    ...(reviewsData?.items || [])
+      .filter((it) => it.status !== "satisfied" && !isExceptionActive(it.exception))
+      .map((it) => ({
+        code: "BEHAVIORAL_GAP",
+        ref: it.id,
+        requirementId: it.requirementId,
+        status: it.status,
+        detail: `Behavioral review '${it.id}' for ${it.requirementId} is '${it.status}' without a valid active exception.`,
+      })),
+    ...(behavioralReview.unreviewedCritical || []).map((reqId) => ({
+      code: "UNREVIEWED_CRITICAL",
+      ref: "unreviewed",
+      requirementId: reqId,
+      status: "not-reviewed",
+      detail: `Critical requirement '${reqId}' has no behavioral convergence review yet.`,
+    })),
+  ];
 
   const openGapsAndExceptions = [
     ...gaps,

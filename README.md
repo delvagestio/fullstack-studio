@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/delvagestio/fullstack-studio/releases/tag/v2.0.3"><img src="https://img.shields.io/badge/version-2.0.3-ff6d5a" alt="Version 2.0.3"></a>
+  <a href="https://github.com/delvagestio/fullstack-studio/releases/tag/v2.0.4"><img src="https://img.shields.io/badge/version-2.0.4-ff6d5a" alt="Version 2.0.4"></a>
   <a href="https://github.com/delvagestio/fullstack-studio/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-passing-brightgreen" alt="CI status"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=nodedotjs&logoColor=white" alt="Node.js 18 or newer">
   <img src="https://img.shields.io/badge/license-MIT-f0c000" alt="MIT license">
@@ -53,9 +53,14 @@ Long AI coding sessions drift, skip architecture decisions, overwrite protected 
 ```
 
 1. **Structured Planning before code:** Drafts a 7-chapter PRD, commented RDBMS ERD, 7-layer Architecture Map, ADRs, `DESIGN.md`, and atomic Epics/Stories/Sub-tasks, then verifies readiness with **Gate 2A**.
-2. **Parallel specialist execution:** Dispatches independent tasks concurrently (`next --parallel`) across up to 4 workers using `.tasks.lock` cross-OS locking and atomic writes so state is never overwritten.
-3. **Traceability & Scope detection:** Links Requirements (`FR-1`, `BR-1`, `F1-AC1`) to Sub-tasks and test/evidence refs (`link`, `audit --traceability`), while capturing Git working-tree baselines on `start`/`retry` to flag undeclared or protected edits on `complete` / `scope-check`.
-4. **Honest Definition of Done & Governance:** Executes `--test-cmd` locally (closing only on exit code `0`), separates automated artifact checks (`audit --converge`) from behavioral attestations (`review add`), and packages compact Context Packs (`context <ref>`) and secret-checked Handoffs (`handoff add`) between sessions.
+2. **Parallel specialist execution:** Dispatches independent tasks concurrently (`next --parallel`) across up to 4 workers using `.tasks.lock` cross-OS locking and atomic writes so state is never overwritten. Task lifecycle transitions enforce `start` (protects existing `doing` baselines), `retry` (`failed` only), and `complete` (`doing` only, unless `--force --override-reason` is logged).
+3. **Traceability & Scope detection:** Links functional and non-functional requirements (`FR-1`, `NFR-1`, `BR-1`, `F1-AC1`) to Sub-tasks and valid test/evidence refs (`link`, `audit --traceability`), while capturing Git working-tree baselines on `start`/`retry` and re-evaluating scope **after** `--test-cmd` execution under lock on `complete`.
+4. **Honest Definition of Done & Governance:** Executes `--test-cmd` locally (closing only on exit code `0`), separates automated artifact checks (`audit --converge`) from behavioral attestations (`review add`, plus policy-enforced exceptions requiring explicit `--owner`, `--by "<approver>"`, and `--expires` or `--no-expiry`), and packages compact Context Packs (`context <ref>`) and secret-checked Handoffs (`handoff add`) between sessions.
+
+### Rebuild Strategy & Local-First Clarity
+
+- **Rebuild / Replacement Checkpoint:** When replacing or migrating an existing app, Stage 1 (`1A.1b` in [stage-1-planning.md](./skills/fullstack-studio/references/stage-1-planning.md)) clarifies reference vs. in-place vs. migration strategy, read-only boundaries, repo/DB/port isolation, and backup/rehearsal requirements without assuming live infrastructure.
+- **Local-First vs. External Stitch:** Core CLI state and `board.html` work locally offline; Google Stitch MCP is an external networked service requiring user consent and secret-free prompts. When Stitch is absent or declined, `signoff --stage 2a-manual --by "<human-name>" --note "..."` unlocks Gate 2B explicitly without faking Stitch screen assets.
 
 ### The Six-Stage Workflow
 
@@ -232,9 +237,10 @@ Fullstack Studio separates automated checks from human judgment and never overst
 | Mechanism | What it verifies | Explicit limitation (what it does NOT prove) |
 | --- | --- | --- |
 | **Artifact Audit (`audit --converge`)** | Existence of declared task files, recorded test proofs or skip exceptions, `.env.example`, and clean `README.md`. | Does **not** prove code behavior satisfies PRD acceptance criteria. |
-| **Behavioral Attestation (`review add`)** | Structured human or agent sign-off per requirement (`satisfied`, `partial`, `missing`, `contradicts`, `unverifiable`) plus optional expiring exceptions. | Recorded **attestation** only, not cryptographic reviewer identity verification or automated semantic proof. |
+| **Behavioral Attestation (`review add`)** | Structured human or agent sign-off per cataloged requirement (`satisfied`, `partial`, `missing`, `contradicts`, `unverifiable`); unreviewed critical requirements and expired/incomplete exceptions block Enterprise Gate 6. | Recorded **attestation** only, not cryptographic reviewer identity verification or automated semantic proof. |
+| **Traceability Evidence (`audit --traceability`)** | Distinguishes `resolved-local`, `broken-local`, `unverifiable-external` (`https://`/`manual:`), `cli-executed`, `reported`, `skipped`, and `legacy` across `FR-*`, `NFR-*`, `BR-*`, and `Fx-ACy`. | Broken local file refs do **not** count as valid evidence; external URLs are not fetched offline; a passing command does not guarantee every AC was tested. |
 | **Test Execution (`--test-cmd` vs. `--test-proof` vs. `--skip-tests`)** | `--test-cmd` runs the command via shell from the project root and marks `done` only on exit code `0`, storing commit & secret-redacted output summary. | `--test-cmd` runs in the user shell without a sandbox (trusted commands only). `--test-proof` is unverified reported text; `--skip-tests` is an open risk/exception, never a passing test; pre-v2.0.2 records stay `Legacy Proof`. |
-| **Scope Detection (`scope-check`, `complete`)** | Compares Git working-tree changes against task start baselines and `.studio/scope.json` (ignoring `.studio/` and `.kanban/`). | Guard and change detection only, **not** a filesystem sandbox. Projects without Git report `unverifiable`; concurrent overlapping work reports `unverifiable/ambiguous`. |
+| **Scope Detection (`scope-check`, `complete`)** | Re-evaluates bidirectional Git working-tree deltas (including reverted/disappeared baseline dirty files and test-time mutations) against task declarations and `.studio/scope.json` under `.tasks.lock`. | Guard and TOCTOU change detection only, **not** a filesystem sandbox. Projects without Git report `unverifiable`; concurrent overlapping work or vanished dirty baselines report `unverifiable/ambiguous`. |
 
 > [!NOTE]
 > **Backward compatibility:** Existing `.studio/` and legacy `.kanban/` projects, pre-v2.0.2 `testProof` objects, `scope.json` v1 files, and text-only requirement references continue to work without destructive auto-migration. Legacy enterprise projects are never silently treated as behaviorally reviewed.
@@ -337,8 +343,9 @@ Run from the target project root: `node <plugin>/skills/fullstack-studio/scripts
 | `scope` / `cr [add\|approve\|reject\|list]` | Protect read-only paths and manage non-destructive Change Requests (`CR-xx`) |
 | `checklist [--init] [--pass\|--na\|--fail ...]` | Manage reviewer-owned `RQ-01..RQ-06` (`--reviewer "<human-name>"`), Security Design, Web Launch, Pre-Deploy & Post-Deploy checklists |
 | `audit [--consistency] [--converge] [--traceability] [--security]` | Audit markers, fences, Git `.env` hygiene, requirement traceability, and artifact/metadata convergence (`--create-tasks` is idempotent) |
-| `review [add\|exception\|list]` | Record behavioral convergence attestations and expiring exceptions in `.studio/reviews.json` |
+| `review [add\|exception\|list]` | Record behavioral convergence attestations and policy-checked exceptions (`--owner`, `--by`, `--expires` or `--no-expiry`) in `.studio/reviews.json` |
 | `scope-check <ref>` / `readiness` | Inspect actual Git changes against task declarations/Scope Contract and evaluate active task readiness |
+| `signoff --stage 1\|2a-manual` | Record explicit Stage 1 plan sign-off or manual local Stage 2A prototype approval |
 | `specs` / `handoff [add\|list]` / `context <ref>` | Manage `docs/specs/`, record secret-checked offline handoffs, and export fresh-session Context Packs |
 | `next [--parallel]` / `start <ref>` / `retry <ref>` / `workers` | Dispatch parallel specialist tasks with `.tasks.lock` protection and Git baseline capture |
 | `complete <ref> --test-cmd "<cmd>"` | Run a real CLI test command (or record `--test-proof` / `--skip-tests --skip-reason`, plus `--override-scope --override-reason`) |
