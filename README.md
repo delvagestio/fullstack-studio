@@ -15,8 +15,9 @@
 </p>
 
 <p align="center">
+  <a href="#overview">Overview</a> ·
   <a href="#workspace-preview">Preview</a> ·
-  <a href="#the-six-stage-workflow">Workflow</a> ·
+  <a href="#project-structure--generated-documents">Files &amp; Docs</a> ·
   <a href="#profiles-standard-vs-enterprise">Profiles</a> ·
   <a href="#verification--guardrail-boundaries">Boundaries</a> ·
   <a href="#quick-start">Quick Start</a> ·
@@ -27,7 +28,7 @@
 
 <p align="center">
   <a href="https://github.com/delvagestio/fullstack-studio/releases/tag/v2.0.3"><img src="https://img.shields.io/badge/version-2.0.3-ff6d5a" alt="Version 2.0.3"></a>
-  <a href="https://github.com/delvagestio/fullstack-studio/actions/workflows/ci.yml"><img src="https://github.com/delvagestio/fullstack-studio/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/delvagestio/fullstack-studio/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-passing-brightgreen" alt="CI status"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=nodedotjs&logoColor=white" alt="Node.js 18 or newer">
   <img src="https://img.shields.io/badge/license-MIT-f0c000" alt="MIT license">
 </p>
@@ -41,22 +42,50 @@
 
 ---
 
-## Why Fullstack Studio
+## Overview
 
-Long AI coding sessions drift, skip architecture decisions, overwrite protected files, and report tasks as done before real checks pass. Fullstack Studio gives your agent a deterministic, local CLI workflow and streams progress to a live browser dashboard (`board.html`) with zero external backend dependencies.
+Long AI coding sessions drift, skip architecture decisions, overwrite protected files, and report tasks as done before real checks run. **Fullstack Studio** solves this by guiding your agent through a deterministic, local CLI workflow (`studio.mjs`) paired with a real-time browser dashboard (`board.html`) that stays synchronized over Server-Sent Events with zero external backend dependencies.
 
-- **Plan before code.** Build a 7-chapter PRD, commented RDBMS ERD, 7-layer Architecture Map, ADRs, and an anti-slop `DESIGN.md` before writing application code.
-- **Requirement-to-evidence traceability.** Link requirements (`FR-1`, `BR-1`, `F1-AC1`) to Epics, Stories, Sub-tasks, and test/evidence references (`link`, `audit --traceability`) with boundary-safe ID matching (`FR-1` never matches `FR-10`).
-- **Honest Definition of Done.** `complete --test-cmd` executes the test command from the project root and closes the task only on exit code `0`, while distinguishing executed tests, reported proof, skipped test risks, and pre-v2.0.2 legacy proof.
-- **Artifact checks separated from behavioral attestations.** `audit --converge` verifies file and metadata hygiene, while `review add` and `review exception` capture human or agent attestations against acceptance criteria.
-- **Scope Contract & actual change detection.** Protect read-only paths in `.studio/scope.json` with Change Requests (`CR-xx`), capture a Git working-tree baseline on `start`/`retry`, and detect undeclared, renamed, deleted, or out-of-scope edits via `scope-check` and `complete`.
-- **Parallel subagents without lost updates.** Dispatch up to 4 independent tasks with specialist roles (`next --parallel`) protected by exclusive cross-OS file locks (`.tasks.lock`) and atomic writes.
-- **Fresh-session Context Packs & Offline Handoffs.** Generate focused briefs (`context <ref>`) and secret-checked append-only handoffs (`handoff add`) so new agent sessions resume cleanly.
-- **100% local & secret-safe by default.** Core state lives offline in `.studio/` (or `.kanban/` for legacy projects). `.env*` files, private keys, and tokens are excluded from indexing and redacted from CLI diagnostics.
+### How the End-to-End Flow Works
+
+```text
+  1. Planning (1A-1D) ──▶ 2. Design & UI (2A-2B) ──▶ 3. Backend & Auth ──▶ 4. Integration ──▶ 5. Testing & Audit ──▶ 6. Deploy & Gate 6B
+     │                       │                           │                      │                  │                      │
+     ├─ Code scan (brownfield)├─ DESIGN.md -> Stitch      ├─ Schema / migrations ├─ Wire real APIs  ├─ Execute --test-cmd  ├─ Pre-deploy checks
+     ├─ PRD, Stack, ERD, ADRs ├─ Interactive UI mockups  ├─ API & auth rules    ├─ Drop mock seeds ├─ Traceability link   ├─ Backup restore drill
+     ├─ Scope & Gate 2A       └─ UI code w/ mock data    └─ Early CI checks     └─ Scope checks    └─ Behavioral review   └─ Handoff & git push
+```
+
+1. **Structured Planning before code:** Drafts a 7-chapter PRD, commented RDBMS ERD, 7-layer Architecture Map, ADRs, `DESIGN.md`, and atomic Epics/Stories/Sub-tasks, then verifies readiness with **Gate 2A**.
+2. **Parallel specialist execution:** Dispatches independent tasks concurrently (`next --parallel`) across up to 4 workers using `.tasks.lock` cross-OS locking and atomic writes so state is never overwritten.
+3. **Traceability & Scope detection:** Links Requirements (`FR-1`, `BR-1`, `F1-AC1`) to Sub-tasks and test/evidence refs (`link`, `audit --traceability`), while capturing Git working-tree baselines on `start`/`retry` to flag undeclared or protected edits on `complete` / `scope-check`.
+4. **Honest Definition of Done & Governance:** Executes `--test-cmd` locally (closing only on exit code `0`), separates automated artifact checks (`audit --converge`) from behavioral attestations (`review add`), and packages compact Context Packs (`context <ref>`) and secret-checked Handoffs (`handoff add`) between sessions.
+
+### The Six-Stage Workflow
+
+Supports both **new projects** (`--mode new`) and **existing repositories** (`--mode existing`, which indexes codebase files first, reverse-maps tech stack/ERD/design tokens, and optionally locks existing directories with `--protect-existing`).
+
+| Stage | What happens | Reference Guide |
+| --- | --- | --- |
+| **1. Planning** | Code scan (existing repos), 7-chapter PRD, tech stack, ERD, ADRs, backlog, `DESIGN.md`, Gate 2A | [stage-1-planning.md](./skills/fullstack-studio/references/stage-1-planning.md) |
+| **2. Frontend** | `DESIGN.md` to Google Stitch prototypes (2A), then UI implementation with mock data (2B) | [stage-2-frontend.md](./skills/fullstack-studio/references/stage-2-frontend.md) |
+| **3. Backend** | Schema, migrations, API endpoints, authentication guardrails, early CI | [stage-3-backend.md](./skills/fullstack-studio/references/stage-3-backend.md) |
+| **4. Integration** | Wire UI to real backend endpoints and remove temporary mock data | [stage-4-integration.md](./skills/fullstack-studio/references/stage-4-integration.md) |
+| **5. Testing** | CLI test runs, convergence & traceability audits, checklists, optional load & security QA | [stage-5-testing.md](./skills/fullstack-studio/references/stage-5-testing.md) |
+| **6. Deploy** | Production checklist, docs sync, Gate 6 & Post-Deploy Gate 6B, handoff, approved `git push` | [stage-6-deploy.md](./skills/fullstack-studio/references/stage-6-deploy.md) |
 
 ## Workspace Preview
 
-Live `.studio/board.html` views streamed via Server-Sent Events (screenshots captured from the `PulseOps SaaS` sample workspace; v2.0.0–v2.0.3 also add Governance/Scope, Enterprise Specs, and Verification & Traceability tabs).
+Fullstack Studio renders a self-contained `.studio/board.html` dashboard and streams live updates via `studio.mjs watch --open`.
+
+### Live Board Navigation (v2.0.3)
+
+- **Top Bar Canvas Views:** `Roadmap`, `Workflow`, `Architecture`, `ERD`, `Kanban`
+- **Right `Project Contents` Sidebar:** `Plan` -> `Documents` (`PRD`, `ADR Decisions`, `Codebase Wiki`, `DESIGN.md`, `Governance & Scope`, `Enterprise Specs`), `Database ERD`, `Design Pages`, `Architecture`, `Workflow`, `Roadmap`, `Kanban Sub-tasks`, and `Deploy`
+- **Governance & Verification Tabs (`Governance & Scope`):** Switch between `Verification & Traceability` (6-card separation matrix + Requirement Traceability Matrix), `Behavioral Reviews`, `Scope Contract & CR-xx`, `Checklists & Gates`, and `Session Handoffs`
+- **Kanban Card & Drawer Badges:** Explicitly distinguish `Tests Executed`, `Proof Reported`, `Tests Skipped (Risk)`, `Legacy Proof`, `Scope Violation` / `Scope Overridden`, `Undeclared Files`, and `Scope Unverifiable`
+
+> Note: The screenshots below capture the visual board layout from the `PulseOps SaaS` sample workspace (v1.5.4). `Governance & Scope`, `Enterprise Specs`, `Verification & Traceability`, and the expanded Proof/Scope badges were added in v2.0.0–v2.0.3 inside the same sidebar and card drawer layout.
 
 <table>
   <tr>
@@ -68,14 +97,14 @@ Live `.studio/board.html` views streamed via Server-Sent Events (screenshots cap
     <td width="50%" valign="top">
       <a href="./assets/screenshots/02-workflow.png"><img src="./assets/screenshots/02-workflow.png?v=5" alt="Workflow Blueprint node graph preview" width="100%" /></a>
       <br /><strong>Workflow (Blueprint)</strong><br />
-      <sub>Visualizes <code>blueprint.md</code> Mermaid flows as interactive graphs with animated Run Flow packets.</sub>
+      <sub>Visualizes <code>blueprint.md</code> / <code>docs/feature-map.md</code> Mermaid flows as interactive graphs with Run Flow packets.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <a href="./assets/screenshots/03-architecture.png"><img src="./assets/screenshots/03-architecture.png?v=5" alt="Architecture tech stack map preview" width="100%" /></a>
       <br /><strong>Architecture Map</strong><br />
-      <sub>Connected tech stack layers from Frontend to Deploy with brand logos and plain-language notes.</sub>
+      <sub>Connected 7-layer tech stack from Frontend to Deploy with brand icons and plain-language notes.</sub>
     </td>
     <td width="50%" valign="top">
       <a href="./assets/screenshots/04-erd.png"><img src="./assets/screenshots/04-erd.png?v=5" alt="ERD database schema and relations preview" width="100%" /></a>
@@ -116,27 +145,82 @@ Live `.studio/board.html` views streamed via Server-Sent Events (screenshots cap
     <td width="50%" valign="top">
       <a href="./assets/screenshots/10-light-theme-drawer.png"><img src="./assets/screenshots/10-light-theme-drawer.png?v=5" alt="Light theme and Task Detail Drawer preview" width="100%" /></a>
       <br /><strong>Light Theme &amp; Task Details</strong><br />
-      <sub>System, Dark, and Light themes with task drawer inspection for Test Proof, Scope Checks, locked files, CLI packs, and review notes.</sub>
+      <sub>System, Dark, and Light themes with task drawer inspection for Test Proof, Scope Checks, locked files, Context Packs, and notes.</sub>
     </td>
   </tr>
 </table>
 
-## The Six-Stage Workflow
+## Project Structure & Generated Documents
 
-Fullstack Studio supports both **new projects** (`--mode new`) and **existing repositories** (`--mode existing`, which records a codebase health baseline first, reverse-maps the stack/ERD/design tokens, and optionally locks existing directories with `--protect-existing`).
+All workflow artifacts are created locally inside your target project directory (using `.studio/` by default, or `.kanban/` automatically when opening legacy projects). No external database is required.
 
-| Stage | What happens | Reference Guide |
+```text
+your-project/
+├── GEMINI.md or AGENTS.md         # Existing root agent rules (preserved, never overwritten)
+├── DESIGN.md                      # Root anti-slop design system tokens & component rules
+├── docs/
+│   ├── feature-map.md             # Vibe Pack: application flow & module map (vibepack --init)
+│   ├── prompt-guide.md            # Vibe Pack: prompt conventions & context rules (vibepack --init)
+│   └── specs/                     # Enterprise Spec Suite (created by --profile enterprise or specs --init)
+│       ├── 00-index.md            # Spec suite index & readiness summary
+│       ├── 01-brd.md              # Business Requirements Document (BR-xx)
+│       ├── 02-srs.md              # Software Requirements Specification (FR-xx, NFR-xx)
+│       ├── 03-sad.md              # Software Architecture Document (STRIDE, 3-2-1-1-0 backup)
+│       ├── 04-api-spec.md         # API Contract & RBAC Matrix
+│       ├── 05-test-plan.md        # Test Pyramid & Compatibility Matrix
+│       ├── 06-deployment-plan.md  # CI/CD, Rollout & Rollback Plan
+│       ├── 07-operations-runbook.md # Monitoring, alerts & incident playbooks
+│       └── 08-drp.md              # Disaster Recovery Plan (RTO/RPO & restore drill)
+├── .stitch/                       # Google Stitch UI prototypes synced for Design tab (Stage 2A)
+│   ├── metadata.json              # Screen manifest & component sync metadata
+│   └── designs/                   # Downloaded Stitch screen HTML & preview images
+└── .studio/                       # Primary workspace state (or .kanban/ for legacy repos)
+    ├── tasks.json                 # Single source of truth for Epics, Stories, Sub-tasks, DoD & baselines
+    ├── board.html                 # Self-contained interactive UI dashboard
+    ├── BOARD.md                   # Markdown Kanban summary
+    ├── ROADMAP.md                 # Horizontal Epic x Milestone Markdown matrix
+    ├── PRD.md                     # 7-chapter Product Requirements Document
+    ├── prd-revisions.json         # Tracked PRD revision history (prd --revise)
+    ├── prd-versions.json          # Application version snapshots
+    ├── design-revisions.json      # Tracked DESIGN.md revision history (design --revise)
+    ├── techstack.json             # 7-layer Architecture Map state (techstack --sync)
+    ├── erd.json                   # Structured relational database schema & relations
+    ├── ERD.md                     # Mermaid ERD + table/column documentation
+    ├── ADR.md                     # Consolidated Architecture Decision Records index
+    ├── adr/                       # Individual ADR markdown files (adr add)
+    ├── scope.json                 # Scope Contract rules & Change Requests CR-xx (scope / cr)
+    ├── SCOPE.md                   # Human-readable Scope & CR summary
+    ├── governance.json            # Checklists (RQ, SD, WL, SEC, PD) & formal clarification waivers
+    ├── GOVERNANCE.md              # Markdown checklist & waiver report
+    ├── reviews.json               # Behavioral convergence attestations & exceptions (review add)
+    ├── REVIEWS.md                 # Markdown behavioral review summary
+    ├── handoff.json               # Append-only offline session handoffs (handoff add)
+    ├── HANDOFF.md                 # Markdown session continuity log
+    ├── lessons.json               # AI self-improvement lessons (lesson add)
+    ├── LESSONS.md                 # Markdown lesson log
+    ├── notes.json                 # Two-way synced user review notes from board.html
+    ├── context/                   # Fresh-session Context Packs (<ref>.md via context <ref>)
+    ├── pending.json               # Existing-repo code scan queue (index, excludes secrets)
+    ├── summaries.json             # File summary coverage tracking for existing repos
+    ├── wiki/                      # Codebase architecture markdown notes (wiki/*.md)
+    └── .watch.json / .tasks.lock  # Ephemeral local watch PID/URL and exclusive lock files
+```
+
+### When Each Document Group Is Created
+
+| Location | Created by | When to expect it |
 | --- | --- | --- |
-| **1. Planning** | Code scan (existing repos), 7-chapter PRD, tech stack, ERD, ADRs, backlog, `DESIGN.md`, Gate 2A | [stage-1-planning.md](./skills/fullstack-studio/references/stage-1-planning.md) |
-| **2. Frontend** | `DESIGN.md` to Google Stitch prototypes (2A), then UI implementation with mock data (2B) | [stage-2-frontend.md](./skills/fullstack-studio/references/stage-2-frontend.md) |
-| **3. Backend** | Schema, migrations, API endpoints, authentication guardrails, early CI | [stage-3-backend.md](./skills/fullstack-studio/references/stage-3-backend.md) |
-| **4. Integration** | Wire UI to real backend endpoints and remove temporary mock data | [stage-4-integration.md](./skills/fullstack-studio/references/stage-4-integration.md) |
-| **5. Testing** | Executed tests, convergence & traceability audits, checklists, optional load & security QA | [stage-5-testing.md](./skills/fullstack-studio/references/stage-5-testing.md) |
-| **6. Deploy** | Production checklist, docs sync, Gate 6 & Post-Deploy Gate 6B, handoff, approved `git push` | [stage-6-deploy.md](./skills/fullstack-studio/references/stage-6-deploy.md) |
+| `.studio/tasks.json`, `PRD.md`, `ROADMAP.md`, `BOARD.md`, `board.html`, `erd.json`, `techstack.json`, `lessons.json` | `studio.mjs init` | Created immediately for every project (`standard` and `enterprise`). |
+| `DESIGN.md`, `docs/feature-map.md`, `docs/prompt-guide.md` | `design --init`, `vibepack --init` | Created during Stage 1 Planning (Phase 1C & 1D) before **Gate 2A**. |
+| `.studio/adr/*.md`, `ADR.md`, `context/<ref>.md` | `adr add`, `context <ref>` | Created on demand for architecture decisions and clean subagent sessions. |
+| `.studio/scope.json`, `governance.json`, `handoff.json`, `docs/specs/00..08*.md` | `init --profile enterprise` (or `scope --init`, `checklist --init`, `specs --init`, `handoff add`) | Auto-created in **enterprise** mode; opt-in on **standard** projects. |
+| `.studio/reviews.json` & `REVIEWS.md` | `review add`, `review exception` | Created when behavioral convergence attestations are recorded (never auto-filled). |
+| `.studio/pending.json`, `summaries.json`, `wiki/*.md` | `studio.mjs index` | Populated on existing repositories (`--mode existing`) while skipping `.env*` and secret files. |
+| `.stitch/metadata.json`, `.stitch/designs/*` | Stage 2A Stitch MCP workflow | Populated when generating UI prototypes in Google Stitch MCP. |
 
 ## Profiles: Standard vs. Enterprise
 
-Choose the governance depth when running `init`, without forcing heavy specs onto smaller apps:
+Choose governance depth at initialization without forcing heavy process onto smaller projects:
 
 | Aspect | Standard (`--profile standard`, default) | Enterprise (`--profile enterprise`) |
 | --- | --- | --- |
