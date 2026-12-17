@@ -334,7 +334,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "1.5.4");
+    assert.equal(agManifest.version, "2.0.0");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -2110,6 +2110,265 @@ test("Stage 1 comprehensive gaps fix: Non-Goals sub-block, --no-ui PRD Ch.5, OKL
     const darkReport = JSON.parse(runStudio(dir, ["design", "--check", "--strict", "--json"]));
     assert.equal(darkReport.ready, true);
     assert.equal(darkReport.score, 100);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("Detects and embeds docs/DESIGN.md when root and .studio DESIGN.md are absent", () => {
+  const dir = makeTempDir("studio-docs-design");
+  try {
+    runStudio(dir, ["init", "--name", "DocsDesignApp"]);
+    mkdirSync(join(dir, "docs"), { recursive: true });
+    const docsDesign = [
+      "# Docs Design System",
+      "## 1. Visual Theme, Atmosphere & Business Purpose",
+      "- Clear operational clarity on light paper canvas.",
+      "## 2. Color Palette & Functional Roles",
+      "- Canvas #F8F8F4, Surface #FFFFFF, Primary Ink #242621, Accent #855D18.",
+      "## 3. Typography Rules",
+      "- DM Sans with 14px body.",
+      "## 4. Component Stylings & Interactive States",
+      "- 1px borders and visible focus rings.",
+      "## 5. Layout, Rhythm & Mobile Responsiveness",
+      "- Collapse columns below 900px with 44px touch targets.",
+      "## 6. Motion & Micro-Interactions",
+      "- 150ms hover transitions honoring prefers-reduced-motion.",
+      "## 7. Content & Layout Guardrails",
+      "- No pure #000000 backgrounds.",
+      "## 8. Core Screen Inventory & Business Flows",
+      "- Overview workspace and approval drawer.",
+    ].join("\n");
+    writeFileSync(join(dir, "docs", "DESIGN.md"), docsDesign, "utf8");
+
+    const report = JSON.parse(runStudio(dir, ["design", "--check", "--json"]));
+    assert.ok(report.path && report.path.endsWith(join("docs", "DESIGN.md")));
+    assert.equal(report.sectionCount, 8);
+    assert.ok(report.score > 0);
+
+    runStudio(dir, ["board"]);
+    const html = readFileSync(join(dir, ".studio", "board.html"), "utf8");
+    const dataMatch = html.match(/<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/);
+    assert.ok(dataMatch, "studio-data JSON payload must exist in board.html");
+    const payload = JSON.parse(dataMatch[1]);
+    assert.ok(payload.designMd.includes("# Docs Design System"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("v2.0 Phase 1: Scope Guard, CR-xx approval unblocking, and consistency/waiver audits", () => {
+  const dir = makeTempDir("studio-v2-phase1");
+  try {
+    runStudio(dir, ["init", "--name", "Scope Guard App", "--no-ui"]);
+    runStudio(dir, ["scope", "--init", "--add-readonly", "prisma/schema.prisma", "--add-in-scope", "Core billing API"]);
+    runStudio(dir, ["epic", "add", "--id", "billing", "--name", "Billing Core", "--milestone", "1"]);
+    runStudio(dir, [
+      "subtask", "add", "--ref", "billing/schema-edit", "--title", "Edit Prisma schema",
+      "--layer", "backend", "--files", "prisma/schema.prisma",
+    ]);
+
+    const blockedStart = runStudioExpectFail(dir, ["start", "billing/schema-edit"]);
+    assert.ok(blockedStart.includes("Scope Guard blocked"), "start must block read-only file edits");
+
+    runStudio(dir, [
+      "cr", "add", "--title", "Unlock billing schema", "--reason", "Approved billing entity change",
+      "--paths", "prisma/schema.prisma", "--approve", "--by", "owner",
+    ]);
+    runStudio(dir, ["start", "billing/schema-edit"]);
+    const statusAfterStart = JSON.parse(runStudio(dir, ["status", "--json"]));
+    assert.equal(statusAfterStart.counts.doing, 1);
+
+    const prdPath = join(dir, ".studio", "PRD.md");
+    const fakeSecret = "sk-" + "testkey1234567890abcdef";
+    const dirtyPrd = [
+      "# Comprehensive PRD — Scope Guard App",
+      "## 1. Executive Summary & Business Goals",
+      "- **Goal:** Billing",
+      "## 2. Target Users, Personas & Roles",
+      "- Admin",
+      "## 3. Scope, Business Rules & Non-Goals",
+      "- [NEEDS CLARIFICATION: Confirm retention window for invoices]",
+      "- [Fill: Add non-goals]",
+      `- Broken link: [Missing](./non-existent-doc.md)`,
+      `- Key leak: ${fakeSecret}`,
+      "## 4. Functional Requirements & User Flows",
+      "- `F1-AC1` Create invoice",
+      "## 5. UX Direction & Visual Design",
+      "- N/A — no web UI",
+      "## 6. Technical Architecture, Data Model & Security",
+      "- Performance: p95 < 200ms",
+      "## 7. Release Milestones, Testing & Risks",
+      "- Milestone 1",
+    ].join("\n");
+    writeFileSync(prdPath, dirtyPrd, "utf8");
+
+    const failedAuditOut = runStudioExpectFail(dir, ["audit", "--consistency", "--strict", "--json"]);
+    const failedAudit = JSON.parse(failedAuditOut);
+    assert.equal(failedAudit.ok, false);
+    assert.equal(failedAudit.consistency.openClarifications.length, 1);
+    assert.equal(failedAudit.consistency.fillPlaceholders.length, 1);
+    assert.equal(failedAudit.consistency.brokenLinks.length, 1);
+    assert.equal(failedAudit.consistency.secretLeaks.length, 1);
+
+    // Resolve fill placeholder, broken link, secret leak; waive the clarification via checklist --waive
+    const cleanExceptWaived = dirtyPrd
+      .replace("- [Fill: Add non-goals]", "- Non-goals: No multi-currency in v1")
+      .replace("- Broken link: [Missing](./non-existent-doc.md)", "- Valid link: [PRD](./PRD.md)")
+      .replace(`- Key leak: ${fakeSecret}`, "- Secrets stored in vault");
+    writeFileSync(prdPath, cleanExceptWaived, "utf8");
+
+    runStudio(dir, ["checklist", "--init"]);
+    runStudio(dir, [
+      "checklist", "--waive", "--marker", "Confirm retention window for invoices",
+      "--reason", "Legal defaults to 7 years", "--by", "owner",
+    ]);
+    const passedAudit = JSON.parse(runStudio(dir, ["audit", "--consistency", "--strict", "--json"]));
+    assert.equal(passedAudit.ok, true);
+    assert.equal(passedAudit.consistency.openClarifications.length, 0);
+    assert.equal(passedAudit.consistency.waivedCount, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("v2.0 Phase 2: Checklists (auto-NA --no-ui), converge CT-xx tasks, Gate 6 & Post-Deploy Gate 6B", () => {
+  const dir = makeTempDir("studio-v2-phase2");
+  try {
+    runStudio(dir, ["init", "--name", "Ops Gate App", "--no-ui"]);
+    const initGov = JSON.parse(runStudio(dir, ["checklist", "--init", "--json"]));
+    assert.equal(initGov.summary.webLaunch.na, 20, "WL-01..WL-20 must auto-mark N/A on --no-ui");
+    assert.equal(initGov.summary.webLaunch.ready, true);
+    assert.equal(initGov.summary.postDeploy.na, 1, "PD-05 must auto-mark N/A on --no-ui");
+
+    runStudio(dir, ["epic", "add", "--id", "api", "--name", "API Service", "--milestone", "1"]);
+    runStudio(dir, [
+      "subtask", "add", "--ref", "api/health", "--title", "Health endpoint",
+      "--layer", "backend", "--files", "src/health.js",
+    ]);
+    runStudio(dir, ["start", "api/health"]);
+    runStudio(dir, ["complete", "api/health", "--test-proof", "Unit test passed"]);
+    writeFileSync(join(dir, "README.md"), "# Ops Gate App\n", "utf8");
+
+    // src/health.js does not exist on disk yet -> audit --converge --create-tasks must append CT-01
+    const convergeFail = JSON.parse(runStudioExpectFail(dir, ["audit", "--converge", "--create-tasks", "--strict", "--json"]));
+    assert.equal(convergeFail.ok, false);
+    assert.equal(convergeFail.converge.gaps[0].code, "MISSING_FILE");
+    assert.equal(convergeFail.createdTasks.length, 1);
+    assert.ok(convergeFail.createdTasks[0].ref.endsWith("/ct-01"));
+
+    // Create missing file and complete CT-01
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(join(dir, "src", "health.js"), "export const ok = true;\n", "utf8");
+    runStudio(dir, ["start", convergeFail.createdTasks[0].ref]);
+    runStudio(dir, ["complete", convergeFail.createdTasks[0].ref, "--test-proof", "src/health.js verified"]);
+
+    // Gate 6 must block until Pre-Deploy checklists pass
+    runStudioExpectFail(dir, ["gate", "--stage", "6", "--strict"]);
+    runStudio(dir, ["checklist", "--pass", "all-pre-deploy", "--evidence", "Hardened & secret scan clean"]);
+
+    const gate6 = JSON.parse(runStudio(dir, ["gate", "--stage", "6", "--strict", "--json"]));
+    assert.equal(gate6.targetGate.ready, true);
+
+    // Post-Deploy Gate 6B blocks until PD-01..PD-04 pass (PD-05 already N/A)
+    runStudioExpectFail(dir, ["gate", "--stage", "post-deploy", "--strict"]);
+    runStudio(dir, ["checklist", "--pass", "PD-01,PD-02,PD-03,PD-04", "--evidence", "Restore drill 0 errors & live alerts verified"]);
+
+    const gate6b = JSON.parse(runStudio(dir, ["gate", "--stage", "6b", "--strict", "--json"]));
+    assert.equal(gate6b.targetGate.id, "post-deploy");
+    assert.equal(gate6b.targetGate.ready, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("v2.0 Phase 3: Enterprise init profile, docs/specs/ validation, and board.html views", () => {
+  const dir = makeTempDir("studio-v2-phase3");
+  try {
+    runStudio(dir, ["init", "--name", "Enterprise FinTech", "--profile", "enterprise"]);
+    const studioDir = join(dir, ".studio");
+    assert.ok(existsSync(join(studioDir, "scope.json")));
+    assert.ok(existsSync(join(studioDir, "governance.json")));
+    assert.ok(existsSync(join(studioDir, "handoff.json")));
+    assert.ok(existsSync(join(dir, "docs", "specs", "00-index.md")));
+    assert.ok(existsSync(join(dir, "docs", "specs", "01-brd.md")));
+    assert.ok(existsSync(join(dir, "docs", "specs", "08-drp.md")));
+
+    // Unfilled templates must fail specs --check --strict
+    runStudioExpectFail(dir, ["specs", "--check", "--strict"]);
+
+    // Customize all 8 specs cleanly
+    const specFiles = [
+      "01-brd.md", "02-srs.md", "03-sad.md", "04-api-spec.md",
+      "05-test-plan.md", "06-deployment-plan.md", "07-operations-runbook.md", "08-drp.md",
+    ];
+    for (const f of specFiles) {
+      writeFileSync(
+        join(dir, "docs", "specs", f),
+        `# ${f} — Enterprise FinTech\n\n## Overview\nVerified specification details for ${f} with concrete measurable targets, security controls, and operational ownership.\n`,
+        "utf8",
+      );
+    }
+
+    const specsRes = JSON.parse(runStudio(dir, ["specs", "--sync-index", "--check", "--strict", "--json"]));
+    assert.equal(specsRes.ready, true);
+    assert.equal(specsRes.completedDocs, 8);
+
+    runStudio(dir, ["board"]);
+    const html = readFileSync(join(studioDir, "board.html"), "utf8");
+    assert.ok(html.includes("Governance &amp; Scope"));
+    assert.ok(html.includes("Enterprise Specs"));
+    assert.ok(html.includes("cntGovernance"));
+    assert.ok(html.includes("cntSpecs"));
+
+    const dataMatch = html.match(/<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/);
+    assert.ok(dataMatch);
+    const payload = JSON.parse(dataMatch[1]);
+    assert.equal(payload.docProfile, "enterprise");
+    assert.ok(payload.scopeMd.includes("Scope Contract"));
+    assert.ok(payload.governanceMd.includes("WL-01"));
+    assert.ok(payload.handoffMd.includes("H-001"));
+    assert.equal(payload.enterpriseSpecs.docs.length, 9);
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("v2.0 Phase 4: Offline handoffs, secret rejection, Context Pack injection, and brownfield protection", () => {
+  const dir = makeTempDir("studio-v2-phase4");
+  try {
+    mkdirSync(join(dir, "docs", "design"), { recursive: true });
+    writeFileSync(join(dir, "docs", "design", "brand.md"), "# Brand\n", "utf8");
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "existing-app", version: "1.0.0" }), "utf8");
+
+    runStudio(dir, ["init", "--name", "Existing App", "--mode", "existing", "--protect-existing"]);
+    const scopeReport = JSON.parse(runStudio(dir, ["scope", "--show", "--json"]));
+    assert.ok(scopeReport.scope.readOnlyPaths.includes("docs/design"), "brownfield --protect-existing must protect docs/design");
+
+    // Handoff must reject pasted secrets
+    const leakedToken = "ghp_" + "1234567890abcdefghij1234567890";
+    const rejected = runStudioExpectFail(dir, [
+      "handoff", "add", "--summary", `Used token ${leakedToken}`, "--next", "Continue auth",
+    ]);
+    assert.ok(rejected.includes("secret"), "handoff add must reject leaked secrets");
+
+    runStudio(dir, [
+      "handoff", "add", "--stage", "Stage 3 Backend",
+      "--summary", "Implemented invoice API and passed unit tests.",
+      "--decisions", "Selected PostgreSQL with Drizzle ORM.",
+      "--risks", "Rate limiter thresholds pending load test.",
+      "--next", "Wire frontend checkout flow in Stage 4.",
+    ]);
+    const handoffLatest = JSON.parse(runStudio(dir, ["handoff", "--latest", "--json"]));
+    assert.equal(handoffLatest.latest.id, "H-001");
+
+    runStudio(dir, ["epic", "add", "--id", "checkout", "--name", "Checkout", "--milestone", "1"]);
+    runStudio(dir, ["subtask", "add", "--ref", "checkout/ui", "--title", "Build checkout UI", "--layer", "frontend", "--files", "src/checkout.tsx"]);
+    const ctxOut = JSON.parse(runStudio(dir, ["context", "checkout/ui", "--json"]));
+    assert.ok(ctxOut.markdown.includes("Scope Guard & Boundaries"), "Context Pack must include Scope Guard");
+    assert.ok(ctxOut.markdown.includes("docs/design"), "Context Pack must list read-only paths");
+    assert.ok(ctxOut.markdown.includes("Latest Session Handoff (H-001)"), "Context Pack must include latest handoff");
+    assert.ok(ctxOut.markdown.includes("Wire frontend checkout flow in Stage 4."), "Context Pack must include next step");
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

@@ -35,13 +35,33 @@ import {
   writeFileAtomic,
 } from "./lib/common.mjs";
 import { cmdAdr, loadAdrDocs } from "./lib/adr.mjs";
+import { auditConsistency, auditConverge, cmdAudit } from "./lib/audit.mjs";
 import { cmdContext } from "./lib/context-pack.mjs";
 import { cmdEpic, cmdFeature, cmdStory, cmdSubtask, cmdTask, cmdErdMutate } from "./lib/crud.mjs";
 import { cmdDesign, auditDesignMd, findDesignMdPath } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
 import { cmdGate } from "./lib/gate.mjs";
+import {
+  cmdChecklist,
+  createDefaultGovernance,
+  loadGovernance,
+  renderGovernanceMarkdown,
+  saveGovernance,
+} from "./lib/governance.mjs";
+import { appendHandoff, cmdHandoff, loadHandoff, renderHandoffMarkdown } from "./lib/handoff.mjs";
 import { auditPrd, cmdPrd, resolvePrdPath, syncPrdVersions } from "./lib/prd.mjs";
+import {
+  checkScopeAccess,
+  cmdCr,
+  cmdScope,
+  defaultScopeData,
+  detectBrownfieldReadOnlyPaths,
+  loadScope,
+  renderScopeMarkdown,
+  saveScope,
+} from "./lib/scope.mjs";
+import { auditEnterpriseSpecs, cmdSpecs, initEnterpriseSpecs, loadEnterpriseSpecs } from "./lib/specs.mjs";
 import { cmdTechStack, detectTechStack } from "./lib/techstack.mjs";
 import { auditVibePack, cmdVibePack } from "./lib/vibepack.mjs";
 import { loadBlueprintWorkflow } from "./lib/workflow.mjs";
@@ -277,9 +297,26 @@ function loadWorkspaceExtras(paths, tasksData = null) {
   const adrDocs = loadAdrDocs(paths);
   const vibePackCheck = auditVibePack(paths);
   const workflowData = loadBlueprintWorkflow(paths, prdMarkdown);
+  const scopeData = loadScope(paths);
+  const scopeMd = scopeData
+    ? (existsSync(paths.scopeMd) ? readFileSync(paths.scopeMd, "utf8").replace(/^\uFEFF/, "") : renderScopeMarkdown(paths, scopeData))
+    : "";
+  const governanceData = loadGovernance(paths);
+  const governanceMd = governanceData
+    ? (existsSync(paths.governanceMd) ? readFileSync(paths.governanceMd, "utf8").replace(/^\uFEFF/, "") : renderGovernanceMarkdown(paths, governanceData))
+    : "";
+  const handoffData = loadHandoff(paths);
+  const handoffMd = handoffData.entries.length > 0
+    ? (existsSync(paths.handoffMd) ? readFileSync(paths.handoffMd, "utf8").replace(/^\uFEFF/, "") : renderHandoffMarkdown(paths, handoffData))
+    : "";
+  const enterpriseSpecs = loadEnterpriseSpecs(paths);
+  const specsAudit = auditEnterpriseSpecs(paths);
+  const consistencyAudit = auditConsistency(paths, resolvedTasks, { prdMarkdown, scopeData, governanceData });
+  const convergeAudit = auditConverge(paths, resolvedTasks, { prdMarkdown });
 
   return {
     appVersion: prdVersionSync.appVersion,
+    docProfile: resolvedTasks?.docProfile === "enterprise" ? "enterprise" : "standard",
     prdMarkdown,
     prdCheck,
     prdRevisions,
@@ -301,6 +338,16 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     erdSql,
     lessonsData,
     techStack,
+    scopeData,
+    scopeMd,
+    governanceData,
+    governanceMd,
+    handoffData,
+    handoffMd,
+    enterpriseSpecs,
+    specsAudit,
+    consistencyAudit,
+    convergeAudit,
   };
 }
 
@@ -388,6 +435,7 @@ function buildLivePayload(paths, data, extras) {
   return {
     project: data.project || basename(paths.root),
     projectType: data.projectType === "existing" ? "existing" : "new",
+    docProfile: data.docProfile === "enterprise" ? "enterprise" : "standard",
     hasUi: data.hasUi !== false,
     dirName: paths.dirName,
     appVersion: extras.appVersion || "1.0.0",
@@ -417,6 +465,10 @@ function buildLivePayload(paths, data, extras) {
     erdSql: extras.erdSql || { dialect: "postgres", sql: "" },
     specialistCatalog: { coordinator: COORDINATOR_ROLE, roles: SPECIALIST_ROLES },
     techStack: extras.techStack && Array.isArray(extras.techStack.layers) ? extras.techStack : { summary: "", layers: [], connections: [] },
+    scopeMd: extras.scopeMd || "",
+    governanceMd: extras.governanceMd || "",
+    handoffMd: extras.handoffMd || "",
+    enterpriseSpecs: extras.enterpriseSpecs || { dirExists: false, indexMarkdown: "", docs: [] },
   };
 }
 
@@ -734,7 +786,12 @@ function detectProjectProfile(paths, flags) {
   const detectedExisting = EXISTING_CODE_MARKERS.some((entry) => existsSync(join(paths.root, entry)));
   const projectType = rawMode === "existing" || rawMode === "new" ? rawMode : (detectedExisting ? "existing" : "new");
   const hasUi = !(Boolean(flags["no-ui"]) || Boolean(flags["api-only"]));
-  return { projectType, hasUi };
+  const rawProfile = typeof flags.profile === "string" ? flags.profile.trim().toLowerCase() : "standard";
+  if (rawProfile && rawProfile !== "standard" && rawProfile !== "enterprise") {
+    failExit(`Invalid --profile '${rawProfile}'. Allowed: standard, enterprise`);
+  }
+  const docProfile = rawProfile === "enterprise" ? "enterprise" : "standard";
+  return { projectType, hasUi, docProfile };
 }
 
 function cmdInit(paths, flags) {
@@ -847,11 +904,40 @@ function cmdInit(paths, flags) {
     writeFileAtomic(paths.lessonsJson, JSON.stringify({ version: 1, updatedAt: nowIso(), entries: [] }, null, 2) + "\n");
   }
 
+  if (profile.docProfile === "enterprise") {
+    if (!existsSync(paths.scopeJson) || flags.force) {
+      const scopeInit = defaultScopeData(projectName);
+      if (profile.projectType === "existing" || flags["protect-existing"]) {
+        scopeInit.readOnlyPaths = detectBrownfieldReadOnlyPaths(paths);
+      }
+      saveScope(paths, scopeInit);
+    }
+    if (!existsSync(paths.governanceJson) || flags.force) {
+      saveGovernance(paths, createDefaultGovernance(profile.hasUi));
+    }
+    initEnterpriseSpecs(paths, { projectName, force: Boolean(flags.force) });
+    if (!existsSync(paths.handoffJson) || flags.force) {
+      appendHandoff(paths, {
+        stage: "Stage 1 Initialization",
+        summary: `Initialized enterprise Fullstack Studio workspace for ${projectName} (${profile.projectType} mode).`,
+        next: "Complete Stage 1A-1D Discovery, Scope Contract (.studio/scope.json), and Enterprise Specs (docs/specs/).",
+      });
+    }
+  } else if (flags["protect-existing"]) {
+    const existingScope = loadScope(paths) || defaultScopeData(projectName);
+    const detectedRo = detectBrownfieldReadOnlyPaths(paths);
+    for (const ro of detectedRo) {
+      if (!existingScope.readOnlyPaths.includes(ro)) existingScope.readOnlyPaths.push(ro);
+    }
+    saveScope(paths, existingScope);
+  }
+
   if (!existsSync(paths.tasks) || flags.force) {
     const initial = {
       version: 2,
       project: projectName,
       projectType: profile.projectType,
+      docProfile: profile.docProfile,
       hasUi: profile.hasUi,
       executionMode: "checkpoint",
       createdAt: nowIso(),
@@ -864,12 +950,13 @@ function cmdInit(paths, flags) {
   } else {
     const existing = readTasks(paths);
     if (!existing.projectType) existing.projectType = profile.projectType;
+    if (!existing.docProfile) existing.docProfile = profile.docProfile;
     if (existing.hasUi === undefined) existing.hasUi = profile.hasUi;
     writeAllOutputs(paths, existing);
   }
 
   printVisualCard("INIT", `Fullstack Studio ready in ${paths.dirName}/`, [
-    `Mode      : ${profile.projectType} (${profile.projectType === "existing" ? "reverse-planning" : "greenfield"}) | UI: ${profile.hasUi ? "enabled" : "disabled (API/CLI)"}`,
+    `Mode      : ${profile.projectType} (${profile.projectType === "existing" ? "reverse-planning" : "greenfield"}) | Profile: ${profile.docProfile} | UI: ${profile.hasUi ? "enabled" : "disabled (API/CLI)"}`,
     `PRD       : ${paths.dirName}/${PRD_FILE}`,
     `TechStack : ${paths.dirName}/${TECHSTACK_JSON_FILE}`,
     `ERD       : ${paths.dirName}/${ERD_JSON_FILE} & ${ERD_MD_FILE}`,
@@ -1378,6 +1465,18 @@ function cmdStart(paths, ref, flags) {
     failExit(`Task '${ref}' is locked — dependencies not done yet: ${missingDeps.join(", ")}`);
   }
 
+  if (!flags.force) {
+    const scopeAccess = checkScopeAccess(loadScope(paths), task.files || []);
+    if (!scopeAccess.allowed) {
+      const detail = scopeAccess.violations.map((v) => `${v.file} (${v.rule}${v.matched ? `: ${v.matched}` : ""})`).join(", ");
+      const pathArgs = scopeAccess.violations.map((v) => v.file).join(",");
+      failExit(
+        `Scope Guard blocked task '${ref}' for protected path(s): ${detail}. `
+        + `Create & approve a Change Request first: node studio.mjs cr add --title "Allow edit for ${ref}" --reason "..." --paths "${pathArgs}" --approve (or pass --force).`,
+      );
+    }
+  }
+
   let collisionWarning = "";
   if (flags.parallel && !flags.force && activeTasks.length > 0) {
     const collision = checkFileCollision(activeTasks, task, {
@@ -1492,6 +1591,17 @@ function cmdRetry(paths, ref, flags) {
   const task = findTask(paths, data, ref);
   if (task.status === "done" && !flags.force) {
     failExit(`Task '${ref}' is already 'done'. Use --force if you really want to repeat it.`);
+  }
+  if (!flags.force) {
+    const scopeAccess = checkScopeAccess(loadScope(paths), task.files || []);
+    if (!scopeAccess.allowed) {
+      const detail = scopeAccess.violations.map((v) => `${v.file} (${v.rule}${v.matched ? `: ${v.matched}` : ""})`).join(", ");
+      const pathArgs = scopeAccess.violations.map((v) => v.file).join(",");
+      failExit(
+        `Scope Guard blocked retry for '${ref}' on protected path(s): ${detail}. `
+        + `Create & approve a Change Request first: node studio.mjs cr add --title "Allow edit for ${ref}" --reason "..." --paths "${pathArgs}" --approve (or pass --force).`,
+      );
+    }
   }
   if (flags.parallel && !flags.force && activeTasks.length > 0) {
     const collision = checkFileCollision(activeTasks, task, {
@@ -1823,8 +1933,8 @@ function printHelp() {
 Usage: node studio.mjs <command> [args] [options]
 
 Commands:
-  init [--name "App"] [--mode new|existing] [--no-ui | --api-only] [--with-samples] [--force]
-                                    Create .studio/ (7-chapter PRD, Tasks, Roadmap, Board, Wiki)
+  init [--name "App"] [--mode new|existing] [--profile standard|enterprise] [--protect-existing] [--no-ui | --api-only] [--with-samples] [--force]
+                                    Create .studio/ (7-chapter PRD, Tasks, Roadmap, Board, Wiki; --profile enterprise adds Scope, Checklists, Handoffs & docs/specs/)
   index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
   prd [--outline | --section <id> | --check [--strict] | --revise <id> [--app-version <ver>] | --add-section <title> | --history | --versions]
                                     Read, audit, version, or revise the 7-chapter PRD to match user requirements
@@ -1832,6 +1942,18 @@ Commands:
                                     Detect CSS/Tailwind/OKLCH tokens, or generate/read/revise/audit DESIGN.md
   vibepack [--init [--force] | --check [--strict]] [--json]
                                     Scaffold or verify docs/feature-map.md, docs/prompt-guide.md & root AGENTS/GEMINI.md
+  specs [--init [--force] [--subset brd,srs,...]] [--list] [--check [--strict]] [--sync-index] [--json]
+                                    Scaffold, inspect, or audit Enterprise Specs in docs/specs/ (BRD, SRS, SAD, API, Test, Deploy, Runbook, DRP)
+  scope [--init [--protect-existing] [--force]] [--show] [--add-in-scope|--add-readonly|--add-allowed|--add-forbidden ...] [--json]
+                                    Manage Scope Contract boundaries and read-only path protection (.studio/scope.json)
+  cr [add|approve|reject|list] [--title "..."] [--reason "..."] [--paths "a,b"] [--approve] [--id CR-01] [--json]
+                                    Manage formal Change Requests (CR-xx) to unlock protected paths or expand scope
+  checklist [--init] [--kind security-design|web-launch|pre-deploy|post-deploy] [--pass|--na|--fail <IDs> --evidence|--reason "..."] [--waive --marker "..." --reason "..."] [--json]
+                                    Manage Security Design, Web Launch (WL-01..WL-20), Pre-Deploy, Post-Deploy checklists & waivers
+  audit [--consistency | --converge | --security | --all] [--create-tasks] [--strict] [--json]
+                                    Audit cross-doc markers/links/IDs, docs-to-code convergence (appends CT-xx tasks), and secret leaks
+  handoff [add|list] [--summary "..."] [--next "..."] [--stage "..."] [--decisions "..."] [--risks "..."] [--latest] [--json]
+                                    Record or inspect offline append-only session handoffs (.studio/handoff.json & HANDOFF.md)
   signoff [--stage 1] [--by "<name>"] [--note "..."] [--status | --reset] [--json]
                                     Record explicit user Stage 1 sign-off before passing Gate 2A
   techstack [--detect | --sync] [--json]
@@ -1848,8 +1970,8 @@ Commands:
   context <subtask-ref|epic-id> [--out <file>] [--json]
                                     Generate a fresh-session Context Pack (.studio/context/<ref>.md)
   roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
-  gate [--stage 2a|2b|3|4|5|6] [--skip-ui] [--strict] [--json]
-                                    Check readiness across all 6 workflow Quality Gates
+  gate [--stage 2a|2b|3|4|5|6|post-deploy|6b] [--skip-ui] [--strict] [--json]
+                                    Check readiness across all workflow Quality Gates (including Post-Deploy 6B)
   notes [--clear <key> | --clear-all] [--json]
                                     Inspect or clear feedback notes synced from board.html (.studio/notes.json)
   lesson add|list [options]         Log AI Self-Improve lessons to lessons.json + LESSONS.md
@@ -1946,6 +2068,43 @@ async function main() {
       break;
     case "vibepack":
       cmdVibePack(paths, flags, {
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "specs":
+      cmdSpecs(paths, flags, {
+        readTasksSafe,
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "scope":
+      cmdScope(paths, positional[0] || "", flags, {
+        readTasksSafe,
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "cr":
+      cmdCr(paths, positional[0] || "", flags, {
+        readTasksSafe,
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "checklist":
+      cmdChecklist(paths, flags, {
+        readTasksSafe,
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "audit":
+      cmdAudit(paths, flags, {
+        readTasks,
+        readTasksSafe,
+        saveTasks,
+        loadWorkspaceExtras,
+      });
+      break;
+    case "handoff":
+      cmdHandoff(paths, positional[0] || "", flags, {
         onChanged: () => syncBoardIfTasksExist(paths),
       });
       break;

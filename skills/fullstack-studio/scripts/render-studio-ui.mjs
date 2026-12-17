@@ -58,6 +58,11 @@ export function renderStudioHtml(paths, data, extras = {}) {
     erdSql: extras.erdSql || { dialect: "postgres", sql: "" },
     specialistCatalog: { coordinator: COORDINATOR_ROLE, roles: SPECIALIST_ROLES },
     techStack: extras.techStack && Array.isArray(extras.techStack.layers) ? extras.techStack : { summary: "", layers: [], connections: [] },
+    docProfile: data.docProfile === "enterprise" ? "enterprise" : "standard",
+    scopeMd: extras.scopeMd || "",
+    governanceMd: extras.governanceMd || "",
+    handoffMd: extras.handoffMd || "",
+    enterpriseSpecs: extras.enterpriseSpecs || { dirExists: false, indexMarkdown: "", docs: [] },
   };
 
   return `<!doctype html>
@@ -3956,6 +3961,47 @@ ${renderStudioStyles()}
           b.addEventListener("click", () => { activeWikiIndex = Number(b.dataset.adrTab); renderDocView("adr"); });
         });
         bodyEl.innerHTML = '<div class="doc-box">' + renderMarkdown(adrTabs[activeWikiIndex].content, { highlightQuery: q }) + '</div>';
+      } else if (mode === "governance") {
+        bodyEl.className = "prd-shell";
+        const govTabs = [];
+        if (DATA.scopeMd) govTabs.push({ title: "Scope Contract & CR-xx", content: DATA.scopeMd });
+        if (DATA.governanceMd) govTabs.push({ title: "Checklists & Gates", content: DATA.governanceMd });
+        if (DATA.handoffMd) govTabs.push({ title: "Session Handoffs", content: DATA.handoffMd });
+        if (!govTabs.length) {
+          bodyEl.innerHTML = renderEmptyGuideCard(
+            "No Governance, Scope, or Handoff Records Yet",
+            "Use Scope Contract to protect read-only paths, Checklists for Security Design / Web Launch (WL-01..WL-20) / Post-Deploy gates, and Handoff for offline session continuity.",
+            "Initialize with: node studio.mjs scope --init && node studio.mjs checklist --init"
+          );
+          return;
+        }
+        if (activeWikiIndex >= govTabs.length) activeWikiIndex = 0;
+        tabsEl.innerHTML = govTabs.map((g, i) =>
+          '<button type="button" class="' + (i === activeWikiIndex ? "active" : "") + '" data-gov-tab="' + i + '">' + esc(g.title) + '</button>'
+        ).join("");
+        tabsEl.querySelectorAll("button[data-gov-tab]").forEach((b) => {
+          b.addEventListener("click", () => { activeWikiIndex = Number(b.dataset.govTab); renderDocView("governance"); });
+        });
+        bodyEl.innerHTML = '<div class="doc-box">' + renderMarkdown(govTabs[activeWikiIndex].content, { highlightQuery: q }) + '</div>';
+      } else if (mode === "specs") {
+        bodyEl.className = "prd-shell";
+        const specDocs = (DATA.enterpriseSpecs && Array.isArray(DATA.enterpriseSpecs.docs)) ? DATA.enterpriseSpecs.docs : [];
+        if (!specDocs.length) {
+          bodyEl.innerHTML = renderEmptyGuideCard(
+            "No Enterprise Specs (docs/specs/) Yet",
+            "Enterprise Specs provide industry-standard BRD, SRS, SAD (STRIDE & 3-2-1-1-0 backup), API Spec, Test Plan, Deployment Plan, Operations Runbook, and DRP documents.",
+            "Scaffold all enterprise specs with: node studio.mjs specs --init"
+          );
+          return;
+        }
+        if (activeWikiIndex >= specDocs.length) activeWikiIndex = 0;
+        tabsEl.innerHTML = specDocs.map((s, i) =>
+          '<button type="button" class="' + (i === activeWikiIndex ? "active" : "") + '" data-spec-tab="' + i + '">' + esc(s.fileName.replace(/\.md$/i, "")) + '</button>'
+        ).join("");
+        tabsEl.querySelectorAll("button[data-spec-tab]").forEach((b) => {
+          b.addEventListener("click", () => { activeWikiIndex = Number(b.dataset.specTab); renderDocView("specs"); });
+        });
+        bodyEl.innerHTML = '<div class="doc-box">' + renderMarkdown(specDocs[activeWikiIndex].content, { highlightQuery: q }) + '</div>';
       }
     }
 
@@ -4158,6 +4204,7 @@ ${renderStudioStyles()}
         workflow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><rect x="15" y="3" width="6" height="6" rx="1.5"/><path d="M9 6h6"/><path d="M6 9v6a3 3 0 0 0 3 3h6"/></svg>',
         flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>',
         brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 10 3 3"/><path d="M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z"/><path d="M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031"/></svg>',
+        shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
       };
       return icons[kind] || icons.file;
     }
@@ -4301,6 +4348,14 @@ ${renderStudioStyles()}
                 '<button type="button" class="' + leafCls("design-system") + '" data-nav="design-system"' + (isActiveView("design-system") ? ' aria-current="page"' : '') + '>' +
                   '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("droplet") + '</span><span class="toc-label">DESIGN.md</span></span>' +
                   '<span class="toc-count" id="cntDesignMd">' + esc(designMdLabel) + '</span>' +
+                '</button>' +
+                '<button type="button" class="' + leafCls("governance") + '" data-nav="governance" title="Scope Contract, Checklists, and Offline Handoffs"' + (isActiveView("governance") ? ' aria-current="page"' : '') + '>' +
+                  '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("shield") + '</span><span class="toc-label">Governance &amp; Scope</span></span>' +
+                  '<span class="toc-count" id="cntGovernance">0</span>' +
+                '</button>' +
+                '<button type="button" class="' + leafCls("specs") + '" data-nav="specs" title="Enterprise Specification Suite (docs/specs/)"' + (isActiveView("specs") ? ' aria-current="page"' : '') + '>' +
+                  '<span class="toc-row-main"><span class="toc-ico">' + tocIcon("book") + '</span><span class="toc-label">Enterprise Specs</span></span>' +
+                  '<span class="toc-count" id="cntSpecs">0</span>' +
                 '</button>' +
               '</div>' +
             '</div>' +
@@ -4621,6 +4676,16 @@ ${renderStudioStyles()}
       if (cntWikiEl) cntWikiEl.textContent = String(DATA.wikiPages.length);
       const cntAdrEl = document.getElementById("cntAdr");
       if (cntAdrEl) cntAdrEl.textContent = String((DATA.adrDocs && Array.isArray(DATA.adrDocs.records)) ? DATA.adrDocs.records.length : 0);
+      const cntGovEl = document.getElementById("cntGovernance");
+      if (cntGovEl) {
+        const govCount = (DATA.scopeMd ? 1 : 0) + (DATA.governanceMd ? 1 : 0) + (DATA.handoffMd ? 1 : 0);
+        cntGovEl.textContent = String(govCount);
+      }
+      const cntSpecsEl = document.getElementById("cntSpecs");
+      if (cntSpecsEl) {
+        const specCount = (DATA.enterpriseSpecs && Array.isArray(DATA.enterpriseSpecs.docs)) ? DATA.enterpriseSpecs.docs.length : 0;
+        cntSpecsEl.textContent = String(specCount);
+      }
     }
 
     function syncHeaderAndCounts() {
@@ -4924,7 +4989,7 @@ ${renderStudioStyles()}
       let initialView = "roadmap";
       try {
         const lastView = localStorage.getItem(VIEW_KEY);
-        if (["roadmap", "workflow", "techstack", "erd", "kanban", "design", "prd", "wiki", "adr"].includes(lastView)) {
+        if (["roadmap", "workflow", "techstack", "erd", "kanban", "design", "prd", "wiki", "adr", "governance", "specs"].includes(lastView)) {
           initialView = lastView;
         }
       } catch {}

@@ -10,7 +10,9 @@ Use `ask_question` or concise numbered choices (2–3 options plus 1 primary rec
 
 ### 1A.1 New Project vs. Existing Project (Auto-Detected Mode & Baseline Health)
 
-Run `node $STUDIO init --name "<Project Name>"` (pass `--mode new|existing` to override auto-detection, or `--no-ui` / `--api-only` for backend/CLI services without frontend screens).
+Run `node $STUDIO init --name "<Project Name>"` (pass `--mode new|existing` to override auto-detection, `--profile standard|enterprise` to select lean vs. full enterprise documentation & governance checklists, `--protect-existing` to auto-lock existing design/schema/infra paths as read-only, or `--no-ui` / `--api-only` for backend/CLI services without frontend screens).
+
+- **Clarification & Assumption Discipline:** Never silently guess critical unknowns (auth, sensitive data, billing, compliance, retention, backup/DR). Mark unknowns with `[NEEDS CLARIFICATION: <question>]` and non-critical defaults with `[ASSUMPTION: <statement>]`. Resolve or formally waive every clarification (`node $STUDIO checklist --waive --marker "..." --reason "..."`) before Gate 2A sign-off.
 
 - **If `projectType` is `new` (Greenfield Project):** Proceed directly to the 5-cluster Discovery Interview (`1A.2`).
 - **If `projectType` is `existing` (Existing Repository / Reverse Planning):**
@@ -156,15 +158,17 @@ Now that PRD (all 7 chapters), tech stack, ERD, ADRs, and `DESIGN.md` are all fi
    - **User Stories (`story add`):** User-facing slices written as *"As a [role], I want [action], so that [benefit]"* with Acceptance Criteria (`--ac "F1-AC1 ...|F1-AC2 ..."`). Every Epic with feature Sub-tasks requires at least one User Story.
    - **Foundation vs. Feature Sub-tasks (`subtask add`):** Separate repository bootstrap, CI/CD, and base schema setup into `--kind foundation` Sub-tasks instead of mixing bootstrap work into user-facing Stories. Declare exact `files[]` on every code-layer Sub-task (`prototype`, `frontend`, `backend`, `integration`, `testing`) for parallel locking, `--layer`, concrete PRD `--ac` IDs, and `--deps`.
    - Preserve any existing `done` Sub-tasks (`Milestone & Revision Discipline`: attach revisions/bug fixes to their existing Epic Milestone via `--kind revision` and only advance Milestones for new Epics).
-3. **Run All Stage 1 Artifact Checks:**
+3. **Run All Stage 1 Artifact Checks (Including Consistency & Enterprise Governance):**
    ```bash
    node $STUDIO prd --check --strict
    node $STUDIO erd --check --strict
    node $STUDIO design --check --strict   # skip when --no-ui / backend-only
    node $STUDIO vibepack --check --strict
+   node $STUDIO audit --consistency --strict
+   node $STUDIO specs --check --strict    # when --profile enterprise or docs/specs/ is used
    node $STUDIO validate
    node $STUDIO roadmap
    node $STUDIO status
    ```
-4. **Final Stage 1 User Sign-Off, Strict Gate 2A & Fresh-Session Context Boundary:**
-   Offer `.studio/board.html` (`node $STUDIO watch --open` on `.studio/` projects) so the user can review the PRD, Architecture, ERD, ADRs, Design System tokens, and Roadmap. Once the user gives **final Stage 1 sign-off**, record it explicitly via `node $STUDIO signoff --stage 1 --note "..."`, pass `node $STUDIO gate --stage 2a --strict`, export Context Packs (`node $STUDIO context <subtask-ref|epic-id>`), and recommend starting a **clean AI session** (or compacting context) before Stage 2A/2B execution so long planning brainstorming does not cause context poisoning.
+4. **Final Stage 1 User Sign-Off, Strict Gate 2A, Offline Handoff & Fresh-Session Context Boundary:**
+   Offer `.studio/board.html` (`node $STUDIO watch --open` on `.studio/` projects) so the user can review the PRD, Architecture, ERD, ADRs, Scope Contract, Checklists, Enterprise Specs, Design System tokens, and Roadmap. Once the user gives **final Stage 1 sign-off**, record it explicitly via `node $STUDIO signoff --stage 1 --note "..."`, pass `node $STUDIO gate --stage 2a --strict`, record an offline handoff (`node $STUDIO handoff add --stage "Stage 1" --summary "..." --next "..."`), export Context Packs (`node $STUDIO context <subtask-ref|epic-id>`), and recommend starting a **clean AI session** (or compacting context) before Stage 2A/2B execution so long planning brainstorming does not cause context poisoning.

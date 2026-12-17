@@ -346,7 +346,12 @@ export async function cmdWatch(paths, flags, callbacks) {
   attachWatch(paths.dir, isSourceEvent, true);
   attachWatch(
     join(paths.root, "docs"),
-    (f) => !f || new Set(["blueprint.md", "feature-map.md"]).has(basename(String(f)).toLowerCase()),
+    (f) => !f || new Set(["blueprint.md", "feature-map.md", "design.md"]).has(basename(String(f)).toLowerCase()),
+    false,
+  );
+  attachWatch(
+    paths.specsDir,
+    (f) => !f || String(f).toLowerCase().endsWith(".md"),
     false,
   );
   attachWatch(

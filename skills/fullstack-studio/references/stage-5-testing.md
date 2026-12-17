@@ -17,6 +17,11 @@ Explain the options in simple language and recommend the best package:
   5. **Load testing with `k6`:** Recommended if the app serves many concurrent users or has heavy endpoints. Write basic load test scripts (smoke, average load, spike) and run them against staging/local.
   6. **Basic security testing / pentest checklist:** Recommended if the app handles public login, payments, or sensitive data (check for secret leaks, IDOR/cross-user authorization, SQL injection, XSS, CSP/CORS headers, rate limiting).
 
+## 5.2 Docs-to-Code Convergence & Web Launch Checklist
+
+- Run `node $STUDIO audit --converge --create-tasks` to verify every `done` sub-task's declared files exist on disk, test proofs are recorded, `.env.example` accompanies `.env`, and `README.md` has no unresolved placeholders or secret leaks. Any remaining gap is appended as an atomic `CT-xx` remediation sub-task.
+- For web UI projects, verify the 20-item Web Launch Readiness checklist (`WL-01`..`WL-20` covering mobile responsiveness, tap targets, contrast, CTA/trust proof, form validation, privacy/consent, SEO/OG, `robots.txt`/`sitemap.xml`, analytics, Core Web Vitals, and 404 handling) using `node $STUDIO checklist --pass <IDs> --evidence "<proof>"` (projects initialized with `--no-ui` auto-mark `WL-01`..`WL-20` as `N/A`).
+
 Run `node $STUDIO gate --stage 5 --strict` before moving to Stage 6.
 
 ## Automatic Failed-Task Recovery & AI Self-Learning (No Permission Needed)

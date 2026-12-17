@@ -220,7 +220,15 @@ const SLOP_RULES = [
 ];
 
 export function findDesignMdPath(paths) {
-  const candidates = [paths.designMdRoot, paths.designMdStudio, join(paths.root, "apps", "web", "DESIGN.md")];
+  const candidates = [
+    paths.designMdRoot,
+    join(paths.root, "design.md"),
+    paths.designMdStudio,
+    join(paths.dir, "design.md"),
+    paths.designMdDocs || join(paths.root, "docs", "DESIGN.md"),
+    join(paths.root, "docs", "design.md"),
+    join(paths.root, "apps", "web", "DESIGN.md"),
+  ];
   const appsDir = join(paths.root, "apps");
   if (existsSync(appsDir)) {
     for (const d of readdirSync(appsDir, { withFileTypes: true })) {

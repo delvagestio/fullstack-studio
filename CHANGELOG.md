@@ -2,6 +2,15 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.0] - 2026-12-17
+
+### Added
+- **Tiered Documentation Profiles (`--profile standard|enterprise`) & `docs/specs/` (`lib/specs.mjs`):** Added `node studio.mjs specs [--init [--subset ...]] [--list] [--check --strict] [--sync-index]` generating `00-index.md` plus 8 industry-standard specs (`01-brd.md` BRD, `02-srs.md` SRS, `03-sad.md` SAD with STRIDE & 3-2-1-1-0 backup architecture, `04-api-spec.md` API Spec, `05-test-plan.md` Test Plan, `06-deployment-plan.md` Deployment Plan, `07-operations-runbook.md` Operations Runbook, and `08-drp.md` Disaster Recovery Plan) while keeping `.studio/*.json` as Single Source of Truth.
+- **Mechanical Scope Guard & Change Requests (`lib/scope.mjs`):** Added `node studio.mjs scope` and `node studio.mjs cr [add|approve|reject|list]` backed by `.studio/scope.json` and `.studio/SCOPE.md`, plus `--protect-existing` brownfield read-only auto-detection (`docs/design`, `prisma`, `drizzle`, `.stitch/designs`, etc.). `studio.mjs start` and `retry` block tasks targeting protected paths until an approved `CR-xx` unlocks them.
+- **Cross-Document Consistency, Clarification & Convergence Audits (`lib/audit.mjs`, `lib/common.mjs`):** Added `node studio.mjs audit [--consistency | --converge | --security | --all] [--create-tasks] [--strict]` to detect unresolved `[NEEDS CLARIFICATION]`, `[Fill:]`, broken relative links, secret leaks (`detectSecretLeaks`), requirement ID traceability, and docs-to-code convergence gaps (appending `CT-xx` tasks).
+- **Security Design, Web Launch (`WL-01..WL-20`), Pre-Deploy & Post-Deploy Gates (`lib/governance.mjs`, `lib/gate.mjs`):** Added `node studio.mjs checklist` supporting `SD-01`..`SD-07`, `WL-01`..`WL-20` (auto-N/A for `--no-ui`), `SEC-01`..`SEC-05`, `PD-01`..`PD-05`, and `--waive` clarification waivers; upgraded Gate 2A and Gate 6; and added `gate --stage post-deploy` (`6b`) requiring 0-error backup restore drill evidence and live web verification.
+- **Offline Append-Only Session Handoffs & Board Views (`lib/handoff.mjs`, `lib/context-pack.mjs`, `render-studio-ui.mjs`, `watch.mjs`):** Added `node studio.mjs handoff [add|list]` (`.studio/handoff.json` & `HANDOFF.md`) with secret-leak rejection, automatic injection of Scope Guard boundaries and latest Session Handoff into `context <ref>` packs, live SSE watching of `docs/specs/`, and two new `Project Contents` views (`Governance & Scope` and `Enterprise Specs`) in `.studio/board.html`.
+
 ## [1.5.4] - 2026-12-16
 
 ### Added

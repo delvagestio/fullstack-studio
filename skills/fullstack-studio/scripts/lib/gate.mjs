@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { isDefaultBaselineAdr } from "./adr.mjs";
 import { printVisualCard, readOptionalJson } from "./common.mjs";
+import { summarizeGovernance } from "./governance.mjs";
 
 function countLayer(tasks, layerName) {
   const list = (tasks || []).filter((t) => t.layer === layerName);
@@ -14,6 +15,7 @@ function countLayer(tasks, layerName) {
  */
 export function evaluateStageGates(paths, data, extras, validateErrors = [], options = {}) {
   const projectType = data?.projectType === "existing" ? "existing" : "new";
+  const docProfile = data?.docProfile === "enterprise" ? "enterprise" : "standard";
   const hasUi = data?.hasUi !== false;
   const skipUi = Boolean(options?.skipUi);
   const features = Array.isArray(data?.features) ? data.features : [];
@@ -29,6 +31,12 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   const adrRecords = Array.isArray(extras?.adrDocs?.records) ? extras.adrDocs.records : [];
   const realAdrCount = adrRecords.filter((r) => !isDefaultBaselineAdr(r)).length;
   const indexProgress = extras?.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 };
+  const consistencyAudit = extras?.consistencyAudit || { ok: true, criticalBlockers: [], warnings: [], secretLeaks: [], unmappedRequirements: [] };
+  const convergeAudit = extras?.convergeAudit || { ok: true, gaps: [] };
+  const scopeData = extras?.scopeData || null;
+  const governanceData = extras?.governanceData || null;
+  const govSummary = governanceData ? summarizeGovernance(governanceData) : null;
+  const specsAudit = extras?.specsAudit || { exists: false, ready: true, errors: [], warnings: [] };
 
   const proto = countLayer(tasks, "prototype");
   const frontend = countLayer(tasks, "frontend");
@@ -87,9 +95,31 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
     { ok: features.length > 0 && tasks.length > 0, message: "At least 1 Epic and 1 Sub-task are required in tasks.json" },
     { ok: epicsMissingStories.length === 0, message: `${epicsMissingStories.length} Epic(s) with feature work lack User Stories (run story add)` },
     { ok: codeTasksMissingFiles.length === 0, message: `${codeTasksMissingFiles.length} code-layer Sub-task(s) lack target files[] for parallel locking` },
+    { ok: Boolean(consistencyAudit.ok), message: `Document consistency check has ${(consistencyAudit.criticalBlockers || []).length} blocker(s) (run audit --consistency --strict)` },
     { ok: stage1SignedOff, message: "Final Stage 1 user sign-off is not recorded yet (present board.html for user approval, then run: signoff --stage 1)" },
   ];
   const gate2aAdvisory = [];
+  if (docProfile === "enterprise") {
+    const scopeReady = Boolean(scopeData && Array.isArray(scopeData.inScope) && scopeData.inScope.length > 0 && Array.isArray(scopeData.forbiddenActions) && scopeData.forbiddenActions.length > 0);
+    gate2aChecks.push(
+      { ok: scopeReady, message: "Enterprise profile requires Scope Contract (.studio/scope.json) with inScope[] and forbiddenActions[]" },
+      { ok: Boolean(specsAudit.ready), message: `Enterprise specs check incomplete (${specsAudit.errors?.[0] || specsAudit.warnings?.[0] || "run specs --check --strict"})` },
+      { ok: Boolean(govSummary?.securityDesign?.ready), message: `Security Design checklist incomplete (${govSummary ? `${govSummary.securityDesign.passed + govSummary.securityDesign.na}/${govSummary.securityDesign.total}` : "run checklist --init"})` },
+    );
+    if ((consistencyAudit.unmappedRequirements || []).length > 0 && tasks.length > 0) {
+      gate2aChecks.push({
+        ok: false,
+        message: `${consistencyAudit.unmappedRequirements.length} requirement ID(s) in PRD/SRS are not mapped to any Story or Sub-task`,
+      });
+    }
+  } else {
+    if (!scopeData) {
+      gate2aAdvisory.push("Optional: run `studio.mjs scope --init` to lock read-only paths and change requests (CR-xx).");
+    }
+    if (!governanceData) {
+      gate2aAdvisory.push("Optional: run `studio.mjs checklist --init` to enable security design and web launch checklists.");
+    }
+  }
   if (Array.isArray(prdCheck.advisories) && prdCheck.advisories.length > 0) {
     for (const adv of prdCheck.advisories.slice(0, 3)) {
       gate2aAdvisory.push(adv);
@@ -175,16 +205,50 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   if (doneCodeWithoutProof > 0) {
     gate6Advisory.push(`${doneCodeWithoutProof} completed code sub-task(s) lack recorded testProof (re-complete with --test-proof or verify in Stage 5).`);
   }
+  const gate6Checks = [
+    { ok: testing.pending === 0, message: `${testing.pending} testing sub-task(s) are not done yet` },
+    { ok: nonDeployPending === 0, message: `${nonDeployPending} non-deploy sub-task(s) remain unfinished` },
+    { ok: failedTasks.length === 0, message: `${failedTasks.length} failed sub-task(s) remain unresolved` },
+    { ok: readmeExists, message: "Project root README.md is missing before release" },
+    { ok: (consistencyAudit.secretLeaks || []).length === 0, message: `Potential secret leak(s) detected in documentation (run audit --security)` },
+  ];
+  if (docProfile === "enterprise" || Boolean(governanceData)) {
+    gate6Checks.push({
+      ok: Boolean(govSummary?.preDeploy?.ready),
+      message: `Pre-Deploy security checklist incomplete (${govSummary ? `${govSummary.preDeploy.passed + govSummary.preDeploy.na}/${govSummary.preDeploy.total}` : "run checklist --init"})`,
+    });
+    if (hasUi && !skipUi) {
+      gate6Checks.push({
+        ok: Boolean(govSummary?.webLaunch?.ready),
+        message: `Web Launch checklist (WL-01..WL-20) incomplete (${govSummary ? `${govSummary.webLaunch.passed + govSummary.webLaunch.na}/${govSummary.webLaunch.total}` : "run checklist --init"})`,
+      });
+    }
+    gate6Checks.push({
+      ok: Boolean(convergeAudit.ok),
+      message: `Docs-to-code convergence has ${(convergeAudit.gaps || []).length} gap(s) (run audit --converge --create-tasks)`,
+    });
+  } else {
+    gate6Advisory.push("Recommended: run `studio.mjs checklist --init` and `studio.mjs audit --converge` before production release.");
+  }
   const gate6 = buildGate(
     "6",
     "Quality Gate 6: Stage 5 Testing -> Stage 6 Deploy & Push",
-    [
-      { ok: testing.pending === 0, message: `${testing.pending} testing sub-task(s) are not done yet` },
-      { ok: nonDeployPending === 0, message: `${nonDeployPending} non-deploy sub-task(s) remain unfinished` },
-      { ok: failedTasks.length === 0, message: `${failedTasks.length} failed sub-task(s) remain unresolved` },
-      { ok: readmeExists, message: "Project root README.md is missing before release" },
-    ],
+    gate6Checks,
     gate6Advisory,
+  );
+
+  const gatePostDeploy = buildGate(
+    "post-deploy",
+    "Quality Gate 6B: Post-Deploy Verification & Restore Drill",
+    [
+      { ok: gate6.ready, message: "Pre-deploy Gate 6 must pass first" },
+      { ok: Boolean(governanceData), message: "Governance checklists are not initialized (run checklist --init)" },
+      {
+        ok: Boolean(govSummary?.postDeploy?.ready),
+        message: `Post-Deploy checklist incomplete (${govSummary ? `${govSummary.postDeploy.passed + govSummary.postDeploy.na}/${govSummary.postDeploy.total}` : "run checklist --init"})`,
+      },
+    ],
+    hasUi ? ["Verify live meta/OG, robots.txt, sitemap.xml, analytics, and restore drill with 0 errors (PD-01..PD-05)."] : ["Non-UI mode: PD-05 auto-marked N/A; verify PD-01..PD-04."],
   );
 
   const gates = [gate2a, gate2b, gate3, gate4, gate5, gate6];
@@ -193,6 +257,7 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
 
   return {
     projectType,
+    docProfile,
     hasUi,
     needsUiDesign,
     readyUpTo,
@@ -200,6 +265,7 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
     indexProgress,
     notesCount: Object.keys(extras?.workspaceNotes || {}).length,
     gates,
+    postDeployGate: gatePostDeploy,
   };
 }
 
@@ -215,11 +281,12 @@ export function cmdGate(paths, flags, helpers) {
   });
 
   const rawStage = typeof flags.stage === "string" ? flags.stage.trim().toLowerCase() : "";
-  const normalizedStage = rawStage === "1" ? "2a" : rawStage === "2" ? "2b" : rawStage;
-  const focused = normalizedStage ? summary.gates.find((g) => g.id === normalizedStage) : null;
+  const normalizedStage = rawStage === "1" ? "2a" : rawStage === "2" ? "2b" : rawStage === "6b" ? "post-deploy" : rawStage;
+  const allGates = [...summary.gates, summary.postDeployGate].filter(Boolean);
+  const focused = normalizedStage ? allGates.find((g) => g.id === normalizedStage) : null;
 
   if (rawStage && !focused) {
-    helpers.failExit(`Unknown --stage '${rawStage}'. Valid gates: 2a, 2b, 3, 4, 5, 6.`);
+    helpers.failExit(`Unknown --stage '${rawStage}'. Valid gates: 2a, 2b, 3, 4, 5, 6, post-deploy (6b).`);
   }
 
   if (flags.json) {

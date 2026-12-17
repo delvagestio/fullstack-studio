@@ -28,6 +28,13 @@ export const BOARD_HTML_FILE = "board.html";
 export const PENDING_FILE = "pending.json";
 export const SUMMARIES_FILE = "summaries.json";
 export const WIKI_DIR = "wiki";
+export const SCOPE_JSON_FILE = "scope.json";
+export const SCOPE_MD_FILE = "SCOPE.md";
+export const GOVERNANCE_JSON_FILE = "governance.json";
+export const GOVERNANCE_MD_FILE = "GOVERNANCE.md";
+export const HANDOFF_JSON_FILE = "handoff.json";
+export const HANDOFF_MD_FILE = "HANDOFF.md";
+export const SPECS_DIR = "specs";
 
 export const LAYER_ORDER = ["prototype", "frontend", "backend", "integration", "testing", "deploy", "infra"];
 export const VALID_STATUSES = new Set(["todo", "doing", "done", "failed"]);
@@ -88,9 +95,17 @@ export function getPaths(cwd = process.cwd(), preferInit = false) {
     wiki: join(dir, WIKI_DIR),
     designMdRoot: join(root, "DESIGN.md"),
     designMdStudio: join(dir, "DESIGN.md"),
+    designMdDocs: join(root, "docs", "DESIGN.md"),
     designRevisions: join(dir, DESIGN_REVISIONS_FILE),
     stitchMeta: join(root, ".stitch", "metadata.json"),
     stitchDesigns: join(root, ".stitch", "designs"),
+    scopeJson: join(dir, SCOPE_JSON_FILE),
+    scopeMd: join(dir, SCOPE_MD_FILE),
+    governanceJson: join(dir, GOVERNANCE_JSON_FILE),
+    governanceMd: join(dir, GOVERNANCE_MD_FILE),
+    handoffJson: join(dir, HANDOFF_JSON_FILE),
+    handoffMd: join(dir, HANDOFF_MD_FILE),
+    specsDir: join(root, "docs", SPECS_DIR),
   };
 }
 
@@ -171,6 +186,8 @@ const BOOLEAN_FLAGS = new Set([
   "history", "versions", "detect", "sync", "roles",
   "allow-unspecified-files", "synced", "use-env-ref", "help", "all", "with-samples", "exclusive",
   "clear-all", "no-ui", "api-only", "skip-ui", "force", "skip-tests", "strict-dod",
+  "show", "approve", "list", "consistency", "converge", "security", "create-tasks",
+  "latest", "protect-existing", "sync-index", "waive", "reset-all",
 ]);
 
 export function sameResolvedPath(a, b) {
@@ -302,4 +319,47 @@ export async function verifyWatchHealth(lockData, expectedRoot, timeoutMs = 400)
     }, timeoutMs);
     req.on("error", () => finish({ alive: false, health: null }));
   });
+}
+
+const SECRET_LEAK_RULES = [
+  { label: "OpenAI-style secret key", re: /\bsk-[A-Za-z0-9]{20,}\b/g },
+  { label: "GitHub classic PAT", re: /\bghp_[A-Za-z0-9]{20,}\b/g },
+  { label: "GitHub fine-grained PAT", re: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g },
+  { label: "Google API key", re: /\bAIza[0-9A-Za-z_-]{30,}\b/g },
+  { label: "AWS access key ID", re: /\bAKIA[0-9A-Z]{16}\b/g },
+  { label: "Private key block", re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
+  { label: "Slack token", re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g },
+  { label: "Hardcoded password literal", re: /\bpassword\s*[:=]\s*["']([^"'<>{}\s]{6,})["']/gi },
+];
+
+const SAFE_PLACEHOLDER_RE = /^(?:changeme|example|placeholder|sample|dummy|test[-_]?pass|your[_-]|xxx+|redacted|\*+)$/i;
+
+/**
+ * Scans text for accidentally pasted API keys, private keys, or hardcoded passwords.
+ */
+export function detectSecretLeaks(text, fileLabel = "") {
+  const src = String(text || "");
+  if (!src) return [];
+  const findings = [];
+  const lines = src.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    for (const rule of SECRET_LEAK_RULES) {
+      rule.re.lastIndex = 0;
+      let match;
+      while ((match = rule.re.exec(line)) !== null) {
+        if (rule.label === "Hardcoded password literal") {
+          const val = String(match[1] || "").trim();
+          if (!val || SAFE_PLACEHOLDER_RE.test(val) || /^<.*>$/.test(val)) continue;
+        }
+        findings.push({
+          file: fileLabel || "(text)",
+          line: i + 1,
+          rule: rule.label,
+        });
+        break;
+      }
+    }
+  }
+  return findings;
 }

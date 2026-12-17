@@ -196,6 +196,46 @@ export function buildContextPack(paths, data, extras, targetRef) {
   lines.push(`## ${nextSecNum}. Relevant PRD Excerpt`);
   lines.push(extractPrdExcerpt(extras?.prdMarkdown, keywords));
   lines.push("");
+  nextSecNum++;
+
+  const scopeData = extras?.scopeData || null;
+  if (
+    scopeData
+    && (
+      (scopeData.readOnlyPaths && scopeData.readOnlyPaths.length > 0)
+      || (scopeData.allowedPaths && scopeData.allowedPaths.length > 0)
+      || (scopeData.forbiddenActions && scopeData.forbiddenActions.length > 0)
+      || (scopeData.dataBoundaries && scopeData.dataBoundaries.length > 0)
+    )
+  ) {
+    lines.push(`## ${nextSecNum}. Scope Guard & Boundaries`);
+    if (scopeData.readOnlyPaths?.length > 0) {
+      lines.push(`- **Read-Only Paths (Do NOT Modify):** ${scopeData.readOnlyPaths.map((p) => `\`${p}\``).join(", ")}`);
+    }
+    if (scopeData.allowedPaths?.length > 0) {
+      lines.push(`- **Allowed Edit Paths:** ${scopeData.allowedPaths.map((p) => `\`${p}\``).join(", ")}`);
+    }
+    if (scopeData.forbiddenActions?.length > 0) {
+      lines.push(`- **Forbidden Actions:** ${scopeData.forbiddenActions.join("; ")}`);
+    }
+    if (scopeData.dataBoundaries?.length > 0) {
+      lines.push(`- **Data Boundaries:** ${scopeData.dataBoundaries.join("; ")}`);
+    }
+    lines.push("");
+    nextSecNum++;
+  }
+
+  const handoffEntries = Array.isArray(extras?.handoffData?.entries) ? extras.handoffData.entries : [];
+  if (handoffEntries.length > 0) {
+    const latest = handoffEntries[handoffEntries.length - 1];
+    lines.push(`## ${nextSecNum}. Latest Session Handoff (${latest.id})`);
+    lines.push(`- **Stage / Recorded:** ${latest.stage || "Workflow"} (${latest.createdAt || "-"})`);
+    lines.push(`- **Summary:** ${latest.summary}`);
+    if (latest.decisions) lines.push(`- **Key Decisions:** ${latest.decisions}`);
+    if (latest.risks) lines.push(`- **Open Risks:** ${latest.risks}`);
+    lines.push(`- **Immediate Next Step:** ${latest.next}`);
+    lines.push("");
+  }
 
   return lines.join("\n");
 }
