@@ -11,10 +11,6 @@
 </p>
 
 <p align="center">
-  <code>npx --yes github:delvagestio/fullstack-studio</code>
-</p>
-
-<p align="center">
   <a href="#overview">Overview</a> ·
   <a href="#workspace-preview">Preview</a> ·
   <a href="#project-structure--generated-documents">Files &amp; Docs</a> ·
