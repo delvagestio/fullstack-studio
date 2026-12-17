@@ -79,74 +79,86 @@ Supports both **new projects** (`--mode new`) and **existing repositories** (`--
 
 Fullstack Studio renders a self-contained `.studio/board.html` dashboard and streams live updates via `studio.mjs watch --open`.
 
-### Live Board Navigation (v2.0.3)
+### Live Board Navigation (v2.0.4)
 
 - **Top Bar Canvas Views:** `Roadmap`, `Workflow`, `Architecture`, `ERD`, `Kanban`
 - **Right `Project Contents` Sidebar:** `Plan` -> `Documents` (`PRD`, `ADR Decisions`, `Codebase Wiki`, `DESIGN.md`, `Governance & Scope`, `Enterprise Specs`), `Database ERD`, `Design Pages`, `Architecture`, `Workflow`, `Roadmap`, `Kanban Sub-tasks`, and `Deploy`
 - **Governance & Verification Tabs (`Governance & Scope`):** Switch between `Verification & Traceability` (6-card separation matrix + Requirement Traceability Matrix), `Behavioral Reviews`, `Scope Contract & CR-xx`, `Checklists & Gates`, and `Session Handoffs`
 - **Kanban Card & Drawer Badges:** Explicitly distinguish `Tests Executed`, `Proof Reported`, `Tests Skipped (Risk)`, `Legacy Proof`, `Scope Violation` / `Scope Overridden`, `Undeclared Files`, and `Scope Unverifiable`
 
-> Note: The screenshots below capture the visual board layout from the `PulseOps SaaS` sample workspace (v1.5.4). `Governance & Scope`, `Enterprise Specs`, `Verification & Traceability`, and the expanded Proof/Scope badges were added in v2.0.0–v2.0.3 inside the same sidebar and card drawer layout.
+> All screenshots below were captured from a synthetic `PulseOps SaaS` enterprise workspace running **Fullstack Studio v2.0.4**.
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <a href="./assets/screenshots/01-roadmap.png"><img src="./assets/screenshots/01-roadmap.png?v=5" alt="Roadmap Epic x Milestone matrix preview" width="100%" /></a>
+      <a href="./assets/screenshots/01-roadmap.png"><img src="./assets/screenshots/01-roadmap.png?v=6" alt="Roadmap Epic x Milestone matrix preview" width="100%" /></a>
       <br /><strong>Roadmap</strong><br />
       <sub>Epic × Milestone matrix. Revisions stay in their original milestone while new Epics advance the phase.</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="./assets/screenshots/02-workflow.png"><img src="./assets/screenshots/02-workflow.png?v=5" alt="Workflow Blueprint node graph preview" width="100%" /></a>
+      <a href="./assets/screenshots/02-workflow.png"><img src="./assets/screenshots/02-workflow.png?v=6" alt="Workflow Blueprint node graph preview" width="100%" /></a>
       <br /><strong>Workflow (Blueprint)</strong><br />
       <sub>Visualizes <code>blueprint.md</code> / <code>docs/feature-map.md</code> Mermaid flows as interactive graphs with Run Flow packets.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="./assets/screenshots/03-architecture.png"><img src="./assets/screenshots/03-architecture.png?v=5" alt="Architecture tech stack map preview" width="100%" /></a>
+      <a href="./assets/screenshots/03-architecture.png"><img src="./assets/screenshots/03-architecture.png?v=6" alt="Architecture tech stack map preview" width="100%" /></a>
       <br /><strong>Architecture Map</strong><br />
-      <sub>Connected 7-layer tech stack from Frontend to Deploy with brand icons and plain-language notes.</sub>
+      <sub>Connected interactive tech stack topology from Frontend to Deploy with brand icons and plain-language notes.</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="./assets/screenshots/04-erd.png"><img src="./assets/screenshots/04-erd.png?v=5" alt="ERD database schema and relations preview" width="100%" /></a>
+      <a href="./assets/screenshots/04-erd.png"><img src="./assets/screenshots/04-erd.png?v=6" alt="ERD database schema and relations preview" width="100%" /></a>
       <br /><strong>ERD &amp; SQL Export</strong><br />
       <sub>Commented relational tables, PK/FK/UQ keys, relationship wires, integrity audit, and SQL DDL export.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="./assets/screenshots/05-kanban-swarm.png"><img src="./assets/screenshots/05-kanban-swarm.png?v=5" alt="Kanban board and Swarm Coordinator Arena preview" width="100%" /></a>
+      <a href="./assets/screenshots/05-kanban-swarm.png"><img src="./assets/screenshots/05-kanban-swarm.png?v=6" alt="Kanban board and Swarm Coordinator Arena preview" width="100%" /></a>
       <br /><strong>Kanban &amp; Swarm Arena</strong><br />
-      <sub>Interactive Swarm Coordinator dispatches 7 non-overlapping specialist roles and streams live SSE progress.</sub>
+      <sub>Interactive Swarm Coordinator dispatches non-overlapping specialist roles and streams live SSE progress.</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="./assets/screenshots/06-prd-versions.png"><img src="./assets/screenshots/06-prd-versions.png?v=5" alt="Versioned PRD viewer with search and revision notes preview" width="100%" /></a>
+      <a href="./assets/screenshots/06-prd-versions.png"><img src="./assets/screenshots/06-prd-versions.png?v=6" alt="Versioned PRD viewer with search and revision notes preview" width="100%" /></a>
       <br /><strong>Versioned PRD</strong><br />
       <sub>7-chapter PRD with application version selector, Table of Contents navigation, full-text search, and inline revision notes.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="./assets/screenshots/07-design-stitch.png"><img src="./assets/screenshots/07-design-stitch.png?v=5" alt="Stitch prototypes showcase preview" width="100%" /></a>
+      <a href="./assets/screenshots/07-design-stitch.png"><img src="./assets/screenshots/07-design-stitch.png?v=6" alt="Stitch prototypes showcase preview" width="100%" /></a>
       <br /><strong>Stitch Prototypes</strong><br />
-      <sub>Desktop and mobile UI screens generated from <code>DESIGN.md</code> synced right alongside development tasks.</sub>
+      <sub>Desktop and mobile UI screens synced from <code>.stitch/designs/</code> right alongside development tasks.</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="./assets/screenshots/08-design-system.png"><img src="./assets/screenshots/08-design-system.png?v=5" alt="DESIGN.md anti-slop audit and live token preview" width="100%" /></a>
+      <a href="./assets/screenshots/08-design-system.png"><img src="./assets/screenshots/08-design-system.png?v=6" alt="DESIGN.md anti-slop audit and live token preview" width="100%" /></a>
       <br /><strong>Design System (<code>DESIGN.md</code>)</strong><br />
       <sub>Anti-slop UI audit score, WCAG AA contrast ratio verification, and interactive Dark/Light token specimens.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="./assets/screenshots/09-wiki-adr.png"><img src="./assets/screenshots/09-wiki-adr.png?v=5" alt="Codebase Wiki and Architecture Decision Records preview" width="100%" /></a>
-      <br /><strong>Codebase Wiki &amp; ADRs</strong><br />
-      <sub>Unified documentation reader covering codebase architecture notes and accepted Architecture Decision Records.</sub>
+      <a href="./assets/screenshots/09-wiki-adr.png"><img src="./assets/screenshots/09-wiki-adr.png?v=6" alt="Architecture Decision Records preview" width="100%" /></a>
+      <br /><strong>Architecture Decision Records (ADRs)</strong><br />
+      <sub>Unified documentation reader covering Architecture Decision Records alongside searchable Codebase Wiki guides.</sub>
     </td>
     <td width="50%" valign="top">
-      <a href="./assets/screenshots/10-light-theme-drawer.png"><img src="./assets/screenshots/10-light-theme-drawer.png?v=5" alt="Light theme and Task Detail Drawer preview" width="100%" /></a>
+      <a href="./assets/screenshots/10-light-theme-drawer.png"><img src="./assets/screenshots/10-light-theme-drawer.png?v=6" alt="Light theme and Task Detail Drawer preview" width="100%" /></a>
       <br /><strong>Light Theme &amp; Task Details</strong><br />
-      <sub>System, Dark, and Light themes with task drawer inspection for Test Proof, Scope Checks, locked files, Context Packs, and notes.</sub>
+      <sub>System, Dark, and Light themes with task drawer inspection for CLI Test Proof, Scope Checks, locked files, and Context Packs.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/11-governance-verification.png"><img src="./assets/screenshots/11-governance-verification.png?v=6" alt="Verification and Requirement Traceability Matrix preview" width="100%" /></a>
+      <br /><strong>Verification &amp; Traceability</strong><br />
+      <sub>6-card audit separation matrix paired with Requirement Traceability across <code>FR</code>, <code>NFR</code>, <code>BR</code>, and <code>AC</code> IDs.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="./assets/screenshots/12-behavioral-reviews.png"><img src="./assets/screenshots/12-behavioral-reviews.png?v=6" alt="Behavioral Reviews and policy-checked exceptions preview" width="100%" /></a>
+      <br /><strong>Behavioral Reviews &amp; Exceptions</strong><br />
+      <sub>Human behavioral attestations per critical requirement alongside policy-checked exceptions with owners and expiry.</sub>
     </td>
   </tr>
 </table>
