@@ -33,6 +33,8 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   const indexProgress = extras?.indexProgress || { pendingFiles: 0, summarizedFiles: 0, coveragePct: 0 };
   const consistencyAudit = extras?.consistencyAudit || { ok: true, criticalBlockers: [], warnings: [], secretLeaks: [], unmappedRequirements: [] };
   const convergeAudit = extras?.convergeAudit || { ok: true, gaps: [] };
+  const traceability = extras?.traceabilityReport || null;
+  const behavioralReview = extras?.behavioralReviewSummary || convergeAudit?.behavioralReview || null;
   const scopeData = extras?.scopeData || null;
   const governanceData = extras?.governanceData || null;
   const govSummary = governanceData ? summarizeGovernance(governanceData) : null;
@@ -229,10 +231,65 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
     }
     gate6Checks.push({
       ok: Boolean(convergeAudit.ok),
-      message: `Docs-to-code convergence has ${(convergeAudit.gaps || []).length} gap(s) (run audit --converge --create-tasks)`,
+      message: `Docs-to-code artifact convergence has ${(convergeAudit.gaps || []).length} gap(s) (run audit --converge --create-tasks)`,
     });
   } else {
     gate6Advisory.push("Recommended: run `studio.mjs checklist --init` and `studio.mjs audit --converge` before production release.");
+  }
+
+  if (docProfile === "enterprise") {
+    const needsBehavioral = Boolean(traceability ? (traceability.requirementsTotal > 0 || tasks.length > 0) : tasks.length > 0);
+    if (needsBehavioral) {
+      const hasReviews = Boolean(behavioralReview?.hasReviews);
+      gate6Checks.push({
+        ok: hasReviews,
+        message: "Behavioral convergence review not recorded (legacy/new enterprise projects are never auto-reviewed; run: studio.mjs review add --req <ID> --status satisfied ...)",
+      });
+      const critOpen = behavioralReview?.criticalOpen || [];
+      gate6Checks.push({
+        ok: critOpen.length === 0,
+        message: `${critOpen.length} critical behavioral review item(s) open (${critOpen.map((c) => `${c.requirementId}:${c.status}`).join(", ") || "resolve or record studio.mjs review exception"})`,
+      });
+    }
+    if (traceability) {
+      const critMissingTask = traceability.requirements.filter((r) => r.critical && !r.hasTask).map((r) => r.id);
+      const critMissingEv = traceability.requirements.filter((r) => r.critical && !r.hasEvidence).map((r) => r.id);
+      if (critMissingTask.length > 0) {
+        gate6Checks.push({
+          ok: false,
+          message: `Critical requirement(s) lack mapped tasks: ${critMissingTask.join(", ")} (run studio.mjs link <ref> --reqs "...")`,
+        });
+      }
+      if (critMissingEv.length > 0) {
+        gate6Checks.push({
+          ok: false,
+          message: `Critical requirement(s) lack test/evidence refs: ${critMissingEv.join(", ")}`,
+        });
+      }
+    }
+    const unoverriddenScopeViolations = tasks.filter(
+      (t) => t.status === "done" && t.scopeCheck?.status === "violation" && !t.scopeCheck?.override,
+    );
+    if (unoverriddenScopeViolations.length > 0) {
+      gate6Checks.push({
+        ok: false,
+        message: `${unoverriddenScopeViolations.length} completed task(s) have unaddressed Scope Contract violations (${unoverriddenScopeViolations.map((t) => t.ref).join(", ")})`,
+      });
+    }
+  } else {
+    if (!behavioralReview?.hasReviews && tasks.length > 0) {
+      gate6Advisory.push("Behavioral review not recorded (artifact checks do not prove acceptance criteria; optionally run: studio.mjs review add).");
+    } else if ((behavioralReview?.criticalOpen || []).length > 0) {
+      gate6Advisory.push(`${behavioralReview.criticalOpen.length} critical behavioral review item(s) are open.`);
+    }
+    if (traceability && traceability.requirementsWithoutEvidence.length > 0) {
+      gate6Advisory.push(`Traceability: ${traceability.requirementsWithoutEvidence.length} requirement(s) lack test/evidence refs (${traceability.requirementsWithoutEvidence.slice(0, 4).join(", ")}).`);
+    }
+  }
+
+  const skippedCount = convergeAudit?.testExecutionSummary?.skipped || 0;
+  if (skippedCount > 0) {
+    gate6Advisory.push(`Risk/Exception: ${skippedCount} task(s) skipped tests (skipped tests are NOT counted as passed).`);
   }
   const gate6 = buildGate(
     "6",

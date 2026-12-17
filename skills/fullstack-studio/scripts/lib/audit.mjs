@@ -4,6 +4,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { detectSecretLeaks, failExit, printVisualCard, withTasksLock } from "./common.mjs";
 import { findDesignMdPath } from "./design.mjs";
 import { resolvePrdPath } from "./prd.mjs";
+import { isExceptionActive, loadReviews, summarizeBehavioralReviews } from "./reviews.mjs";
+import { evaluateTraceability, extractRequirementsCatalog } from "./traceability.mjs";
 
 const NEEDS_CLARIFICATION_RE = /\[NEEDS\s+CLARIFICATION(?:\s*:\s*([^\]]*))?\]/gi;
 const FILL_PLACEHOLDER_RE = /\[Fill\s*:\s*([^\]]*)\]/gi;
@@ -289,19 +291,9 @@ export function auditConsistency(paths, data = null, extras = {}) {
   const openClarifications = markers.clarifications.filter((c) => !isClarificationWaived(c, waivers));
 
   const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
-  const features = Array.isArray(data?.features) ? data.features : [];
-  const taskCorpus = [
-    ...tasks.flatMap((t) => [t.title, t.description, t.story, ...(t.acceptanceCriteria || [])]),
-    ...features.flatMap((f) => (f.stories || []).flatMap((s) => [s.title, s.userStory, ...(s.acceptanceCriteria || [])])),
-  ]
-    .filter(Boolean)
-    .join("\n")
-    .toUpperCase();
-
-  const requirementIds = extractRequirementIds(paths, extras);
-  const unmappedRequirements = tasks.length > 0
-    ? requirementIds.filter((id) => !taskCorpus.includes(id))
-    : [];
+  const trace = evaluateTraceability(paths, data, extras);
+  const requirementIds = trace.requirements.map((r) => r.id);
+  const unmappedRequirements = tasks.length > 0 ? trace.requirementsWithoutTasks : [];
 
   const scopeData = extras?.scopeData || null;
   const scopeWarnings = [];
@@ -437,11 +429,55 @@ export function auditConverge(paths, data = null, extras = {}) {
     }
   }
 
+  const catalog = extractRequirementsCatalog(paths, extras);
+  const reviewsData = extras?.reviewsData !== undefined ? extras.reviewsData : loadReviews(paths);
+  const behavioralReview = summarizeBehavioralReviews(reviewsData, catalog.ids, catalog.criticalIds);
+  const trace = evaluateTraceability(paths, data, { ...extras, reviewsData });
+
+  const skippedTestExceptions = [];
+  for (const t of tasks) {
+    if (t.testsSkippedReason || t.testException) {
+      skippedTestExceptions.push({
+        ref: t.ref,
+        reason: t.testException?.reason || t.testsSkippedReason,
+        owner: t.testException?.owner || t.assignedTo || "unassigned",
+        expiresAt: t.testException?.expiresAt || null,
+        status: t.testException?.status || "active",
+      });
+    }
+  }
+
+  const openBehavioralGaps = (reviewsData?.items || [])
+    .filter((it) => it.status !== "satisfied" && !isExceptionActive(it.exception))
+    .map((it) => ({
+      code: "BEHAVIORAL_GAP",
+      ref: it.id,
+      requirementId: it.requirementId,
+      status: it.status,
+      detail: `Behavioral review '${it.id}' for ${it.requirementId} is '${it.status}' without an active exception.`,
+    }));
+
+  const openGapsAndExceptions = [
+    ...gaps,
+    ...skippedTestExceptions.map((s) => ({
+      code: "SKIPPED_TEST_EXCEPTION",
+      ref: s.ref,
+      detail: `Tests skipped for '${s.ref}' (${s.reason}; owner: ${s.owner})`,
+    })),
+    ...openBehavioralGaps,
+  ];
+
   return {
     ok: gaps.length === 0,
+    auditKind: "artifact-metadata",
+    disclaimer: "Automated artifact/metadata check only; does not prove behavioral satisfaction of acceptance criteria.",
     checkedDoneTasks,
     checkedFiles,
     gaps,
+    testExecutionSummary: trace.testEvidenceBreakdown,
+    skippedTestExceptions,
+    behavioralReview,
+    openGapsAndExceptions,
   };
 }
 
@@ -476,6 +512,9 @@ export function appendConvergeTasks(paths, data, gaps, helpers) {
   const openTitles = new Set(
     data.tasks.filter((t) => t.status !== "done").map((t) => String(t.title || "")),
   );
+  const openGapKeys = new Set(
+    data.tasks.filter((t) => t.status !== "done" && t.gapKey).map((t) => String(t.gapKey)),
+  );
   for (const t of data.tasks) {
     const m = /\/ct-(\d+)$/i.exec(String(t.ref || "")) || /^CT-(\d+)$/i.exec(String(t.ref || ""));
     if (m) maxNum = Math.max(maxNum, Number(m[1]));
@@ -483,8 +522,9 @@ export function appendConvergeTasks(paths, data, gaps, helpers) {
 
   const created = [];
   for (const gap of gaps) {
+    const gapKey = `${gap.code}:${gap.ref || ""}:${gap.file || ""}`;
     const title = `Fix ${gap.code}: ${gap.detail}`.slice(0, 140);
-    if (openTitles.has(title)) continue;
+    if (openGapKeys.has(gapKey) || openTitles.has(title)) continue;
     maxNum++;
     const ctCode = `CT-${String(maxNum).padStart(2, "0")}`;
     const ref = `${targetEpic.id}/${ctCode.toLowerCase()}`;
@@ -496,6 +536,8 @@ export function appendConvergeTasks(paths, data, gaps, helpers) {
       phase: targetEpic.phase || 1,
       layer: "testing",
       kind: "revision",
+      technicalOnly: true,
+      gapKey,
       position: data.tasks.filter((t) => (t.phase ?? 1) === (targetEpic.phase || 1) && t.layer === "testing").length + 1,
       status: "todo",
       files: gap.file ? [gap.file] : [],
@@ -504,6 +546,7 @@ export function appendConvergeTasks(paths, data, gaps, helpers) {
     };
     data.tasks.push(task);
     openTitles.add(title);
+    openGapKeys.add(gapKey);
     created.push(task);
   }
 
@@ -514,19 +557,21 @@ export function appendConvergeTasks(paths, data, gaps, helpers) {
 }
 
 /**
- * CLI handler for `studio.mjs audit [--consistency | --converge | --security | --all] [--create-tasks] [--strict] [--json]`.
+ * CLI handler for `studio.mjs audit [--consistency | --converge | --traceability | --security | --all] [--create-tasks] [--strict] [--json]`.
  */
 export function cmdAudit(paths, flags, helpers = {}) {
   const data = typeof helpers.readTasksSafe === "function" ? helpers.readTasksSafe(paths) : null;
   const extras = typeof helpers.loadWorkspaceExtras === "function" ? helpers.loadWorkspaceExtras(paths, data) : {};
 
   const wantAll = Boolean(flags.all);
-  const wantConsistency = Boolean(flags.consistency) || wantAll || (!flags.converge && !flags.security);
+  const wantTraceability = Boolean(flags.traceability) || wantAll;
+  const wantConsistency = Boolean(flags.consistency) || wantAll || (!flags.converge && !flags.security && !flags.traceability);
   const wantConverge = Boolean(flags.converge) || wantAll;
   const wantSecurity = Boolean(flags.security) || wantAll;
 
   const consistency = wantConsistency ? auditConsistency(paths, data, extras) : null;
   const converge = wantConverge ? auditConverge(paths, data, extras) : null;
+  const traceability = wantTraceability ? evaluateTraceability(paths, data, extras) : null;
 
   let createdTasks = [];
   if (converge && flags["create-tasks"] && converge.gaps.length > 0) {
@@ -550,13 +595,18 @@ export function cmdAudit(paths, flags, helpers = {}) {
     };
   }
 
+  const brokenTraceCount = traceability
+    ? traceability.brokenOrUnknownRefs.unknownRequirementRefs.length + traceability.brokenOrUnknownRefs.missingTestRefFiles.length
+    : 0;
+
   const overallOk =
     (consistency ? consistency.ok : true)
     && (converge ? converge.ok : true)
-    && (securityFindings ? securityFindings.ok : true);
+    && (securityFindings ? securityFindings.ok : true)
+    && (traceability ? brokenTraceCount === 0 : true);
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: overallOk, consistency, converge, security: securityFindings, createdTasks }, null, 2));
+    console.log(JSON.stringify({ ok: overallOk, consistency, converge, traceability, security: securityFindings, createdTasks }, null, 2));
   } else {
     const details = [];
     if (consistency) {
@@ -565,10 +615,27 @@ export function cmdAudit(paths, flags, helpers = {}) {
       for (const w of consistency.warnings.slice(0, 4)) details.push(`  [~] ${w}`);
     }
     if (converge) {
-      details.push(`Convergence : ${converge.ok ? "PASS" : "GAPS FOUND"} (${converge.checkedDoneTasks} done task(s), ${converge.gaps.length} gap(s))`);
+      const br = converge.behavioralReview;
+      const te = converge.testExecutionSummary;
+      const brLabel = !br?.hasReviews
+        ? "NOT REVIEWED"
+        : (br.criticalOpen.length > 0 ? `GAPS OPEN (${br.criticalOpen.length} critical)` : `ATTESTED (${br.total} review(s))`);
+      details.push(`ArtifactChk : ${converge.ok ? "PASS (artifact/metadata only)" : "GAPS FOUND"} (${converge.checkedDoneTasks} done task(s), ${converge.gaps.length} gap(s))`);
+      details.push(`TestProofs  : executed=${te.executed}, reported=${te.reported}, skipped=${te.skipped} (exception/risk), legacy=${te.legacy}`);
+      details.push(`Behavioral  : ${brLabel} | Open exceptions/gaps: ${converge.openGapsAndExceptions.length}`);
       for (const g of converge.gaps.slice(0, 6)) details.push(`  [!] ${g.code}: ${g.detail}`);
       if (createdTasks.length > 0) {
         details.push(`Created CT  : ${createdTasks.map((t) => t.ref).join(", ")}`);
+      }
+    }
+    if (traceability) {
+      details.push(
+        `Traceability: ${traceability.requirementsTotal} req(s) | no-task=${traceability.requirementsWithoutTasks.length}, `
+        + `no-evidence=${traceability.requirementsWithoutEvidence.length}, inferred-only=${traceability.requirementsInferredOnly.length}, `
+        + `broken-refs=${brokenTraceCount}`,
+      );
+      if (traceability.tasksWithoutRequirements.length > 0) {
+        details.push(`  [~] Tasks without reqs (non-exempt): ${traceability.tasksWithoutRequirements.slice(0, 5).join(", ")}`);
       }
     }
     if (securityFindings) {
@@ -576,7 +643,7 @@ export function cmdAudit(paths, flags, helpers = {}) {
       const gitignoreGap = securityFindings.missingEnvGitignore ? 1 : 0;
       details.push(`Security    : ${securityFindings.ok ? "PASS" : "SECRET LEAKS DETECTED"} (${securityFindings.secretLeaks.length} leak(s), ${trackedCount} tracked env, ${gitignoreGap} gitignore gap)`);
     }
-    printVisualCard(overallOk ? "AUDIT PASSED" : "AUDIT FINDINGS", paths.dirName, details);
+    printVisualCard(overallOk ? "AUDIT CHECKS PASSED" : "AUDIT FINDINGS", paths.dirName, details);
   }
 
   if (flags.strict && !overallOk) {

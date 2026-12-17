@@ -13,6 +13,7 @@ Ask in detail where the app will run, then give 2–3 recommended options with c
 - Review all project `.md` documentation files (`README.md`, `docs/`, `docs/specs/`, `.studio/PRD.md`, `.studio/wiki/`) so they match the actual code (optionally using `repo-docs-audit` if installed; write project `.md` files in professional English if they will be published to GitHub).
 - Make sure no leftover temporary files, mock data, or fake seeds ship in the production build.
 - Verify Pre-Deploy Security items (`SEC-01`..`SEC-05`: attack surface reduction, MFA & separate prod/backup credentials, secret scan, monitoring/backups, and convergence) via `node $STUDIO checklist --pass ... --evidence "..."` and confirm `node $STUDIO audit --all --strict` is clean.
+- For `--profile enterprise` releases (and recommended for `standard`), record behavioral convergence attestations via `node $STUDIO review add --req <ID> --status satisfied --impl "..." --test-refs "..." --notes "..." --reviewer "<name>"` (legacy enterprise projects are not auto-reviewed; critical open items require satisfaction or an active `review exception`).
 - Run `node $STUDIO gate --stage 6 --strict`.
 
 ## 6.3 Post-Deploy Gate (Gate 6B: Restore Drill & Live Verification)

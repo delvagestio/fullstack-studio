@@ -121,11 +121,13 @@ export function cmdStory(paths, subcmd, flags, helpers) {
         ? `As a ${asRole || "user"}, I want ${wantAction || title}, so that ${soBenefit || "the goal is achieved"}.`
         : title;
     const acceptanceCriteria = parsePipeList(flags.ac);
+    const requirementIds = parseListFlag(flags.reqs ?? flags["req-ids"]).map((id) => id.toUpperCase());
     const storyObj = {
       id: slug,
       title,
       userStory,
       acceptanceCriteria: acceptanceCriteria.length > 0 ? acceptanceCriteria : [`${title} behavior verified by automated tests`],
+      ...(requirementIds.length > 0 ? { requirementIds } : {}),
     };
 
     epic.stories.push(storyObj);
@@ -190,6 +192,15 @@ export function cmdTask(paths, subcmd, flags, helpers) {
     const files = parseListFlag(flags.files);
     const dependsOn = parseListFlag(flags.deps);
     const ac = parsePipeList(flags.ac);
+    const requirementIds = parseListFlag(flags.reqs ?? flags["req-ids"]).map((id) => id.toUpperCase());
+    const testRefs = parseListFlag(flags["test-refs"] ?? flags.tests);
+    const evidenceRefs = parseListFlag(flags["evidence-refs"]);
+    const readinessPlan = typeof flags["verification-plan"] === "string" && flags["verification-plan"].trim()
+      ? flags["verification-plan"].trim()
+      : (typeof flags["test-plan"] === "string" && flags["test-plan"].trim() ? flags["test-plan"].trim() : "");
+    const filesUnknownReason = typeof flags["files-unknown"] === "string" && flags["files-unknown"].trim()
+      ? flags["files-unknown"].trim()
+      : (flags["files-unknown"] === true ? "Target files cannot be determined until discovery" : "");
     const role = typeof flags.role === "string" && flags.role.trim() ? normalizeRoleId(flags.role.trim()) : undefined;
     const story = typeof flags.story === "string" && flags.story.trim() ? flags.story.trim() : undefined;
 
@@ -206,8 +217,14 @@ export function cmdTask(paths, subcmd, flags, helpers) {
       status: "todo",
       ...(role ? { role } : {}),
       ...(flags.exclusive ? { exclusive: true } : {}),
+      ...(flags["technical-only"] ? { technicalOnly: true } : {}),
       ...(files.length > 0 ? { files } : {}),
+      ...(filesUnknownReason ? { filesUnknownReason } : {}),
       ...(dependsOn.length > 0 ? { dependsOn } : {}),
+      ...(requirementIds.length > 0 ? { requirementIds } : {}),
+      ...(testRefs.length > 0 ? { testRefs } : {}),
+      ...(evidenceRefs.length > 0 ? { evidenceRefs } : {}),
+      ...(readinessPlan ? { readinessPlan } : {}),
       acceptanceCriteria: ac.length > 0 ? ac : ["Verify implemented behavior and automated tests"],
       log: [],
     };
@@ -229,6 +246,72 @@ export function cmdTask(paths, subcmd, flags, helpers) {
 }
 
 export const cmdSubtask = cmdTask;
+
+function mergeUniqueStrings(existing = [], additions = [], upper = false) {
+  const out = [...(Array.isArray(existing) ? existing : [])];
+  const seen = new Set(out.map((v) => (upper ? String(v).toUpperCase() : String(v))));
+  for (const raw of additions) {
+    const val = upper ? String(raw).trim().toUpperCase() : String(raw).trim();
+    if (!val || seen.has(val)) continue;
+    seen.add(val);
+    out.push(val);
+  }
+  return out;
+}
+
+/**
+ * CLI handler for `studio.mjs link <ref> [--reqs "FR-1,FR-2"] [--test-refs "..."] [--evidence-refs "..."] [--story "..."] [--files "..."] [--verification-plan "..."] [--technical-only] [--json]`.
+ */
+export function cmdLink(paths, ref, flags, helpers) {
+  if (!ref) {
+    failExit('Usage: studio.mjs link <ref> [--reqs "FR-1,F1-AC1"] [--test-refs "tests/a.test.mjs"] [--evidence-refs "..."] [--story "<id>"] [--files "a,b"] [--verification-plan "..."] [--technical-only] [--json]');
+  }
+  const lock = helpers.withTasksLock || withTasksLock;
+  const updated = lock(paths, () => {
+    const data = helpers.readTasks(paths);
+    const task = (data.tasks || []).find((t) => t.ref === ref);
+    if (!task) {
+      failExit(`Sub-task '${ref}' was not found in ${paths.dirName}/tasks.json.`);
+    }
+
+    const reqs = parseListFlag(flags.reqs ?? flags["req-ids"]);
+    const testRefs = parseListFlag(flags["test-refs"] ?? flags.tests);
+    const evidenceRefs = parseListFlag(flags["evidence-refs"]);
+    const files = parseListFlag(flags.files);
+    const ac = parsePipeList(flags.ac);
+    const plan = typeof flags["verification-plan"] === "string" && flags["verification-plan"].trim()
+      ? flags["verification-plan"].trim()
+      : (typeof flags["test-plan"] === "string" && flags["test-plan"].trim() ? flags["test-plan"].trim() : "");
+
+    if (reqs.length > 0) task.requirementIds = mergeUniqueStrings(task.requirementIds, reqs, true);
+    if (testRefs.length > 0) task.testRefs = mergeUniqueStrings(task.testRefs, testRefs, false);
+    if (evidenceRefs.length > 0) task.evidenceRefs = mergeUniqueStrings(task.evidenceRefs, evidenceRefs, false);
+    if (files.length > 0) task.files = mergeUniqueStrings(task.files, files, false);
+    if (ac.length > 0) task.acceptanceCriteria = ac;
+    if (typeof flags.story === "string" && flags.story.trim()) task.story = flags.story.trim();
+    if (plan) task.readinessPlan = plan;
+    if (flags["technical-only"]) task.technicalOnly = true;
+    if (typeof flags["files-unknown"] === "string" && flags["files-unknown"].trim()) {
+      task.filesUnknownReason = flags["files-unknown"].trim();
+    } else if (flags["files-unknown"] === true) {
+      task.filesUnknownReason = "Target files cannot be determined until discovery";
+    }
+
+    helpers.saveTasks(paths, data);
+    return task;
+  });
+
+  if (flags.json) {
+    console.log(JSON.stringify({ ok: true, task: updated }, null, 2));
+    return;
+  }
+  printVisualCard("TRACEABILITY LINKED", `${updated.ref}: ${updated.title}`, [
+    `Requirements : ${(updated.requirementIds || []).length ? updated.requirementIds.join(", ") : "(none)"}`,
+    `Test Refs    : ${(updated.testRefs || []).length ? updated.testRefs.join(", ") : "(none)"}`,
+    `Evidence Refs: ${(updated.evidenceRefs || []).length ? updated.evidenceRefs.join(", ") : "(none)"}`,
+    ...(updated.readinessPlan ? [`Verify Plan  : ${updated.readinessPlan}`] : []),
+  ]);
+}
 
 function parseColumnSpec(spec, tableName) {
   const parts = String(spec || "").split(":").map((p) => p.trim()).filter(Boolean);

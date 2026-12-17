@@ -19,7 +19,8 @@ Explain the options in simple language and recommend the best package:
 
 ## 5.2 Docs-to-Code Convergence & Web Launch Checklist
 
-- Run `node $STUDIO audit --converge --create-tasks` to verify every `done` sub-task's declared files exist on disk, test proofs are recorded, `.env.example` accompanies `.env`, and `README.md` has no unresolved placeholders or secret leaks. Any remaining gap is appended as an atomic `CT-xx` remediation sub-task.
+- Run `node $STUDIO audit --converge --create-tasks` (artifact/metadata checks: file presence, test proof/skip records, `.env.example`, `README.md`) and `node $STUDIO audit --traceability` (requirement → task → test/evidence coverage with boundary-safe ID matching). Behavioral satisfaction requires explicit review attestations (`node $STUDIO review add --req <ID> --status satisfied --impl "..." --test-refs "..." --notes "..." --reviewer "<name>"`), not just artifact existence. Skipped tests (`--skip-tests --skip-reason`) appear as explicit risks/exceptions and never count as passing tests.
+- Actual file change detection (`scope-check <ref>` and `complete`) compares Git changes since task start against declared `files[]` and `.studio/scope.json` (non-Git projects report `unverifiable`; this is change detection/guard, not a filesystem sandbox). Enterprise mode blocks completion on detected scope violations unless `--override-scope --override-reason "<why>"` is recorded.
 - For web UI projects, verify the 20-item Web Launch Readiness checklist (`WL-01`..`WL-20` covering mobile responsiveness, tap targets, contrast, CTA/trust proof, form validation, privacy/consent, SEO/OG, `robots.txt`/`sitemap.xml`, analytics, Core Web Vitals, and 404 handling) using `node $STUDIO checklist --pass <IDs> --evidence "<proof>"` (projects initialized with `--no-ui` auto-mark `WL-01`..`WL-20` as `N/A`).
 
 Run `node $STUDIO gate --stage 5 --strict` before moving to Stage 6.

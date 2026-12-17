@@ -62,6 +62,12 @@ export function renderStudioHtml(paths, data, extras = {}) {
     scopeMd: extras.scopeMd || "",
     governanceMd: extras.governanceMd || "",
     handoffMd: extras.handoffMd || "",
+    reviewsMd: extras.reviewsMd || "",
+    behavioralReviewSummary: extras.behavioralReviewSummary || null,
+    traceabilityReport: extras.traceabilityReport || null,
+    readinessSummary: extras.readinessSummary || null,
+    scopeAuditSummary: extras.scopeAuditSummary || null,
+    convergeAudit: extras.convergeAudit || null,
     enterpriseSpecs: extras.enterpriseSpecs || { dirExists: false, indexMarkdown: "", docs: [] },
   };
 
@@ -2695,22 +2701,32 @@ ${renderStudioStyles()}
     }
 
     function getTestProofBadgeHtml(t) {
+      let html = '';
       if (t && t.testProof) {
         if (t.testProof.source === "cli-executed") {
-          return '<span class="gate-tag done">Tests Executed</span>';
+          html += '<span class="gate-tag done">Tests Executed</span>';
+        } else if (t.testProof.source === "reported") {
+          html += '<span class="gate-tag todo">Proof Reported</span>';
+        } else {
+          html += '<span class="gate-tag note">Legacy Proof</span>';
         }
-        if (t.testProof.source === "reported") {
-          return '<span class="gate-tag todo">Proof Reported</span>';
+      } else if (t && t.testsSkippedReason) {
+        html += '<span class="gate-tag doing">Tests Skipped (Risk)</span>';
+      }
+      if (t && t.scopeCheck) {
+        if (t.scopeCheck.status === "violation") {
+          html += '<span class="gate-tag failed">' + (t.scopeCheck.override ? 'Scope Overridden' : 'Scope Violation') + '</span>';
+        } else if (t.scopeCheck.status === "undeclared") {
+          html += '<span class="gate-tag doing">Undeclared Files</span>';
+        } else if (t.scopeCheck.status === "unverifiable" || t.scopeCheck.status === "unverifiable/ambiguous") {
+          html += '<span class="gate-tag note">Scope Unverifiable</span>';
         }
-        return '<span class="gate-tag note">Legacy Proof</span>';
       }
-      if (t && t.testsSkippedReason) {
-        return '<span class="gate-tag doing">Tests Skipped</span>';
-      }
-      return '';
+      return html;
     }
 
     function getTestProofDrawerHtml(t) {
+      let out = '';
       if (t && t.testProof) {
         const src = t.testProof.source;
         const borderVar = src === "cli-executed" ? "var(--done)" : (src === "reported" ? "var(--todo)" : "var(--note)");
@@ -2720,16 +2736,33 @@ ${renderStudioStyles()}
             ? "Definition of Done (Proof Reported):"
             : "Definition of Done (Recorded Proof, Legacy):");
         const dur = typeof t.testProof.durationMs === "number" ? ' <span class="ref-txt">(' + esc(t.testProof.durationMs) + 'ms)</span>' : '';
-        return '<div class="drawer-box" style="border-color:' + borderVar + '"><strong>' + heading + '</strong><p style="margin:6px 0 0">' +
+        const commitMeta = t.testProof.gitCommit ? ' · Commit: ' + esc(t.testProof.gitCommit) : '';
+        const dirtyMeta = typeof t.testProof.workingTreeDirty === "boolean" ? ' · Dirty tree: ' + (t.testProof.workingTreeDirty ? 'yes' : 'no') : '';
+        out += '<div class="drawer-box" style="border-color:' + borderVar + '"><strong>' + heading + '</strong><p style="margin:6px 0 0">' +
           esc(t.testProof.proof || "") +
           (t.testProof.cmd ? ' <span class="ref-txt">(' + esc(t.testProof.cmd) + ')</span>' : '') +
-          dur +
+          dur + commitMeta + dirtyMeta +
         '</p></div>';
+      } else if (t && t.testsSkippedReason) {
+        const exOwner = t.testException && t.testException.owner ? ' · Owner: ' + esc(t.testException.owner) : '';
+        const exExp = t.testException && t.testException.expiresAt ? ' · Expires: ' + esc(t.testException.expiresAt) : '';
+        out += '<div class="drawer-box" style="border-color:var(--doing)"><strong>Tests Skipped (Exception / Risk):</strong><p style="margin:6px 0 0">' + esc(t.testsSkippedReason) + exOwner + exExp + '</p></div>';
       }
-      if (t && t.testsSkippedReason) {
-        return '<div class="drawer-box" style="border-color:var(--doing)"><strong>Tests Skipped:</strong><p style="margin:6px 0 0">' + esc(t.testsSkippedReason) + '</p></div>';
+      if (t && t.scopeCheck) {
+        const sc = t.scopeCheck;
+        const scColor = sc.status === "violation" ? "var(--failed)" : (sc.status === "undeclared" || sc.status.startsWith("unverifiable") ? "var(--doing)" : "var(--done)");
+        out += '<div class="drawer-box" style="border-color:' + scColor + '"><strong>Actual File Scope Check (' + esc(sc.status) + '):</strong>' +
+          '<p style="margin:6px 0 0;font-size:12px;">' +
+            'Declared: ' + (sc.declaredChanged && sc.declaredChanged.length ? esc(sc.declaredChanged.join(", ")) : "none") +
+            ' | Undeclared: ' + (sc.undeclaredChanged && sc.undeclaredChanged.length ? esc(sc.undeclaredChanged.join(", ")) : "none") +
+            (sc.scopeViolations && sc.scopeViolations.length ? ' | Violations: ' + esc(sc.scopeViolations.map((v) => v.file + " (" + v.rule + ")").join(", ")) : '') +
+            (sc.ambiguousFiles && sc.ambiguousFiles.length ? ' | Ambiguous: ' + esc(sc.ambiguousFiles.join(", ")) : '') +
+          '</p>' +
+          (sc.reason ? '<p style="margin:4px 0 0;font-size:12px;color:var(--muted);">' + esc(sc.reason) + '</p>' : '') +
+          (sc.override ? '<p style="margin:4px 0 0;font-size:12px;color:var(--doing);">Override by ' + esc(sc.override.by) + ': ' + esc(sc.override.reason) + '</p>' : '') +
+        '</div>';
       }
-      return '';
+      return out;
     }
 
     function renderKanban() {
@@ -4002,17 +4035,11 @@ ${renderStudioStyles()}
       } else if (mode === "governance") {
         bodyEl.className = "prd-shell";
         const govTabs = [];
+        govTabs.push({ title: "Verification & Traceability", kind: "verification" });
+        if (DATA.reviewsMd) govTabs.push({ title: "Behavioral Reviews", content: DATA.reviewsMd });
         if (DATA.scopeMd) govTabs.push({ title: "Scope Contract & CR-xx", content: DATA.scopeMd });
         if (DATA.governanceMd) govTabs.push({ title: "Checklists & Gates", content: DATA.governanceMd });
         if (DATA.handoffMd) govTabs.push({ title: "Session Handoffs", content: DATA.handoffMd });
-        if (!govTabs.length) {
-          bodyEl.innerHTML = renderEmptyGuideCard(
-            "No Governance, Scope, or Handoff Records Yet",
-            "Use Scope Contract to protect read-only paths, Checklists for Requirements Quality (RQ-01..RQ-06) / Security Design / Web Launch (WL-01..WL-20) / Post-Deploy gates, and Handoff for offline session continuity.",
-            "Initialize with: node studio.mjs scope --init && node studio.mjs checklist --init"
-          );
-          return;
-        }
         if (activeWikiIndex >= govTabs.length) activeWikiIndex = 0;
         tabsEl.innerHTML = govTabs.map((g, i) =>
           '<button type="button" class="' + (i === activeWikiIndex ? "active" : "") + '" data-gov-tab="' + i + '">' + esc(g.title) + '</button>'
@@ -4020,7 +4047,41 @@ ${renderStudioStyles()}
         tabsEl.querySelectorAll("button[data-gov-tab]").forEach((b) => {
           b.addEventListener("click", () => { activeWikiIndex = Number(b.dataset.govTab); renderDocView("governance"); });
         });
-        bodyEl.innerHTML = '<div class="doc-box">' + renderMarkdown(govTabs[activeWikiIndex].content, { highlightQuery: q }) + '</div>';
+        const curTab = govTabs[activeWikiIndex];
+        if (curTab && curTab.kind === "verification") {
+          const ca = DATA.convergeAudit || { ok: true, checkedDoneTasks: 0, gaps: [], testExecutionSummary: {} };
+          const te = ca.testExecutionSummary || { executed: 0, reported: 0, skipped: 0, legacy: 0, missing: 0 };
+          const br = DATA.behavioralReviewSummary || { hasReviews: false, total: 0, countsByStatus: {}, criticalOpen: [], activeExceptions: [], unreviewedRequirements: [] };
+          const tr = DATA.traceabilityReport || { requirementsTotal: 0, requirementsWithoutTasks: [], requirementsWithoutEvidence: [], requirementsInferredOnly: [], tasksWithoutRequirements: [], brokenOrUnknownRefs: { unknownRequirementRefs: [], missingTestRefFiles: [] }, requirements: [] };
+          const rd = DATA.readinessSummary || { totalEvaluated: 0, counts: {} };
+          const sa = DATA.scopeAuditSummary || { checkedTasks: 0, violations: [], undeclared: [], unverifiable: [], overridden: [] };
+          const brText = !br.hasReviews
+            ? "Not reviewed yet (artifact checks do not prove acceptance criteria)"
+            : (br.total + " attestation(s) · satisfied=" + (br.countsByStatus.satisfied || 0) + ", partial=" + (br.countsByStatus.partial || 0) + ", missing=" + (br.countsByStatus.missing || 0) + ", critical open=" + (br.criticalOpen || []).length);
+
+          bodyEl.innerHTML =
+            '<div class="doc-box" style="display:grid;gap:14px;">' +
+              '<div><h2 style="margin:0 0 6px;">Verification, Traceability &amp; Scope Summary</h2>' +
+              '<p style="margin:0;color:var(--muted);font-size:13px;">Artifact/metadata checks verify file presence and recorded metadata only. Behavioral reviews are attestations, not automated proof or verified identities. Scope detection compares Git working trees and is not a filesystem sandbox.</p></div>' +
+              '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">' +
+                '<div class="drawer-box"><strong>1. Artifact Checks</strong><p style="margin:6px 0 0">' + (ca.ok ? 'Metadata Clean (' + esc(ca.checkedDoneTasks) + ' done tasks checked)' : esc(ca.gaps.length) + ' metadata gap(s) found') + '</p></div>' +
+                '<div class="drawer-box"><strong>2. Behavioral Review (Attestation)</strong><p style="margin:6px 0 0">' + esc(brText) + '</p></div>' +
+                '<div class="drawer-box"><strong>3. Test Evidence Breakdown</strong><p style="margin:6px 0 0">Executed: ' + esc(te.executed || 0) + ' · Reported: ' + esc(te.reported || 0) + ' · Skipped (Risk): ' + esc(te.skipped || 0) + ' · Legacy: ' + esc(te.legacy || 0) + '</p></div>' +
+                '<div class="drawer-box"><strong>4. Requirement Traceability</strong><p style="margin:6px 0 0">Total Reqs: ' + esc(tr.requirementsTotal || 0) + ' · Unmapped: ' + esc((tr.requirementsWithoutTasks || []).length) + ' · No Evidence: ' + esc((tr.requirementsWithoutEvidence || []).length) + ' · Inferred Only: ' + esc((tr.requirementsInferredOnly || []).length) + '</p></div>' +
+                '<div class="drawer-box"><strong>5. Actual File Scope Check</strong><p style="margin:6px 0 0">Checked: ' + esc(sa.checkedTasks || 0) + ' · Violations: ' + esc((sa.violations || []).length) + ' · Undeclared: ' + esc((sa.undeclared || []).length) + ' · Unverifiable: ' + esc((sa.unverifiable || []).length) + '</p></div>' +
+                '<div class="drawer-box"><strong>6. Definition of Ready &amp; Exceptions</strong><p style="margin:6px 0 0">Active Tasks: ' + esc(rd.totalEvaluated || 0) + ' (Ready: ' + esc((rd.counts && rd.counts.ready) || 0) + ', Blocked: ' + esc((rd.counts && rd.counts.blocked) || 0) + ', Unverifiable: ' + esc((rd.counts && rd.counts.unverifiable) || 0) + ') · Exceptions: ' + esc((br.activeExceptions || []).length + (te.skipped || 0)) + '</p></div>' +
+              '</div>' +
+              (tr.requirements && tr.requirements.length
+                ? '<div><h3 style="margin:6px 0;">Requirement Matrix</h3><div style="overflow-x:auto;"><table><thead><tr><th>Req ID</th><th>Critical</th><th>Tasks</th><th>Mapping</th><th>Evidence / Tests</th><th>Behavioral Review</th></tr></thead><tbody>' +
+                    tr.requirements.map((r) =>
+                      '<tr><td><code>' + esc(r.id) + '</code></td><td>' + (r.critical ? 'YES' : 'no') + '</td><td>' + esc([...r.explicitTaskRefs, ...r.inferredTaskRefs].join(', ') || 'none') + '</td><td>' + esc(r.mappingMode) + '</td><td>' + esc(r.evidenceKinds.join(', ') || (r.testRefs.length ? r.testRefs.join(', ') : 'none')) + '</td><td>' + esc(r.reviewStatus) + '</td></tr>'
+                    ).join('') +
+                  '</tbody></table></div></div>'
+                : '') +
+            '</div>';
+        } else {
+          bodyEl.innerHTML = '<div class="doc-box">' + renderMarkdown(curTab.content, { highlightQuery: q }) + '</div>';
+        }
       } else if (mode === "specs") {
         bodyEl.className = "prd-shell";
         const specDocs = (DATA.enterpriseSpecs && Array.isArray(DATA.enterpriseSpecs.docs)) ? DATA.enterpriseSpecs.docs : [];
@@ -4714,7 +4775,7 @@ ${renderStudioStyles()}
       if (cntAdrEl) cntAdrEl.textContent = String((DATA.adrDocs && Array.isArray(DATA.adrDocs.records)) ? DATA.adrDocs.records.length : 0);
       const cntGovEl = document.getElementById("cntGovernance");
       if (cntGovEl) {
-        const govCount = (DATA.scopeMd ? 1 : 0) + (DATA.governanceMd ? 1 : 0) + (DATA.handoffMd ? 1 : 0);
+        const govCount = 1 + (DATA.reviewsMd ? 1 : 0) + (DATA.scopeMd ? 1 : 0) + (DATA.governanceMd ? 1 : 0) + (DATA.handoffMd ? 1 : 0);
         cntGovEl.textContent = String(govCount);
       }
       const cntSpecsEl = document.getElementById("cntSpecs");

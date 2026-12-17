@@ -323,6 +323,7 @@ export async function cmdWatch(paths, flags, callbacks) {
   const WATCH_SOURCES = new Set([
     "tasks.json", "erd.json", "techstack.json", "lessons.json", "notes.json",
     "scope.json", "scope.md", "governance.json", "governance.md", "handoff.json", "handoff.md",
+    "reviews.json", "reviews.md",
     "prd.md", "design.md", "blueprint.md", "feature-map.md",
   ]);
   const isSourceEvent = (filename) => {

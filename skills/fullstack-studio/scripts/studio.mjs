@@ -22,6 +22,7 @@ import {
   readOptionalJson,
   readTasks,
   readTasksSafe,
+  redactSecretText,
   renderProgressBar,
   RESOURCES_DIR,
   ROADMAP_FILE,
@@ -39,7 +40,7 @@ import {
 import { cmdAdr, loadAdrDocs } from "./lib/adr.mjs";
 import { auditConsistency, auditConverge, cmdAudit } from "./lib/audit.mjs";
 import { cmdContext } from "./lib/context-pack.mjs";
-import { cmdEpic, cmdFeature, cmdStory, cmdSubtask, cmdTask, cmdErdMutate } from "./lib/crud.mjs";
+import { cmdEpic, cmdFeature, cmdLink, cmdStory, cmdSubtask, cmdTask, cmdErdMutate } from "./lib/crud.mjs";
 import { cmdDesign, auditDesignMd, findDesignMdPath } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
@@ -64,6 +65,9 @@ import {
   saveScope,
 } from "./lib/scope.mjs";
 import { auditEnterpriseSpecs, cmdSpecs, initEnterpriseSpecs, loadEnterpriseSpecs } from "./lib/specs.mjs";
+import { cmdReview, loadReviews, renderReviewsMarkdown, summarizeBehavioralReviews } from "./lib/reviews.mjs";
+import { captureScopeBaseline, evaluateTaskScopeDiff, getGitState } from "./lib/scope-diff.mjs";
+import { evaluateReadiness, evaluateTraceability, extractRequirementsCatalog } from "./lib/traceability.mjs";
 import { cmdTechStack, detectTechStack } from "./lib/techstack.mjs";
 import { auditVibePack, cmdVibePack } from "./lib/vibepack.mjs";
 import { loadBlueprintWorkflow } from "./lib/workflow.mjs";
@@ -316,8 +320,27 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     : "";
   const enterpriseSpecs = loadEnterpriseSpecs(paths);
   const specsAudit = auditEnterpriseSpecs(paths);
-  const consistencyAudit = auditConsistency(paths, resolvedTasks, { prdMarkdown, scopeData, governanceData });
-  const convergeAudit = auditConverge(paths, resolvedTasks, { prdMarkdown });
+  const reviewsData = loadReviews(paths);
+  const reviewsMd = reviewsData
+    ? (existsSync(paths.reviewsMd) ? readFileSync(paths.reviewsMd, "utf8").replace(/^\uFEFF/, "") : renderReviewsMarkdown(paths, reviewsData))
+    : "";
+  const reqCatalog = extractRequirementsCatalog(paths, { prdMarkdown });
+  const behavioralReviewSummary = summarizeBehavioralReviews(reviewsData, reqCatalog.ids, reqCatalog.criticalIds);
+  const traceabilityReport = evaluateTraceability(paths, resolvedTasks, { prdMarkdown, reviewsData });
+  const readinessSummary = evaluateReadiness(paths, resolvedTasks, scopeData);
+  const scopeAuditSummary = (() => {
+    const tasks = Array.isArray(resolvedTasks?.tasks) ? resolvedTasks.tasks : [];
+    const checked = tasks.filter((t) => t.scopeCheck);
+    return {
+      checkedTasks: checked.length,
+      violations: checked.filter((t) => t.scopeCheck?.status === "violation").map((t) => ({ ref: t.ref, violations: t.scopeCheck.scopeViolations || [], overridden: Boolean(t.scopeCheck.override) })),
+      undeclared: checked.filter((t) => t.scopeCheck?.status === "undeclared").map((t) => ({ ref: t.ref, files: t.scopeCheck.undeclaredChanged || [] })),
+      unverifiable: checked.filter((t) => t.scopeCheck?.status === "unverifiable" || t.scopeCheck?.status === "unverifiable/ambiguous").map((t) => ({ ref: t.ref, status: t.scopeCheck.status, reason: t.scopeCheck.reason || (t.scopeCheck.limitations || [])[0] || "" })),
+      overridden: checked.filter((t) => Boolean(t.scopeCheck?.override)).map((t) => ({ ref: t.ref, override: t.scopeCheck.override })),
+    };
+  })();
+  const consistencyAudit = auditConsistency(paths, resolvedTasks, { prdMarkdown, scopeData, governanceData, reviewsData });
+  const convergeAudit = auditConverge(paths, resolvedTasks, { prdMarkdown, reviewsData });
 
   return {
     appVersion: prdVersionSync.appVersion,
@@ -349,6 +372,12 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     governanceMd,
     handoffData,
     handoffMd,
+    reviewsData,
+    reviewsMd,
+    behavioralReviewSummary,
+    traceabilityReport,
+    readinessSummary,
+    scopeAuditSummary,
     enterpriseSpecs,
     specsAudit,
     consistencyAudit,
@@ -473,6 +502,12 @@ function buildLivePayload(paths, data, extras) {
     scopeMd: extras.scopeMd || "",
     governanceMd: extras.governanceMd || "",
     handoffMd: extras.handoffMd || "",
+    reviewsMd: extras.reviewsMd || "",
+    behavioralReviewSummary: extras.behavioralReviewSummary || null,
+    traceabilityReport: extras.traceabilityReport || null,
+    readinessSummary: extras.readinessSummary || null,
+    scopeAuditSummary: extras.scopeAuditSummary || null,
+    convergeAudit: extras.convergeAudit || null,
     enterpriseSpecs: extras.enterpriseSpecs || { dirExists: false, indexMarkdown: "", docs: [] },
   };
 }
@@ -1489,6 +1524,7 @@ function runDoDTestCommand(cwd, cmd) {
 
 function cmdStart(paths, ref, flags) {
   if (!ref) failExit("Usage: studio.mjs start <ref> [--parallel] [--agent \"<name>\"] [--role \"<specialist>\"]");
+  const scopeBaseline = captureScopeBaseline(paths);
   const result = withTasksLock(paths, () => {
     const data = readTasks(paths);
     const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
@@ -1542,6 +1578,7 @@ function cmdStart(paths, ref, flags) {
     task.assignedTo = agentName;
     task.role = roleId;
     task.startedAt = nowIso();
+    task.scopeBaseline = scopeBaseline;
     if (!Array.isArray(task.log)) task.log = [];
     task.log.push({ at: nowIso(), action: "start", note: `Task started by ${agentName} (${roleMeta.label})`, agent: agentName, role: roleId });
     saveTasks(paths, data);
@@ -1558,21 +1595,30 @@ function cmdStart(paths, ref, flags) {
 const CODE_DOD_LAYERS = new Set(["frontend", "backend", "integration", "testing"]);
 
 function cmdComplete(paths, ref, flags) {
-  if (!ref) failExit('Usage: studio.mjs complete <ref> [--test-proof "<summary>"] [--test-cmd "<cmd>"] [--skip-tests --skip-reason "<why>"] [--note "..."]');
+  if (!ref) failExit('Usage: studio.mjs complete <ref> [--test-proof "<summary>"] [--test-cmd "<cmd>"] [--skip-tests --skip-reason "<why>"] [--override-scope --override-reason "<why>"] [--note "..."]');
 
   const testProof = typeof flags["test-proof"] === "string" ? flags["test-proof"].trim() : "";
   const testCmd = typeof flags["test-cmd"] === "string" ? flags["test-cmd"].trim() : "";
   const explicitSkip = Boolean(flags["skip-tests"]);
   const forceBypass = Boolean(flags.force);
   const skipReason = typeof flags["skip-reason"] === "string" ? flags["skip-reason"].trim() : "";
+  const skipOwner = typeof flags["skip-owner"] === "string" ? flags["skip-owner"].trim() : "";
+  const skipExpires = typeof flags["skip-expires"] === "string" ? flags["skip-expires"].trim() : "";
+  const overrideScope = Boolean(flags["override-scope"]);
+  const overrideReason = typeof flags["override-reason"] === "string" ? flags["override-reason"].trim() : "";
+  const strictScope = Boolean(flags["strict-scope"]);
 
   if (explicitSkip && !skipReason) {
     failExit('--skip-tests requires a non-empty --skip-reason "<why>" explaining why tests were skipped.');
   }
+  if (overrideScope && !overrideReason) {
+    failExit('--override-scope requires a non-empty --override-reason "<why>" so the override audit trail is preserved.');
+  }
 
-  // Validate task existence and DoD prerequisites before running any external test command
+  // Validate task existence, Scope Diff, and DoD prerequisites before running any external test command
   const snapshotData = readTasks(paths);
   const snapshotTask = findTask(paths, snapshotData, ref);
+  const docProfile = snapshotData?.docProfile === "enterprise" ? "enterprise" : "standard";
   if (CODE_DOD_LAYERS.has(snapshotTask.layer) && !testProof && !testCmd && !explicitSkip && !forceBypass) {
     failExit(
       `Definition of Done requires unit/integration test verification for '${snapshotTask.layer}' sub-task '${ref}'. `
@@ -1580,7 +1626,25 @@ function cmdComplete(paths, ref, flags) {
     );
   }
 
+  const scopeData = loadScope(paths);
+  const scopeDiff = evaluateTaskScopeDiff(paths, snapshotTask, snapshotData.tasks || [], scopeData);
+  const hasScopeViolation = scopeDiff.scopeViolations.length > 0;
+  const hasStrictUndeclared = strictScope && scopeDiff.undeclaredChanged.length > 0;
+  const shouldBlockScope = ((docProfile === "enterprise" || strictScope) && hasScopeViolation) || hasStrictUndeclared;
+
+  if (shouldBlockScope && !overrideScope) {
+    const violText = scopeDiff.scopeViolations.map((v) => `${v.file} (${v.rule})`).join(", ");
+    const undeclText = scopeDiff.undeclaredChanged.join(", ");
+    failExit(
+      `Actual file changes for '${ref}' failed Scope Check (${docProfile} profile): `
+      + (violText ? `violations=[${violText}] ` : "")
+      + (undeclText ? `undeclared=[${undeclText}] ` : "")
+      + `Pass --override-scope --override-reason "<why>" to record an explicit exception, or approve a CR first.`,
+    );
+  }
+
   let runResult = null;
+  let testGitState = null;
   if (testCmd) {
     runResult = runDoDTestCommand(paths.root, testCmd);
     if (!runResult.ok) {
@@ -1590,14 +1654,22 @@ function cmdComplete(paths, ref, flags) {
           ? `terminated by signal ${runResult.signal}`
           : `exited with code ${runResult.exitCode}`;
       if (runResult.outputTail) {
-        console.error(`Test command output:\n${runResult.outputTail}`);
+        console.error(`Test command output:\n${redactSecretText(runResult.outputTail)}`);
       }
       failExit(
-        `Definition of Done test command failed for '${ref}' (${reasonPart}): ${testCmd}. `
+        `Definition of Done test command failed for '${ref}' (${reasonPart}): ${redactSecretText(testCmd)}. `
         + `Task status was left unchanged ('${snapshotTask.status}'). Fix the test failure and retry complete.`,
       );
     }
+    testGitState = getGitState(paths);
   }
+
+  const extraTestRefs = typeof flags["test-refs"] === "string"
+    ? flags["test-refs"].split(/[|,]/).map((s) => s.trim()).filter(Boolean)
+    : [];
+  const extraEvidenceRefs = typeof flags["evidence-refs"] === "string"
+    ? flags["evidence-refs"].split(/[|,]/).map((s) => s.trim()).filter(Boolean)
+    : [];
 
   const saved = withTasksLock(paths, () => {
     const data = readTasks(paths);
@@ -1605,26 +1677,64 @@ function cmdComplete(paths, ref, flags) {
     task.status = "done";
     task.completedAt = nowIso();
 
+    if (extraTestRefs.length > 0) {
+      task.testRefs = [...new Set([...(Array.isArray(task.testRefs) ? task.testRefs : []), ...extraTestRefs])];
+    }
+    if (extraEvidenceRefs.length > 0) {
+      task.evidenceRefs = [...new Set([...(Array.isArray(task.evidenceRefs) ? task.evidenceRefs : []), ...extraEvidenceRefs])];
+    }
+
+    const overrideRecord = overrideScope
+      ? {
+          at: task.completedAt,
+          by: typeof flags.by === "string" && flags.by.trim() ? flags.by.trim() : (task.assignedTo || "user"),
+          reason: overrideReason,
+          violations: scopeDiff.scopeViolations,
+          undeclaredChanged: scopeDiff.undeclaredChanged,
+        }
+      : null;
+
+    task.scopeCheck = {
+      ...scopeDiff,
+      ...(overrideRecord ? { override: overrideRecord } : {}),
+    };
+
     if (runResult) {
+      const safeCmd = redactSecretText(testCmd);
+      const safeTail = runResult.outputTail ? redactSecretText(runResult.outputTail.slice(-400)) : "";
       task.testProof = {
         source: "cli-executed",
         verified: true,
-        cmd: testCmd,
+        sandboxed: false,
+        cmd: safeCmd,
         exitCode: 0,
         durationMs: runResult.durationMs,
-        proof: testProof || `Executed via CLI (exit 0): ${testCmd}`,
+        gitCommit: testGitState?.headSha || null,
+        workingTreeDirty: typeof testGitState?.dirty === "boolean" ? testGitState.dirty : null,
+        ...(safeTail ? { outputSummary: safeTail } : {}),
+        proof: testProof || `Executed via CLI (exit 0): ${safeCmd}`,
         verifiedAt: task.completedAt,
       };
       delete task.testsSkippedReason;
+      delete task.testException;
     } else if (testProof) {
       task.testProof = {
         source: "reported",
-        proof: testProof,
+        proof: redactSecretText(testProof),
         verifiedAt: task.completedAt,
       };
       delete task.testsSkippedReason;
+      delete task.testException;
     } else if ((explicitSkip || forceBypass) && CODE_DOD_LAYERS.has(task.layer)) {
-      task.testsSkippedReason = skipReason || "Bypassed via --force";
+      const resolvedSkipReason = skipReason || "Bypassed via --force";
+      task.testsSkippedReason = resolvedSkipReason;
+      task.testException = {
+        status: "active",
+        reason: resolvedSkipReason,
+        owner: skipOwner || task.assignedTo || "unassigned",
+        ...(skipExpires ? { expiresAt: skipExpires } : {}),
+        recordedAt: task.completedAt,
+      };
       delete task.testProof;
     }
 
@@ -1633,10 +1743,13 @@ function cmdComplete(paths, ref, flags) {
         ? `CLI tests passed (exit 0): ${task.testProof.proof}`
         : `Reported proof: ${task.testProof.proof}`)
       : task.testsSkippedReason
-        ? `Tests skipped: ${task.testsSkippedReason}`
+        ? `Tests skipped (exception): ${task.testsSkippedReason}`
         : "No code test required for this layer";
     const note = typeof flags.note === "string" ? flags.note : "Sub-task completed and verified";
     appendLog(task, "complete", `${note} (${proofSummary})`);
+    if (overrideRecord) {
+      appendLog(task, "scope-override", `Scope override by ${overrideRecord.by}: ${overrideRecord.reason}`);
+    }
     data.lastCompleted = {
       ref: task.ref,
       phase: task.phase,
@@ -1646,12 +1759,17 @@ function cmdComplete(paths, ref, flags) {
     };
     saveTasks(paths, data);
     const doneCount = data.tasks.filter((t) => t.status === "done").length;
-    return { task, doneCount, totalTasks: data.tasks.length, proofSummary, note };
+    return { task, doneCount, totalTasks: data.tasks.length, proofSummary, note, scopeDiff, overrideRecord };
   });
+
+  const scopeLine = saved.scopeDiff.status === "clean"
+    ? `clean (${saved.scopeDiff.declaredChanged.length} declared file(s))`
+    : `${saved.scopeDiff.status} (undeclared=${saved.scopeDiff.undeclaredChanged.length}, violations=${saved.scopeDiff.scopeViolations.length}, ambiguous=${saved.scopeDiff.ambiguousFiles.length})${saved.overrideRecord ? " [OVERRIDDEN]" : ""}`;
 
   printVisualCard("SUB-TASK DONE", `${saved.task.ref}: ${saved.task.title}`, [
     `Progress: ${renderProgressBar(saved.doneCount, saved.totalTasks)}`,
     `DoD     : ${saved.proofSummary}`,
+    `ScopeChk: ${scopeLine}`,
     `Note    : ${saved.note}`,
   ]);
 }
@@ -1674,6 +1792,7 @@ function cmdFail(paths, ref, reason) {
 
 function cmdRetry(paths, ref, flags) {
   if (!ref) failExit('Usage: studio.mjs retry <ref> [--note "<fix>"] [--parallel] [--agent "<name>"] [--role "<specialist>"] [--force]');
+  const scopeBaseline = captureScopeBaseline(paths);
   const result = withTasksLock(paths, () => {
     const data = readTasks(paths);
     const activeTasks = (data.tasks ?? []).filter((t) => t.status === "doing" && t.ref !== ref);
@@ -1715,6 +1834,7 @@ function cmdRetry(paths, ref, flags) {
     const note = typeof flags.note === "string" ? flags.note : "Retrying task after fixing the blocker";
     task.status = "doing";
     task.startedAt = nowIso();
+    task.scopeBaseline = scopeBaseline;
     if (!Array.isArray(task.log)) task.log = [];
     task.log.push({ at: nowIso(), action: "retry", note, ...(task.assignedTo ? { agent: task.assignedTo } : {}), role: roleId });
     saveTasks(paths, data);
@@ -1867,6 +1987,39 @@ function cmdWorkers(paths, flags) {
   for (const f of summary.failed) {
     console.log(`  [!] ${f.ref} (${f.roleMeta.label}) FAILED: ${f.reason}`);
   }
+}
+
+function cmdScopeCheck(paths, ref, flags) {
+  if (!ref) failExit("Usage: studio.mjs scope-check <ref> [--json]");
+  const data = readTasks(paths);
+  const task = findTask(paths, data, ref);
+  const scopeData = loadScope(paths);
+  const diff = evaluateTaskScopeDiff(paths, task, data.tasks || [], scopeData);
+  if (flags.json) {
+    console.log(JSON.stringify({ ref: task.ref, ...diff }, null, 2));
+    return;
+  }
+  printVisualCard(`SCOPE CHECK: ${diff.status.toUpperCase()}`, `${task.ref}: ${task.title}`, [
+    `Declared Changed  : ${diff.declaredChanged.length ? diff.declaredChanged.join(", ") : "(none)"}`,
+    `Undeclared Changed: ${diff.undeclaredChanged.length ? diff.undeclaredChanged.join(", ") : "(none)"}`,
+    `Scope Violations  : ${diff.scopeViolations.length ? diff.scopeViolations.map((v) => `${v.file} (${v.rule})`).join(", ") : "(none)"}`,
+    `Ambiguous / Peer  : ${diff.ambiguousFiles.length} ambiguous, ${diff.concurrentPeerFiles.length} peer-owned`,
+    ...(diff.reason ? [`Reason            : ${diff.reason}`] : []),
+  ]);
+}
+
+function cmdReadiness(paths, flags) {
+  const data = readTasks(paths);
+  const scopeData = loadScope(paths);
+  const readiness = evaluateReadiness(paths, data, scopeData);
+  if (flags.json) {
+    console.log(JSON.stringify(readiness, null, 2));
+    return;
+  }
+  printVisualCard("DEFINITION OF READY", `${readiness.totalEvaluated} active task(s)`, [
+    `Ready: ${readiness.counts.ready} | Needs Clarification: ${readiness.counts["needs-clarification"]} | Blocked: ${readiness.counts.blocked} | Unverifiable: ${readiness.counts.unverifiable}`,
+    ...readiness.items.slice(0, 8).map((it) => `[${it.status.toUpperCase()}] ${it.ref}${it.issues.length ? ` — ${it.issues[0]}` : ""}`),
+  ]);
 }
 
 function cmdBoard(paths) {
@@ -2059,8 +2212,12 @@ Commands:
                                     Manage formal Change Requests (CR-xx) to unlock protected paths or expand scope
   checklist [--init] [--kind requirements-quality|security-design|web-launch|pre-deploy|post-deploy] [--pass|--na|--fail <IDs> --evidence|--reason "..."] [--reviewer "<human-name>"] [--waive --marker "..." --reason "..."] [--json]
                                     Manage reviewer-owned Requirements Quality (RQ-01..RQ-06), Security Design, Web Launch, Pre/Post-Deploy checklists & waivers
-  audit [--consistency | --converge | --security | --all] [--create-tasks] [--strict] [--json]
-                                    Audit cross-doc markers/links/IDs, docs-to-code convergence (appends CT-xx tasks), and secret leaks
+  audit [--consistency | --converge | --traceability | --security | --all] [--create-tasks] [--strict] [--json]
+                                    Audit doc markers/links/traceability, artifact convergence (appends CT-xx), and secret leaks
+  review [add|exception|list] [--req <ID>] [--status satisfied|partial|missing|contradicts|unverifiable] [--impl "..."] [--test-refs "..."] [--notes "..."] [--reviewer "..."] [--critical] [--json]
+                                    Record behavioral convergence attestations and exceptions (.studio/reviews.json)
+  scope-check <ref> [--json]        Inspect actual Git file changes vs declared task.files and Scope Contract
+  readiness [--json]                Evaluate lightweight Definition of Ready across active tasks
   handoff [add|list] [--summary "..."] [--next "..."] [--stage "..."] [--decisions "..."] [--risks "..."] [--latest] [--json]
                                     Record or inspect offline append-only session handoffs (.studio/handoff.json & HANDOFF.md)
   signoff [--stage 1] [--by "<name>"] [--note "..."] [--status | --reset] [--json]
@@ -2071,9 +2228,11 @@ Commands:
   erd set-engine|add-table|add-relation ...
                                     Detect Prisma/Drizzle/SQL, validate/export DDL, or mutate erd.json safely
   epic add --id <id> --name "<Name>" [--milestone <n>] [--stories "a,b"]
-  story add --epic <id> --title "<Title>" [--as "<role>"] [--want "<action>"] [--so "<benefit>"] [--ac "c1|c2"]
-  subtask add --ref <epic/slug> --title "<Title>" [--layer <layer>] [--kind feature|revision|foundation] [--files "a,b"]
+  story add --epic <id> --title "<Title>" [--as "<role>"] [--want "<action>"] [--so "<benefit>"] [--ac "c1|c2"] [--reqs "FR-1"]
+  subtask add --ref <epic/slug> --title "<Title>" [--layer <layer>] [--kind feature|revision|foundation] [--files "a,b"] [--reqs "FR-1"] [--test-refs "..."] [--verification-plan "..."] [--technical-only]
                                     Add Epics, User Stories, or Sub-tasks atomically (aliases: feature, task)
+  link <ref> [--reqs "..."] [--test-refs "..."] [--evidence-refs "..."] [--files "..."] [--verification-plan "..."] [--technical-only] [--json]
+                                    Link requirement IDs, testRefs, and evidenceRefs to an existing Sub-task
   adr [--init | add --title "<Title>" --decision "..." | supersede --id <ADR-id> [--by <new-id>] | list] [--json]
                                     Create, supersede, or list Architecture Decision Records (.studio/adr/)
   context <subtask-ref|epic-id> [--out <file>] [--json]
@@ -2094,8 +2253,8 @@ Commands:
   start <ref> [--parallel] [--agent] [--role]
                                     Mark Sub-task 'doing' with specialist role & file-lock verification
   retry <ref> [--note "..."]        Turn a 'failed' Sub-task back to 'doing' & log the fix
-  complete <ref> [--test-proof "..."] [--test-cmd "..."] [--skip-tests --skip-reason "..."] [--note "..."]
-                                    Execute --test-cmd (exit 0) or record --test-proof / --skip-tests --skip-reason, then mark Sub-task 'done'
+  complete <ref> [--test-proof "..."] [--test-cmd "..."] [--skip-tests --skip-reason "..."] [--override-scope --override-reason "..."] [--strict-scope] [--note "..."]
+                                    Execute --test-cmd (exit 0) or record --test-proof / skipped exception, verify actual scope diff, then mark Sub-task 'done'
   fail <ref> "<reason>"             Mark task 'failed' & update Roadmap + Board
   reset <ref> ["reason"] [--yes]    Return task to 'todo' (--yes required if done)
   board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
@@ -2163,6 +2322,29 @@ async function main() {
       break;
     case "task":
       cmdTask(paths, positional[0] || "", flags, { readTasks, saveTasks, withTasksLock });
+      break;
+    case "link":
+      cmdLink(paths, positional[0] || "", flags, { readTasks, saveTasks, withTasksLock });
+      break;
+    case "review":
+      cmdReview(paths, positional[0] || "", flags, {
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "scope-check":
+      cmdScopeCheck(paths, positional[0] || "", flags);
+      break;
+    case "readiness":
+      cmdReadiness(paths, flags);
+      break;
+    case "trace":
+      cmdAudit(paths, { ...flags, traceability: true }, {
+        readTasks,
+        readTasksSafe,
+        saveTasks,
+        withTasksLock,
+        loadWorkspaceExtras,
+      });
       break;
     case "adr":
       cmdAdr(paths, positional[0] || "list", flags, {

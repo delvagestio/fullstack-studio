@@ -34,6 +34,8 @@ export const GOVERNANCE_JSON_FILE = "governance.json";
 export const GOVERNANCE_MD_FILE = "GOVERNANCE.md";
 export const HANDOFF_JSON_FILE = "handoff.json";
 export const HANDOFF_MD_FILE = "HANDOFF.md";
+export const REVIEWS_JSON_FILE = "reviews.json";
+export const REVIEWS_MD_FILE = "REVIEWS.md";
 export const SPECS_DIR = "specs";
 
 export const LAYER_ORDER = ["prototype", "frontend", "backend", "integration", "testing", "deploy", "infra"];
@@ -105,6 +107,8 @@ export function getPaths(cwd = process.cwd(), preferInit = false) {
     governanceMd: join(dir, GOVERNANCE_MD_FILE),
     handoffJson: join(dir, HANDOFF_JSON_FILE),
     handoffMd: join(dir, HANDOFF_MD_FILE),
+    reviewsJson: join(dir, REVIEWS_JSON_FILE),
+    reviewsMd: join(dir, REVIEWS_MD_FILE),
     specsDir: join(root, "docs", SPECS_DIR),
   };
 }
@@ -273,14 +277,15 @@ export function readJsonObjectSafe(filePath) {
 }
 
 const BOOLEAN_FLAGS = new Set([
-  "json", "open", "status", "stop", "remove", "strict", "parallel",
+  "json", "open", "stop", "remove", "strict", "parallel",
   "with-stitch", "with-antislop", "with-hook", "no-antislop", "no-stitch",
   "dry-run", "yes", "if-changed", "init", "studio", "outline", "check",
   "history", "versions", "detect", "sync", "roles",
   "allow-unspecified-files", "synced", "use-env-ref", "help", "all", "with-samples", "exclusive",
   "clear-all", "no-ui", "api-only", "skip-ui", "force", "skip-tests", "strict-dod",
-  "show", "approve", "list", "consistency", "converge", "security", "create-tasks",
+  "show", "approve", "list", "consistency", "converge", "security", "traceability", "create-tasks",
   "latest", "protect-existing", "sync-index", "waive", "reset-all",
+  "critical", "override-scope", "strict-scope", "technical-only", "files-unknown", "preview",
 ]);
 
 export function sameResolvedPath(a, b) {
@@ -455,4 +460,26 @@ export function detectSecretLeaks(text, fileLabel = "") {
     }
   }
   return findings;
+}
+
+/**
+ * Redacts potential secrets, tokens, and password literals before storing diagnostic summaries.
+ */
+export function redactSecretText(text) {
+  let out = String(text || "");
+  if (!out) return "";
+  for (const rule of SECRET_LEAK_RULES) {
+    rule.re.lastIndex = 0;
+    if (rule.label === "Hardcoded password literal") {
+      out = out.replace(rule.re, (full, val) => {
+        const clean = String(val || "").trim();
+        if (!clean || SAFE_PLACEHOLDER_RE.test(clean) || /^<.*>$/.test(clean)) return full;
+        return full.replace(clean, "[REDACTED]");
+      });
+    } else {
+      out = out.replace(rule.re, "[REDACTED_SECRET]");
+    }
+  }
+  out = out.replace(/\b([A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASS|API_KEY|PRIVATE_KEY)[A-Z0-9_]*)\s*=\s*([^\s"'`]+)/gi, "$1=[REDACTED]");
+  return out;
 }

@@ -2,6 +2,19 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.3] - 2026-12-17
+
+### Added & Changed
+- **Artifact Audit vs. Behavioral Convergence Attestation (`lib/reviews.mjs`, `lib/audit.mjs`, `lib/gate.mjs`):** `audit --converge` explicitly labels its automated output as `artifact-metadata` checks with a non-semantic disclaimer and separates `testExecutionSummary` (`executed`, `reported`, `skipped` as explicit risk/exception, `legacy`). Added `studio.mjs review [add|exception|list]` storing behavioral attestations (`.studio/reviews.json` & `REVIEWS.md`) with requirement status (`satisfied|partial|missing|contradicts|unverifiable`), implementation/test refs, reviewer (attestor), timestamp, source (`manual-review|agent-reported`), and expiring exceptions. Enterprise Gate 6 blocks when behavioral reviews are absent (no auto-pass for legacy enterprise projects) or critical items lack satisfaction/active exception; Standard profile keeps non-blocking warnings. `appendConvergeTasks()` now tracks `gapKey` for idempotent `CT-xx` creation.
+- **Explicit Requirement → Task → Test/Evidence Traceability (`lib/traceability.mjs`, `lib/crud.mjs`, `audit --traceability`):** Added structured `requirementIds[]`, `testRefs[]`, `evidenceRefs[]`, `technicalOnly`, `readinessPlan`, and `filesUnknownReason` fields via `story add`, `subtask add`, and `studio.mjs link <ref>`, plus lightweight `studio.mjs readiness`. Boundary-safe regex matching ensures `FR-1` never matches `FR-10`, while legacy text-only matches are explicitly labeled `inferred/legacy`.
+- **Actual Scope Change Detection & Hardened Evidence (`lib/scope-diff.mjs`, `studio.mjs`):** `start` and `retry` capture a non-secret Git working-tree baseline (`scopeBaseline`) ignoring `.studio/` and `.kanban/`. `complete` and `scope-check <ref>` classify declared, undeclared, renamed, deleted, concurrent-ambiguous (`unverifiable/ambiguous`), and non-Git (`unverifiable`) states against `.studio/scope.json`. Enterprise mode blocks unapproved scope violations on `complete` unless `--override-scope --override-reason "<why>"` leaves a logged audit trail; Standard warns transparently. CLI `--test-cmd` execution records Git commit, dirty-tree status, and secret-redacted diagnostic summaries (`redactSecretText`).
+- **UI & Board Updates (`render-studio-ui.mjs`):** Added the `Verification & Traceability` governance tab (displaying the 6-card separation matrix and Requirement Matrix) plus task badges/drawer blocks for `Scope Violation`, `Undeclared Files`, `Scope Unverifiable`, `Tests Skipped (Risk)`, and secret-free evidence metadata while keeping `.kanban/` and pre-v2.0.2 legacy proof support intact.
+
+### Documented Limitations
+- Automated artifact checks do not prove behavioral satisfaction; behavioral reviews are attestations, not verified reviewer identities or automated semantic proofs.
+- `--test-cmd` executes in the user shell (`shell: true`) and is not sandboxed; run only trusted commands.
+- Actual file change detection relies on Git status/diff baselines and is a detection/guard mechanism, not a filesystem sandbox. Concurrent agents editing outside their declared files produce `unverifiable/ambiguous`, and non-Git repositories report `unverifiable`.
+
 ## [2.0.2] - 2026-12-17
 
 ### Fixed & Changed
