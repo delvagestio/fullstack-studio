@@ -279,8 +279,9 @@ export async function cmdWatch(paths, flags, callbacks) {
     const absDir = resolve(dirPath);
     if (!existsSync(absDir) || watchedDirs.has(absDir)) return;
     const handler = (_eventType, filename) => {
-      if (filename && basename(String(filename)).toLowerCase() === ".stitch") {
-        ensureStitchWatchers();
+      const base = filename ? basename(String(filename)).toLowerCase() : "";
+      if (base === ".stitch" || base === "docs" || base === "specs") {
+        ensureDynamicWatchers();
       }
       if (!filterFn || filterFn(filename)) scheduleBroadcast();
     };
@@ -300,22 +301,37 @@ export async function cmdWatch(paths, flags, callbacks) {
     } catch {}
   };
 
-  const ensureStitchWatchers = () => {
+  const ensureDynamicWatchers = () => {
     attachWatch(paths.stitchDesigns, null, true);
     attachWatch(
       join(paths.root, ".stitch"),
       (f) => !f || ["metadata.json", "designs"].includes(basename(String(f)).toLowerCase()),
       true,
     );
+    attachWatch(
+      join(paths.root, "docs"),
+      (f) => !f || new Set(["blueprint.md", "feature-map.md", "design.md", "specs"]).has(basename(String(f)).toLowerCase()),
+      false,
+    );
+    attachWatch(
+      paths.specsDir,
+      (f) => !f || String(f).toLowerCase().endsWith(".md"),
+      false,
+    );
   };
 
-  const WATCH_SOURCES = new Set(["tasks.json", "erd.json", "techstack.json", "lessons.json", "notes.json", "prd.md", "design.md", "blueprint.md", "feature-map.md"]);
+  const WATCH_SOURCES = new Set([
+    "tasks.json", "erd.json", "techstack.json", "lessons.json", "notes.json",
+    "scope.json", "scope.md", "governance.json", "governance.md", "handoff.json", "handoff.md",
+    "prd.md", "design.md", "blueprint.md", "feature-map.md",
+  ]);
   const isSourceEvent = (filename) => {
     if (!filename) return true;
     const norm = String(filename).replace(/\\/g, "/").toLowerCase();
     const base = basename(norm);
     if (WATCH_SOURCES.has(base)) return true;
     if (norm.startsWith("wiki/") || norm.includes("/wiki/")) return base.endsWith(".md");
+    if (norm.startsWith("adr/") || norm.includes("/adr/")) return base.endsWith(".md");
     return false;
   };
 
@@ -327,7 +343,7 @@ export async function cmdWatch(paths, flags, callbacks) {
   const broadcastState = () => {
     try {
       touchActivity();
-      ensureStitchWatchers();
+      ensureDynamicWatchers();
       const { json } = computeStateBundle(true);
       const digest = createHash("sha1").update(json).digest("hex");
       if (digest === lastDigest) return;
@@ -345,21 +361,11 @@ export async function cmdWatch(paths, flags, callbacks) {
 
   attachWatch(paths.dir, isSourceEvent, true);
   attachWatch(
-    join(paths.root, "docs"),
-    (f) => !f || new Set(["blueprint.md", "feature-map.md", "design.md"]).has(basename(String(f)).toLowerCase()),
-    false,
-  );
-  attachWatch(
-    paths.specsDir,
-    (f) => !f || String(f).toLowerCase().endsWith(".md"),
-    false,
-  );
-  attachWatch(
     paths.root,
-    (f) => !f || new Set(["design.md", "blueprint.md", "feature-map.md", "package.json", "cargo.toml", "pyproject.toml", "pubspec.yaml", "plugin.json", "manifest.json", ".stitch"]).has(basename(String(f)).toLowerCase()),
+    (f) => !f || new Set(["design.md", "blueprint.md", "feature-map.md", "package.json", "cargo.toml", "pyproject.toml", "pubspec.yaml", "plugin.json", "manifest.json", ".stitch", "docs"]).has(basename(String(f)).toLowerCase()),
     false,
   );
-  ensureStitchWatchers();
+  ensureDynamicWatchers();
 
   const initial = computeStateBundle(true);
   lastDigest = createHash("sha1").update(initial.json).digest("hex");

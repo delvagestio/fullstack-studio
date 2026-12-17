@@ -3970,7 +3970,7 @@ ${renderStudioStyles()}
         if (!govTabs.length) {
           bodyEl.innerHTML = renderEmptyGuideCard(
             "No Governance, Scope, or Handoff Records Yet",
-            "Use Scope Contract to protect read-only paths, Checklists for Security Design / Web Launch (WL-01..WL-20) / Post-Deploy gates, and Handoff for offline session continuity.",
+            "Use Scope Contract to protect read-only paths, Checklists for Requirements Quality (RQ-01..RQ-06) / Security Design / Web Launch (WL-01..WL-20) / Post-Deploy gates, and Handoff for offline session continuity.",
             "Initialize with: node studio.mjs scope --init && node studio.mjs checklist --init"
           );
           return;
@@ -4038,7 +4038,7 @@ ${renderStudioStyles()}
               '<li><strong>ERD:</strong> Entity-Relationship Diagram showing database tables, columns, primary/foreign keys, and DDL SQL.</li>' +
               '<li><strong>ADR:</strong> Architecture Decision Record documenting technical choices, alternatives, and trade-offs.</li>' +
               '<li><strong>Kanban (Sub-tasks):</strong> Execution board tracking To Do, In Progress, Done, and Failed Sub-tasks plus the Swarm Coordinator and running specialists.</li>' +
-              '<li><strong>PRD, Design, &amp; Wiki:</strong> Open full documents and Stitch UI screens directly from the right Project Contents panel.</li>' +
+              '<li><strong>PRD, Design, Wiki, Governance &amp; Specs:</strong> Open full documents, Stitch UI screens, Scope/Checklists, and Enterprise Specs directly from the right Project Contents panel.</li>' +
             '</ul>' +
           '</div>' +
           '<div class="drawer-box"><strong>Keyboard Shortcuts:</strong>' +

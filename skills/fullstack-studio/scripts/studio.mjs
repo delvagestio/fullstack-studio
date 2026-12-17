@@ -1980,7 +1980,7 @@ Commands:
   next [--parallel] [--max 4] [--allow-unspecified-files]
                                     Get next Sub-task or specialist parallel batch with file-lock checks
   workers [--roles] [--stale-minutes 20] [--json]
-                                    Inspect active/stale/failed subagents or list all 12 specialist roles
+                                    Inspect active/stale/failed subagents or list all 7 specialist roles
   get <ref> [--json]                Show full details & log of one Sub-task
   start <ref> [--parallel] [--agent] [--role]
                                     Mark Sub-task 'doing' with specialist role & file-lock verification

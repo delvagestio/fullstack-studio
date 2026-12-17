@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { failExit, printVisualCard, readJsonObjectSafe, RESOURCES_DIR, SCRIPT_DIR } from "./common.mjs";
@@ -24,13 +24,23 @@ function checkTomlHasStitch(filePath) {
   }
 }
 
+function extractMcpServersMap(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  if (data.mcpServers && typeof data.mcpServers === "object" && !Array.isArray(data.mcpServers)) {
+    return data.mcpServers;
+  }
+  const topEntries = Object.entries(data).filter(
+    ([, cfg]) => cfg && typeof cfg === "object" && !Array.isArray(cfg) && (cfg.url || cfg.serverUrl || cfg.httpUrl || cfg.command),
+  );
+  return topEntries.length > 0 ? Object.fromEntries(topEntries) : null;
+}
+
 function checkJsonHasStitch(filePath) {
-  const data = readJsonObjectSafe(filePath);
-  const servers = data && data.mcpServers && typeof data.mcpServers === "object" ? data.mcpServers : null;
+  const servers = extractMcpServersMap(readJsonObjectSafe(filePath));
   if (!servers) return false;
   for (const [serverName, cfg] of Object.entries(servers)) {
     const lowerName = serverName.toLowerCase();
-    const urlText = String(cfg?.serverUrl || cfg?.url || "").toLowerCase();
+    const urlText = String(cfg?.serverUrl || cfg?.httpUrl || cfg?.url || "").toLowerCase();
     const hasStitchArg = Array.isArray(cfg?.args) && cfg.args.some((a) => String(a).toLowerCase().includes("stitch-mcp"));
     if (lowerName.includes("stitch") || urlText.includes("stitch.googleapis.com") || hasStitchArg) {
       return true;
@@ -50,12 +60,11 @@ function checkTomlHasSupermemory(filePath) {
 }
 
 function checkJsonHasSupermemory(filePath) {
-  const data = readJsonObjectSafe(filePath);
-  const servers = data && data.mcpServers && typeof data.mcpServers === "object" ? data.mcpServers : null;
+  const servers = extractMcpServersMap(readJsonObjectSafe(filePath));
   if (!servers) return false;
   for (const [serverName, cfg] of Object.entries(servers)) {
     const lowerName = serverName.toLowerCase();
-    const urlText = String(cfg?.serverUrl || cfg?.url || "").toLowerCase();
+    const urlText = String(cfg?.serverUrl || cfg?.httpUrl || cfg?.url || "").toLowerCase();
     const argsText = Array.isArray(cfg?.args) ? cfg.args.join(" ").toLowerCase() : "";
     if (lowerName.includes("supermemory") || urlText.includes("supermemory") || argsText.includes("supermemory")) {
       return true;
@@ -79,6 +88,23 @@ export function inspectDependencies(options = {}) {
         { label: "claude", kind: "json", path: join(home, ".claude.json") },
         { label: "codex", kind: "toml", path: options.codexConfigPath ? resolve(options.codexConfigPath) : join(home, ".codex", "config.toml") },
       ];
+
+  if (!Array.isArray(options.mcpFiles) || options.mcpFiles.length === 0) {
+    const agyPluginsRoot = join(home, ".gemini", "config", "plugins");
+    if (existsSync(agyPluginsRoot)) {
+      try {
+        for (const entry of readdirSync(agyPluginsRoot, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          for (const cfgName of ["mcp_config.json", ".mcp.json"]) {
+            const candidate = join(agyPluginsRoot, entry.name, cfgName);
+            if (existsSync(candidate)) {
+              mcpTargets.push({ label: "antigravity-plugin", kind: "json", path: candidate });
+            }
+          }
+        }
+      } catch {}
+    }
+  }
 
   const stitchSources = [];
   const supermemorySources = [];

@@ -2470,6 +2470,26 @@ test("v2.0.1: Fence/git-env/anchor audits, reviewer-owned RQ-01..RQ-06 enforceme
     assert.ok(!stage1Guide.includes("in the user's language"));
     assert.ok(stage1Guide.includes("UU PDP") && stage1Guide.includes("GDPR") && stage1Guide.includes("PCI-DSS"));
     assert.ok(stage1Guide.includes("default untuk sisanya") && stage1Guide.includes("AskUserQuestion"));
+
+    // 6. Audit fix checks: 7 specialist roles help text, watch governance/specs coverage, and Antigravity plugin Supermemory detection
+    const cliHelp = runStudio(dir, ["--help"]);
+    assert.ok(cliHelp.includes("list all 7 specialist roles") && !cliHelp.includes("12 specialist roles"));
+    const watchSrc = readFileSync(join(SKILL_DIR, "scripts", "lib", "watch.mjs"), "utf8");
+    assert.ok(watchSrc.includes('"governance.json"') && watchSrc.includes('"scope.json"') && watchSrc.includes('"handoff.json"') && watchSrc.includes("ensureDynamicWatchers"));
+    const smHome = makeTempDir("studio-doctor-supermemory");
+    try {
+      mkdirSync(join(smHome, ".gemini", "config", "plugins", "supermemory"), { recursive: true });
+      writeFileSync(
+        join(smHome, ".gemini", "config", "plugins", "supermemory", "mcp_config.json"),
+        JSON.stringify({ mcpServers: { supermemory: { serverUrl: "https://mcp.supermemory.invalid/mcp" } } }),
+        "utf8",
+      );
+      const dryInstall = JSON.parse(execFileSync(process.execPath, [INSTALL_SCRIPT, "--home", smHome, "--agent", "antigravity", "--dry-run", "--json"], { encoding: "utf8" }));
+      assert.equal(dryInstall.optionalCompanions.supermemory.configured, true);
+      assert.ok(dryInstall.optionalCompanions.supermemory.sources.includes("antigravity-plugin"));
+    } finally {
+      rmSync(smHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
