@@ -2,6 +2,15 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.5] - 2026-12-18
+
+### Performance & Token Optimization
+- **Slim Always-Loaded Rules & Modular Skill Docs (`rules/AGENTS.md`, `SKILL.md`, `references/cli-reference.md`, `references/enterprise-governance.md`):** Reduced always-loaded `rules/AGENTS.md` by ~70% and core `SKILL.md` by ~65%, moving full CLI flag documentation and `--profile enterprise` governance rules to on-demand reference files.
+- **On-Demand Stage 1 Phase Split (`references/stage-1-planning.md`, `stage-1a-discovery.md`, `stage-1b-architecture.md`, `stage-1c-design.md`, `stage-1d-backlog.md`):** Split the monolithic Stage 1 guide into four incremental phase guides behind a lean hub, cutting initial Stage 1 prompt load by ~65–70%.
+- **Compact CLI Output (`--compact` / `FULLSTACK_STUDIO_COMPACT=1` in `lib/common.mjs`, `studio.mjs`):** Added global `--compact` flag so `printVisualCard()` emits concise 1-line/bullet output without ASCII borders across all commands.
+- **Single-Call Stage 1 Verification & Batch Backlog Import (`studio.mjs`, `lib/crud.mjs`):** Added `studio.mjs check --stage 1 [--strict] [--compact] [--json]` (replaces 9 sequential Stage 1 validation commands while syncing `ROADMAP.md` and `board.html`) and `studio.mjs backlog import --file <path.json> [--stdin] [--skip-existing] [--compact]` (atomically imports Epics, Stories, and Sub-tasks in 1 locked write).
+- **Lean Standard Profile & Layer-Aware Context Packs (`lib/gate.mjs`, `lib/context-pack.mjs`):** Made Vibe Pack advisory in `--profile standard` (still strictly blocking in `--profile enterprise`), filtered Context Pack PRD excerpts and ERD tables by task layer (`prototype`/`frontend` skip unrelated ERD dumps; `backend`/`integration` focus on ERD + Ch. 6 NFRs), capped ADRs at 5 most relevant, and tightened default PRD excerpt cap to 1,800 chars.
+
 ## [2.0.4] - 2026-12-17
 
 ### Fixed & Changed

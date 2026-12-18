@@ -334,7 +334,7 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
 
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "2.0.4");
+    assert.equal(agManifest.version, "2.0.5");
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
@@ -1677,11 +1677,11 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
     assert.equal(approvedDesignReport.ready, true);
     assert.equal(approvedDesignReport.score, 100);
 
-    // 4. Gate 2A BLOCKS when techstack.json is empty, Vibe Pack missing, ADR missing, or signoff missing -> then passes when completed
+    // 4. Gate 2A BLOCKS when techstack.json is empty, ADR missing, or signoff missing (Vibe Pack is advisory on standard) -> then passes when completed
     const gateWithMissing = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--json"]));
     assert.equal(gateWithMissing.targetGate.ready, false);
     assert.ok(gateWithMissing.targetGate.blockers.some((b) => b.includes("techstack --sync")));
-    assert.ok(gateWithMissing.targetGate.blockers.some((b) => b.includes("Vibe Pack")));
+    assert.ok(gateWithMissing.targetGate.advisory.some((a) => a.includes("Vibe Pack")));
     assert.ok(gateWithMissing.targetGate.blockers.some((b) => b.includes("adr add")));
     assert.ok(gateWithMissing.targetGate.blockers.some((b) => b.includes("signoff --stage 1")));
 
@@ -1701,14 +1701,16 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
     const gateResolved = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--strict", "--json"]));
     assert.equal(gateResolved.targetGate.ready, true);
 
-    // 5. Stage 1 Planning guide order & Prompt Guide alignment assertions
-    const stage1Guide = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
-    assert.ok(stage1Guide.includes("Phase 1A") && stage1Guide.includes("Phase 1B") && stage1Guide.includes("Phase 1C") && stage1Guide.includes("Phase 1D"));
-    assert.ok(stage1Guide.includes("5 Mandatory Clusters") && stage1Guide.includes("4-Cluster Intensive Design Interview"));
-    assert.ok(stage1Guide.includes("Auth & Validation"));
-    const designPhasePos = stage1Guide.indexOf("Phase 1C");
-    const gatePos = stage1Guide.indexOf("gate --stage 2a --strict", designPhasePos);
-    assert.ok(designPhasePos > 0 && gatePos > designPhasePos, "gate --stage 2a --strict must appear after Phase 1C DESIGN.md creation");
+    // 5. Stage 1 Planning guide order & Prompt Guide alignment assertions (modular hub + phase files)
+    const stage1Hub = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
+    const stage1A = readFileSync(join(SKILL_DIR, "references", "stage-1a-discovery.md"), "utf8");
+    const stage1B = readFileSync(join(SKILL_DIR, "references", "stage-1b-architecture.md"), "utf8");
+    const stage1C = readFileSync(join(SKILL_DIR, "references", "stage-1c-design.md"), "utf8");
+    const stage1D = readFileSync(join(SKILL_DIR, "references", "stage-1d-backlog.md"), "utf8");
+    assert.ok(stage1Hub.includes("Phase 1A") && stage1Hub.includes("Phase 1B") && stage1Hub.includes("Phase 1C") && stage1Hub.includes("Phase 1D"));
+    assert.ok(stage1A.includes("5 Mandatory Clusters") && stage1C.includes("4-Cluster Intensive Design Interview"));
+    assert.ok(stage1B.includes("Auth & Validation"));
+    assert.ok(stage1D.includes("gate --stage 2a --strict"), "gate --stage 2a --strict must appear in Phase 1D after Phase 1C DESIGN.md creation");
 
     const promptTpl = readFileSync(join(SKILL_DIR, "resources", "prompt-guide-template.md"), "utf8");
     assert.equal(/write DESIGN\.md first/i.test(promptTpl), false, "Stage 2A prompt guide must not tell the agent to draft DESIGN.md from scratch");
@@ -1816,12 +1818,12 @@ test("v1.5.3 Phase 1B overhaul: strict ERD engine/empty/relation checks, FK auto
     assert.ok(boardHtml.includes("wf-stack-list") && boardHtml.includes("wf-stack-role"));
 
     // 6. Phase 1B docs assert layer-by-layer consultation & Hosting options & Ch.6 before techstack --sync
-    const stage1Doc = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
+    const stage1BDoc = readFileSync(join(SKILL_DIR, "references", "stage-1b-architecture.md"), "utf8");
     const presetsDoc = readFileSync(join(SKILL_DIR, "resources", "techstack-presets.md"), "utf8");
-    assert.ok(stage1Doc.includes("Architecture & Data Summary Confirmation"));
-    assert.ok(stage1Doc.includes("Homelab") && stage1Doc.includes("VPS + Docker") && stage1Doc.includes("Managed PaaS"));
-    assert.ok(stage1Doc.includes("2. **Sync PRD Chapter 6 First:**") && stage1Doc.includes("3. **Per-Stack Architecture Map"));
-    assert.ok(stage1Doc.indexOf("2. **Sync PRD Chapter 6 First:**") < stage1Doc.indexOf("3. **Per-Stack Architecture Map"));
+    assert.ok(stage1BDoc.includes("Architecture & Data Summary Confirmation"));
+    assert.ok(stage1BDoc.includes("Homelab") && stage1BDoc.includes("VPS + Docker") && stage1BDoc.includes("Managed PaaS"));
+    assert.ok(stage1BDoc.includes("2. **Sync PRD Chapter 6 First:**") && stage1BDoc.includes("3. **Per-Stack Architecture Map"));
+    assert.ok(stage1BDoc.indexOf("2. **Sync PRD Chapter 6 First:**") < stage1BDoc.indexOf("3. **Per-Stack Architecture Map"));
     assert.ok(presetsDoc.includes("Step-by-Step 7-Layer Interactive Consultation Guide"));
     assert.equal(presetsDoc.includes("PRD Stage 1.3"), false);
   } finally {
@@ -2018,12 +2020,14 @@ test("Stage 1 comprehensive gaps fix: Non-Goals sub-block, --no-ui PRD Ch.5, OKL
       rmSync(apiDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
 
-    const stage1Guide = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
-    assert.ok(stage1Guide.includes("English") && !stage1Guide.includes("in the user's language"));
-    assert.ok(stage1Guide.includes("vibepack --init") && stage1Guide.includes("signoff --stage 1"));
-    assert.ok(stage1Guide.includes("local image or screenshot") && stage1Guide.includes("public website URL"));
-    assert.ok(stage1Guide.includes("Theme Mode (Optional)") && stage1Guide.includes("Light + Dark + System"));
-    assert.ok(stage1Guide.includes("design-consultation-guide.md") && stage1Guide.includes("UI Component Library & Icon Set"));
+    const stage1ADoc = readFileSync(join(SKILL_DIR, "references", "stage-1a-discovery.md"), "utf8");
+    const stage1CDoc = readFileSync(join(SKILL_DIR, "references", "stage-1c-design.md"), "utf8");
+    const stage1DDoc = readFileSync(join(SKILL_DIR, "references", "stage-1d-backlog.md"), "utf8");
+    assert.ok(stage1ADoc.includes("English") && !stage1ADoc.includes("in the user's language"));
+    assert.ok(stage1DDoc.includes("vibepack --init") && stage1DDoc.includes("signoff --stage 1"));
+    assert.ok(stage1CDoc.includes("local image or screenshot") && stage1CDoc.includes("public website URL"));
+    assert.ok(stage1CDoc.includes("Theme Mode (Optional)") && stage1CDoc.includes("Light + Dark + System"));
+    assert.ok(stage1CDoc.includes("design-consultation-guide.md") && stage1CDoc.includes("UI Component Library & Icon Set"));
     const designTplDoc = readFileSync(join(SKILL_DIR, "resources", "design-md-template.md"), "utf8");
     assert.ok(designTplDoc.includes("Theme Mode (Optional)") && designTplDoc.includes("never copied 1:1") && designTplDoc.includes("UI Library & Icon Set"));
     const designConsultDoc = readFileSync(join(SKILL_DIR, "resources", "design-consultation-guide.md"), "utf8");
@@ -2474,10 +2478,11 @@ test("v2.0.1: Fence/git-env/anchor audits, reviewer-owned RQ-01..RQ-06 enforceme
     assert.ok(govMd.includes("Owner: human-reviewer") && govMd.includes("Reviewer: Budi Santoso"));
 
     // 5. Stage 1 Discovery compliance, web conversion, multi-harness fallback & quick-default shortcut
-    const stage1Guide = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
-    assert.ok(!stage1Guide.includes("in the user's language"));
-    assert.ok(stage1Guide.includes("UU PDP") && stage1Guide.includes("GDPR") && stage1Guide.includes("PCI-DSS"));
-    assert.ok(stage1Guide.includes("default untuk sisanya") && stage1Guide.includes("AskUserQuestion"));
+    const stage1HubDoc = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
+    const stage1DiscDoc = readFileSync(join(SKILL_DIR, "references", "stage-1a-discovery.md"), "utf8");
+    assert.ok(!stage1DiscDoc.includes("in the user's language"));
+    assert.ok(stage1DiscDoc.includes("UU PDP") && stage1DiscDoc.includes("GDPR") && stage1DiscDoc.includes("PCI-DSS"));
+    assert.ok(stage1HubDoc.includes("default untuk sisanya") && stage1HubDoc.includes("AskUserQuestion"));
 
     // 6. Audit fix checks: 7 specialist roles help text, watch governance/specs coverage, and Antigravity plugin Supermemory detection
     const cliHelp = runStudio(dir, ["--help"]);

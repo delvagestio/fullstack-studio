@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/delvagestio/fullstack-studio/releases/tag/v2.0.4"><img src="https://img.shields.io/badge/version-2.0.4-ff6d5a" alt="Version 2.0.4"></a>
+  <a href="https://github.com/delvagestio/fullstack-studio/releases/tag/v2.0.5"><img src="https://img.shields.io/badge/version-2.0.5-ff6d5a" alt="Version 2.0.5"></a>
   <a href="https://github.com/delvagestio/fullstack-studio/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-passing-brightgreen" alt="CI status"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=nodedotjs&logoColor=white" alt="Node.js 18 or newer">
   <img src="https://img.shields.io/badge/license-MIT-f0c000" alt="MIT license">
@@ -68,7 +68,7 @@ Supports both **new projects** (`--mode new`) and **existing repositories** (`--
 
 | Stage | What happens | Reference Guide |
 | --- | --- | --- |
-| **1. Planning** | Code scan (existing repos), 7-chapter PRD, tech stack, ERD, ADRs, backlog, `DESIGN.md`, Gate 2A | [stage-1-planning.md](./skills/fullstack-studio/references/stage-1-planning.md) |
+| **1. Planning** | Code scan (existing repos), 7-chapter PRD, tech stack, ERD, ADRs, backlog, `DESIGN.md`, Gate 2A | [stage-1-planning.md](./skills/fullstack-studio/references/stage-1-planning.md) ([1A](./skills/fullstack-studio/references/stage-1a-discovery.md) · [1B](./skills/fullstack-studio/references/stage-1b-architecture.md) · [1C](./skills/fullstack-studio/references/stage-1c-design.md) · [1D](./skills/fullstack-studio/references/stage-1d-backlog.md)) |
 | **2. Frontend** | `DESIGN.md` to Google Stitch prototypes (2A), then UI implementation with mock data (2B) | [stage-2-frontend.md](./skills/fullstack-studio/references/stage-2-frontend.md) |
 | **3. Backend** | Schema, migrations, API endpoints, authentication guardrails, early CI | [stage-3-backend.md](./skills/fullstack-studio/references/stage-3-backend.md) |
 | **4. Integration** | Wire UI to real backend endpoints and remove temporary mock data | [stage-4-integration.md](./skills/fullstack-studio/references/stage-4-integration.md) |
@@ -350,6 +350,7 @@ Run from the target project root: `node <plugin>/skills/fullstack-studio/scripts
 | --- | --- |
 | `init --name "App" [--profile standard\|enterprise]` | Create `.studio/` (`--profile enterprise` adds `docs/specs/`, Scope Contract & checklists; add `--protect-existing` on existing repos) |
 | `prd` / `design` / `techstack` / `erd` / `adr` | Inspect, auto-detect, mutate, check, or export PRD, `DESIGN.md`, 7-layer stack, ERD/SQL DDL, and ADRs |
+| `backlog import --file <json>` / `check --stage 1` | Atomically import Epics/Stories/Sub-tasks in 1 call; run all Stage 1 checks + Gate 2A + board sync in 1 call (add `--compact` on any command to save tokens) |
 | `epic add` / `story add` / `subtask add` | Create Epics, User Stories, and Sub-tasks atomically with optional `--reqs`, `--test-refs`, `--verification-plan`, and `--technical-only` |
 | `link <ref> [--reqs ...] [--test-refs ...]` | Attach explicit requirement IDs, test references, evidence references, or files to an existing Sub-task |
 | `scope` / `cr [add\|approve\|reject\|list]` | Protect read-only paths and manage non-destructive Change Requests (`CR-xx`) |

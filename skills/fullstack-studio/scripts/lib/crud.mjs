@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   ERD_JSON_FILE,
   failExit,
@@ -246,6 +247,252 @@ export function cmdTask(paths, subcmd, flags, helpers) {
 }
 
 export const cmdSubtask = cmdTask;
+
+function normalizeStringList(val, pipeMode = false) {
+  if (Array.isArray(val)) {
+    return val.map((v) => String(v ?? "").trim()).filter(Boolean);
+  }
+  if (typeof val === "string") {
+    return pipeMode ? parsePipeList(val) : parseListFlag(val);
+  }
+  return [];
+}
+
+/**
+ * CLI handler for `studio.mjs backlog import --file <path.json> [--stdin] [--skip-existing] [--compact] [--json]`.
+ * Atomically imports multiple Epics (with nested Stories) and Sub-tasks in a single locked write.
+ */
+export function cmdBacklog(paths, subcmd, flags, helpers) {
+  if (subcmd !== "import") {
+    failExit('Usage: studio.mjs backlog import (--file <path.json> | --stdin) [--skip-existing] [--compact] [--json]');
+  }
+  let rawJson = "";
+  if (flags.stdin) {
+    try {
+      rawJson = readFileSync(0, "utf8");
+    } catch (err) {
+      failExit(`Failed to read backlog JSON from stdin: ${err?.message || err}`);
+    }
+  } else if (typeof flags.file === "string" && flags.file.trim()) {
+    const filePath = resolve(paths.root, flags.file.trim());
+    if (!existsSync(filePath)) {
+      failExit(`Backlog JSON file not found: ${filePath}`);
+    }
+    rawJson = readFileSync(filePath, "utf8");
+  } else {
+    failExit('Provide --file <path.json> or --stdin for backlog import.');
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(rawJson);
+  } catch (err) {
+    failExit(`Invalid backlog JSON: ${err?.message || err}`);
+  }
+  if (!payload || typeof payload !== "object") {
+    failExit("Backlog JSON root must be an object with optional epics[] and subtasks[] arrays.");
+  }
+
+  const epicsInput = Array.isArray(payload.epics)
+    ? payload.epics
+    : Array.isArray(payload.features)
+      ? payload.features
+      : [];
+  const subtasksInput = Array.isArray(payload.subtasks)
+    ? payload.subtasks
+    : Array.isArray(payload.tasks)
+      ? payload.tasks
+      : [];
+  const skipExisting = Boolean(flags["skip-existing"]);
+  const lock = helpers.withTasksLock || withTasksLock;
+
+  const summary = lock(paths, () => {
+    const data = helpers.readTasks(paths);
+    if (!Array.isArray(data.features)) data.features = [];
+    if (!Array.isArray(data.tasks)) data.tasks = [];
+
+    let epicsAdded = 0;
+    let storiesAdded = 0;
+    let subtasksAdded = 0;
+    let skipped = 0;
+
+    for (const rawEpic of epicsInput) {
+      if (!rawEpic || typeof rawEpic !== "object") continue;
+      const id = typeof rawEpic.id === "string" ? rawEpic.id.trim() : "";
+      const name = typeof rawEpic.name === "string" ? rawEpic.name.trim() : "";
+      if (!id || !name) {
+        failExit("Each epic in backlog JSON requires non-empty 'id' and 'name'.");
+      }
+      const existingEpic = data.features.find((f) => f.id === id);
+      if (existingEpic) {
+        if (skipExisting) {
+          skipped++;
+          continue;
+        }
+        failExit(`Epic '${id}' already exists in ${paths.dirName}/tasks.json (pass --skip-existing to skip duplicates).`);
+      }
+
+      const phase = Math.max(1, Number.parseInt(String(rawEpic.milestone ?? rawEpic.phase ?? 1), 10) || 1);
+      const desc = typeof rawEpic.description === "string" && rawEpic.description.trim()
+        ? rawEpic.description.trim()
+        : (typeof rawEpic.desc === "string" && rawEpic.desc.trim() ? rawEpic.desc.trim() : "");
+      const rawStories = Array.isArray(rawEpic.stories)
+        ? rawEpic.stories
+        : normalizeStringList(rawEpic.stories ?? rawEpic.subFeatures, true);
+
+      const stories = [];
+      const subFeatures = [];
+      for (let i = 0; i < rawStories.length; i++) {
+        const s = rawStories[i];
+        if (typeof s === "string" && s.trim()) {
+          const title = s.trim();
+          stories.push({
+            id: `${id}-story-${i + 1}`,
+            title,
+            userStory: title,
+            acceptanceCriteria: [`${title} behavior verified by automated tests`],
+          });
+          subFeatures.push(title);
+          storiesAdded++;
+        } else if (s && typeof s === "object" && typeof s.title === "string" && s.title.trim()) {
+          const title = s.title.trim();
+          const slug = String(s.id || title)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 48) || `${id}-story-${i + 1}`;
+          const asRole = typeof s.as === "string" ? s.as.trim() : "";
+          const wantAction = typeof s.want === "string" ? s.want.trim() : "";
+          const soBenefit = typeof s.so === "string" ? s.so.trim() : "";
+          const userStory = typeof s.userStory === "string" && s.userStory.trim()
+            ? s.userStory.trim()
+            : typeof s.statement === "string" && s.statement.trim()
+              ? s.statement.trim()
+              : (asRole || wantAction || soBenefit)
+                ? `As a ${asRole || "user"}, I want ${wantAction || title}, so that ${soBenefit || "the goal is achieved"}.`
+                : title;
+          const ac = normalizeStringList(s.ac ?? s.acceptanceCriteria, true);
+          const reqs = normalizeStringList(s.reqs ?? s.requirementIds, false).map((r) => r.toUpperCase());
+          stories.push({
+            id: slug,
+            title,
+            userStory,
+            acceptanceCriteria: ac.length > 0 ? ac : [`${title} behavior verified by automated tests`],
+            ...(reqs.length > 0 ? { requirementIds: reqs } : {}),
+          });
+          subFeatures.push(title);
+          storiesAdded++;
+        }
+      }
+
+      data.features.push({
+        id,
+        name,
+        phase,
+        ...(desc ? { description: desc } : {}),
+        subFeatures,
+        stories,
+      });
+      epicsAdded++;
+    }
+
+    for (const rawTask of subtasksInput) {
+      if (!rawTask || typeof rawTask !== "object") continue;
+      const ref = typeof rawTask.ref === "string" ? rawTask.ref.trim() : "";
+      const title = typeof rawTask.title === "string" ? rawTask.title.trim() : "";
+      if (!ref || !title) {
+        failExit("Each subtask in backlog JSON requires non-empty 'ref' and 'title'.");
+      }
+      const inferredFeature = ref.includes("/") ? ref.split("/")[0].trim() : "";
+      const featureId = typeof rawTask.epic === "string" && rawTask.epic.trim()
+        ? rawTask.epic.trim()
+        : typeof rawTask.feature === "string" && rawTask.feature.trim()
+          ? rawTask.feature.trim()
+          : inferredFeature;
+      const featureObj = data.features.find((f) => f.id === featureId);
+      if (!featureObj) {
+        failExit(`Epic '${featureId || "(missing)"}' does not exist for subtask '${ref}'.`);
+      }
+      if (data.tasks.some((t) => t.ref === ref)) {
+        if (skipExisting) {
+          skipped++;
+          continue;
+        }
+        failExit(`Sub-task '${ref}' already exists in ${paths.dirName}/tasks.json (pass --skip-existing to skip duplicates).`);
+      }
+
+      const layer = typeof rawTask.layer === "string" && rawTask.layer.trim()
+        ? rawTask.layer.trim().toLowerCase()
+        : "frontend";
+      if (!LAYER_ORDER.includes(layer)) {
+        failExit(`Invalid layer '${layer}' on subtask '${ref}'. Allowed: ${LAYER_ORDER.join(", ")}`);
+      }
+      const rawKind = typeof rawTask.kind === "string" ? rawTask.kind.trim().toLowerCase() : "feature";
+      const kind = rawKind === "revision" ? "revision" : rawKind === "foundation" ? "foundation" : "feature";
+      const phase = Math.max(1, Number.parseInt(String(rawTask.milestone ?? rawTask.phase ?? featureObj.phase ?? 1), 10) || 1);
+      const siblings = data.tasks.filter((t) => (t.phase ?? 1) === phase && t.layer === layer && t.feature === featureId);
+      const maxPos = siblings.reduce((m, t) => Math.max(m, Number(t.position) || 0), 0);
+      const position = Number.isInteger(Number(rawTask.position)) && Number(rawTask.position) > 0
+        ? Number(rawTask.position)
+        : maxPos + 1;
+
+      const files = normalizeStringList(rawTask.files, false);
+      const dependsOn = normalizeStringList(rawTask.deps ?? rawTask.dependsOn, false);
+      const ac = normalizeStringList(rawTask.ac ?? rawTask.acceptanceCriteria, true);
+      const requirementIds = normalizeStringList(rawTask.reqs ?? rawTask.requirementIds, false).map((r) => r.toUpperCase());
+      const testRefs = normalizeStringList(rawTask.testRefs ?? rawTask.tests, false);
+      const evidenceRefs = normalizeStringList(rawTask.evidenceRefs, false);
+      const role = typeof rawTask.role === "string" && rawTask.role.trim() ? normalizeRoleId(rawTask.role.trim()) : undefined;
+      const story = typeof rawTask.story === "string" && rawTask.story.trim() ? rawTask.story.trim() : undefined;
+      const desc = typeof rawTask.description === "string" && rawTask.description.trim()
+        ? rawTask.description.trim()
+        : (typeof rawTask.desc === "string" && rawTask.desc.trim() ? rawTask.desc.trim() : "");
+
+      data.tasks.push({
+        ref,
+        title,
+        ...(desc ? { description: desc } : {}),
+        feature: featureId,
+        ...(story ? { story } : {}),
+        phase,
+        layer,
+        kind,
+        position,
+        status: "todo",
+        ...(role ? { role } : {}),
+        ...(rawTask.exclusive ? { exclusive: true } : {}),
+        ...(rawTask.technicalOnly ? { technicalOnly: true } : {}),
+        ...(files.length > 0 ? { files } : {}),
+        ...(dependsOn.length > 0 ? { dependsOn } : {}),
+        ...(requirementIds.length > 0 ? { requirementIds } : {}),
+        ...(testRefs.length > 0 ? { testRefs } : {}),
+        ...(evidenceRefs.length > 0 ? { evidenceRefs } : {}),
+        acceptanceCriteria: ac.length > 0 ? ac : ["Verify implemented behavior and automated tests"],
+        log: [],
+      });
+      subtasksAdded++;
+    }
+
+    helpers.saveTasks(paths, data);
+    return {
+      epicsAdded,
+      storiesAdded,
+      subtasksAdded,
+      skipped,
+      totalEpics: data.features.length,
+      totalSubtasks: data.tasks.length,
+    };
+  });
+
+  if (flags.json) {
+    console.log(JSON.stringify({ ok: true, ...summary }, null, 2));
+    return;
+  }
+  printVisualCard("BACKLOG IMPORTED", `+${summary.epicsAdded} epic(s), +${summary.storiesAdded} story(ies), +${summary.subtasksAdded} sub-task(s)`, [
+    `Totals  : ${summary.totalEpics} epics, ${summary.totalSubtasks} sub-tasks`,
+    ...(summary.skipped > 0 ? [`Skipped : ${summary.skipped} existing item(s)`] : []),
+  ]);
+}
 
 function mergeUniqueStrings(existing = [], additions = [], upper = false) {
   const out = [...(Array.isArray(existing) ? existing : [])];

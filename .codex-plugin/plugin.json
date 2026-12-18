@@ -1,6 +1,6 @@
 {
   "name": "fullstack-studio",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "100% local, offline six-stage fullstack engineering workflow with enterprise specification suite, Scope Guard & CR-xx, consistency/convergence audits, security & web launch checklists, Post-Deploy Gate, offline handoffs, interactive Roadmap/Tech Stack/ERD/Kanban/Stitch board, and real-time SSE watch.",
   "author": {
     "name": "delvagestio",

@@ -26,6 +26,7 @@ import {
   renderProgressBar,
   RESOURCES_DIR,
   ROADMAP_FILE,
+  setCompactMode,
   SKIP_DIRS,
   SKIP_EXACT_NAMES,
   SKIP_EXTS,
@@ -40,11 +41,11 @@ import {
 import { cmdAdr, loadAdrDocs } from "./lib/adr.mjs";
 import { auditConsistency, auditConverge, cmdAudit } from "./lib/audit.mjs";
 import { cmdContext } from "./lib/context-pack.mjs";
-import { cmdEpic, cmdFeature, cmdLink, cmdStory, cmdSubtask, cmdTask, cmdErdMutate } from "./lib/crud.mjs";
+import { cmdBacklog, cmdEpic, cmdFeature, cmdLink, cmdStory, cmdSubtask, cmdTask, cmdErdMutate } from "./lib/crud.mjs";
 import { cmdDesign, auditDesignMd, findDesignMdPath } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
-import { cmdGate } from "./lib/gate.mjs";
+import { cmdGate, evaluateStageGates } from "./lib/gate.mjs";
 import {
   AI_SELF_APPROVAL_NAMES,
   cmdChecklist,
@@ -2336,6 +2337,10 @@ Commands:
   erd [--detect | --sync | --check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
   erd set-engine|add-table|add-relation ...
                                     Detect Prisma/Drizzle/SQL, validate/export DDL, or mutate erd.json safely
+  backlog import (--file <path.json> | --stdin) [--skip-existing] [--compact] [--json]
+                                    Atomically import multiple Epics, Stories, and Sub-tasks in 1 call
+  check [--stage 1] [--strict] [--no-sync] [--skip-ui] [--compact] [--json]
+                                    Run all Stage 1 artifact checks + Gate 2A and sync Roadmap/board in 1 call
   epic add --id <id> --name "<Name>" [--milestone <n>] [--stories "a,b"]
   story add --epic <id> --title "<Title>" [--as "<role>"] [--want "<action>"] [--so "<benefit>"] [--ac "c1|c2"] [--reqs "FR-1"]
   subtask add --ref <epic/slug> --title "<Title>" [--layer <layer>] [--kind feature|revision|foundation] [--files "a,b"] [--reqs "FR-1"] [--test-refs "..."] [--verification-plan "..."] [--technical-only]
@@ -2375,12 +2380,62 @@ Commands:
         [--stitch-target antigravity|cursor|claude|codex] [--use-env-ref]
         [--with-antislop] [--remove] [--hooks-file <path>] [--json]
                                     Configure SessionStart hook, Stitch MCP, or anti-slop skills
+
+Global Options:
+  --compact                         Print compact 1-line CLI output without ASCII borders (or FULLSTACK_STUDIO_COMPACT=1)
 `);
+}
+
+function cmdCheck(paths, flags) {
+  const stage = String(flags.stage || "1").trim().toLowerCase();
+  if (stage !== "1" && stage !== "2a") {
+    failExit(`Unsupported --stage '${stage}' for check. Use --stage 1 (or use: studio.mjs gate --stage <id>).`);
+  }
+  const data = readTasks(paths);
+  const validateErrors = validateData(data);
+  const extras = loadWorkspaceExtras(paths, data);
+  const gateSummary = evaluateStageGates(paths, data, extras, validateErrors, {
+    skipUi: Boolean(flags["skip-ui"]),
+  });
+  if (!flags["no-sync"]) {
+    writeAllOutputs(paths, data, extras);
+  }
+  const gate2a = gateSummary.gates.find((g) => g.id === "2a") || { ready: false, passedCount: 0, totalCount: 0, blockers: [], advisory: [] };
+  const checks = {
+    prd: { ready: Boolean(extras.prdCheck?.ready), score: extras.prdCheck?.score ?? 0 },
+    erd: { ready: (extras.erdCheck?.errors || []).length === 0, errors: (extras.erdCheck?.errors || []).length, warnings: (extras.erdCheck?.warnings || []).length },
+    design: { skipped: !gateSummary.needsUiDesign, ready: !gateSummary.needsUiDesign || Boolean(extras.designCheck?.ready), score: extras.designCheck?.score ?? 0 },
+    consistency: { ready: Boolean(extras.consistencyAudit?.ok), blockers: (extras.consistencyAudit?.criticalBlockers || []).length },
+    validate: { ready: validateErrors.length === 0, errors: validateErrors.length },
+    specs: { skipped: gateSummary.docProfile !== "enterprise", ready: gateSummary.docProfile !== "enterprise" || Boolean(extras.specsAudit?.ready) },
+    vibepack: { skipped: gateSummary.docProfile !== "enterprise", ready: gateSummary.docProfile !== "enterprise" || Boolean(extras.vibePackCheck?.ready) },
+  };
+  const ok = Boolean(gate2a.ready);
+
+  if (flags.json) {
+    console.log(JSON.stringify({ ok, stage: "1", profile: gateSummary.docProfile, synced: !flags["no-sync"], checks, gate2a }, null, 2));
+  } else {
+    const summaryLine = [
+      `PRD ${checks.prd.score}/100`,
+      `ERD ${checks.erd.ready ? "OK" : `${checks.erd.errors} err`}`,
+      checks.design.skipped ? "DESIGN skip" : `DESIGN ${checks.design.score}/100`,
+      `Consistency ${checks.consistency.ready ? "OK" : `${checks.consistency.blockers} blk`}`,
+      `Gate2A ${gate2a.passedCount}/${gate2a.totalCount}`,
+    ].join(", ");
+    printVisualCard(ok ? "STAGE 1 READY" : "STAGE 1 INCOMPLETE", summaryLine, [
+      ...(gate2a.blockers.length > 0 ? gate2a.blockers.map((b) => `Blocker: ${b}`) : ["Status : All Stage 1 checks passed and board synced"]),
+    ]);
+  }
+
+  if (flags.strict && !ok) {
+    process.exit(1);
+  }
 }
 
 async function main() {
   const [, , cmd, ...rest] = process.argv;
   const { positional, flags } = parseFlags(rest);
+  setCompactMode(Boolean(flags.compact) || process.env.FULLSTACK_STUDIO_COMPACT === "1");
   const paths = getPaths(typeof flags.cwd === "string" ? flags.cwd : process.cwd(), cmd === "init");
 
   switch (cmd) {
@@ -2416,6 +2471,12 @@ async function main() {
           onChanged: () => syncBoardIfTasksExist(paths),
         });
       }
+      break;
+    case "backlog":
+      cmdBacklog(paths, positional[0] || "", flags, { readTasks, saveTasks, withTasksLock });
+      break;
+    case "check":
+      cmdCheck(paths, flags);
       break;
     case "epic":
       cmdEpic(paths, positional[0] || "", flags, { readTasks, saveTasks, withTasksLock });

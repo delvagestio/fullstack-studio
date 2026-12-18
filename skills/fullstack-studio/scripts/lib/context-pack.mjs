@@ -12,37 +12,81 @@ function sanitizeContextFilename(ref) {
     .toLowerCase() || "context";
 }
 
-function extractPrdExcerpt(prdMarkdown, keywords, maxChars = 2400) {
+function extractPrdExcerpt(prdMarkdown, keywords, layer = "", maxChars = 1800) {
   const clean = String(prdMarkdown || "").trim();
   if (!clean) return "_No PRD.md found yet._";
 
   const sections = clean.split(/(?=^##\s+)/m).filter((s) => s.trim());
   const kwLower = keywords.map((k) => String(k || "").toLowerCase()).filter((k) => k.length >= 3);
-  const matched = [];
+  const normLayer = String(layer || "").toLowerCase();
+  const isUiLayer = normLayer === "frontend" || normLayer === "prototype";
+  const isBackendLayer = normLayer === "backend" || normLayer === "integration";
+
+  const priority = [];
+  const secondary = [];
   for (const sec of sections) {
     const firstLine = sec.split(/\r?\n/)[0] || "";
     const low = sec.toLowerCase();
-    const isCoreScope = /^##\s*(?:[1346]\.\s*)?(?:executive|scope|functional|technical\s+architecture|architecture)/i.test(firstLine);
+    const isScope = /^##\s*(?:3\.\s*)?.*(?:scope|non-goals|assumptions)/i.test(firstLine);
+    const isFunctional = /^##\s*(?:4\.\s*)?.*(?:functional|requirements|flows)/i.test(firstLine);
+    const isDesign = /^##\s*(?:5\.\s*)?.*(?:design|ux|interface)/i.test(firstLine);
+    const isTech = /^##\s*(?:6\.\s*)?.*(?:technical|architecture|nfr|non-functional)/i.test(firstLine);
     const hitsKeyword = kwLower.some((k) => low.includes(k));
-    if (isCoreScope || hitsKeyword) {
-      matched.push(sec.trim());
+
+    if (isScope) {
+      priority.push(sec.trim());
+    } else if (isUiLayer) {
+      if (isDesign || isFunctional) {
+        priority.push(sec.trim());
+      } else if (hitsKeyword) {
+        secondary.push(sec.trim());
+      }
+    } else if (isBackendLayer) {
+      if (isTech) {
+        priority.push(sec.trim());
+      } else if (hitsKeyword && !isDesign) {
+        secondary.push(sec.trim());
+      }
+    } else {
+      if (isFunctional || isTech) {
+        priority.push(sec.trim());
+      } else if (hitsKeyword) {
+        secondary.push(sec.trim());
+      }
     }
   }
+  const matched = [...priority, ...secondary];
   const source = matched.length > 0 ? matched.join("\n\n") : clean;
   if (source.length <= maxChars) return source;
   return `${source.slice(0, maxChars).trimEnd()}\n\n...[truncated for fresh-session token hygiene]`;
 }
 
-function selectRelatedTables(erdData, keywords) {
+function selectRelatedTables(erdData, keywords, allowFallback = true) {
   const tables = Array.isArray(erdData?.tables) ? erdData.tables : [];
   if (tables.length === 0) return [];
-  if (tables.length <= 5) return tables;
+  if (allowFallback && tables.length <= 5) return tables;
   const kwLower = keywords.map((k) => String(k || "").toLowerCase()).filter((k) => k.length >= 3);
   const picked = tables.filter((t) => {
     const hay = `${t.name || ""} ${t.comment || ""} ${(t.columns || []).map((c) => c.name).join(" ")}`.toLowerCase();
     return kwLower.some((k) => hay.includes(k));
   });
-  return picked.length > 0 ? picked : tables.slice(0, 5);
+  if (picked.length > 0) return picked;
+  return allowFallback ? tables.slice(0, 5) : [];
+}
+
+function selectRelevantAdrs(adrs, keywords, maxCount = 5) {
+  if (!Array.isArray(adrs) || adrs.length === 0) return [];
+  if (adrs.length <= maxCount) return adrs;
+  const kwLower = keywords.map((k) => String(k || "").toLowerCase()).filter((k) => k.length >= 3);
+  const matched = [];
+  const rest = [];
+  for (const r of adrs) {
+    const hay = `${r.id || ""} ${r.title || ""} ${r.decisionSummary || ""}`.toLowerCase();
+    if (kwLower.some((k) => hay.includes(k))) matched.push(r);
+    else rest.push(r);
+  }
+  const combined = [...matched, ...rest.slice(-Math.max(0, maxCount - matched.length))];
+  return combined.slice(0, maxCount);
 }
 
 /**
@@ -132,29 +176,34 @@ export function buildContextPack(paths, data, extras, targetRef) {
   }
   lines.push("");
 
-  const relatedTables = selectRelatedTables(extras?.erdData, keywords);
+  const taskLayer = String(task?.layer || "").toLowerCase();
   lines.push("## 3. Related Data Model (ERD)");
-  if (relatedTables.length === 0) {
-    lines.push("_No ERD tables defined yet._");
+  if (taskLayer === "prototype") {
+    lines.push("_Skipped for prototype layer (UI-only)._");
   } else {
-    lines.push(`Engine: **${extras?.erdData?.engine || "Unspecified"}**`);
-    lines.push("");
-    for (const t of relatedTables) {
-      const cols = (t.columns || [])
-        .slice(0, 12)
-        .map((c) => `${c.name}:${c.type}${c.pk ? "(PK)" : c.fk ? `(FK->${c.fk})` : ""}`)
-        .join(", ");
-      lines.push(`- **${t.name}**: ${cols || "no columns"}`);
+    const relatedTables = selectRelatedTables(extras?.erdData, keywords, taskLayer !== "frontend");
+    if (relatedTables.length === 0) {
+      lines.push(taskLayer === "frontend" ? "_Skipped for frontend layer (use API contract/mocks)._" : "_No ERD tables defined yet._");
+    } else {
+      lines.push(`Engine: **${extras?.erdData?.engine || "Unspecified"}**`);
+      lines.push("");
+      for (const t of relatedTables) {
+        const cols = (t.columns || [])
+          .slice(0, 12)
+          .map((c) => `${c.name}:${c.type}${c.pk ? "(PK)" : c.fk ? `(FK->${c.fk})` : ""}`)
+          .join(", ");
+        lines.push(`- **${t.name}**: ${cols || "no columns"}`);
+      }
     }
   }
   lines.push("");
 
-  const adrs = Array.isArray(extras?.adrDocs?.records) ? extras.adrDocs.records : [];
+  const adrs = selectRelevantAdrs(extras?.adrDocs?.records, keywords, 5);
   lines.push("## 4. Accepted Architecture Decisions (ADR)");
   if (adrs.length === 0) {
     lines.push("_No ADRs recorded yet._");
   } else {
-    for (const r of adrs.slice(0, 8)) {
+    for (const r of adrs) {
       lines.push(`- **${r.id} (${r.status}):** ${r.title}${r.decisionSummary ? ` — ${r.decisionSummary}` : ""}`);
     }
   }
@@ -194,7 +243,7 @@ export function buildContextPack(paths, data, extras, targetRef) {
   }
 
   lines.push(`## ${nextSecNum}. Relevant PRD Excerpt`);
-  lines.push(extractPrdExcerpt(extras?.prdMarkdown, keywords));
+  lines.push(extractPrdExcerpt(extras?.prdMarkdown, keywords, taskLayer));
   lines.push("");
   nextSecNum++;
 

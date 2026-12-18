@@ -10,7 +10,7 @@ Run this stage after the frontend tech stack and Phase 1C anti-slop `DESIGN.md` 
 
 1. **Verify or scaffold `DESIGN.md` with Anti-Slop rules:**
    - If `DESIGN.md` was already created and verified in Phase 1C, re-run `node $STUDIO design --check --strict` to confirm it passes anti-slop checks with zero unresolved placeholders.
-   - If `DESIGN.md` does not exist yet, run the 4-cluster intensive design interview in `stage-1-planning.md` (Phase 1C) and confirm the Design Direction Summary with the user, run `node $STUDIO design --init`, fill all 8 sections following `miqdadbadjuber/anti-slop` (and optional `taste-design` if installed) or [resources/design-md-template.md](../resources/design-md-template.md), and verify with `node $STUDIO design --check --strict` before proceeding.
+   - If `DESIGN.md` does not exist yet, run the 4-cluster intensive design interview in `stage-1c-design.md` (Phase 1C) and confirm the Design Direction Summary with the user, run `node $STUDIO design --init`, fill all 8 sections following `miqdadbadjuber/anti-slop` (and optional `taste-design` if installed) or [resources/design-md-template.md](../resources/design-md-template.md), and verify with `node $STUDIO design --check --strict` before proceeding.
 2. **Option A — Google Stitch MCP Path (Online, User-Consented):**
    - Call the Stitch MCP tools directly (optionally guided by `stitch-ui-workflow` and `stitch-generate-design` if installed):
      - Select or create a Stitch project (`list_projects` / `create_project`).

@@ -328,7 +328,33 @@ export function renderProgressBar(done, total, width = 22) {
   return `[${"#".repeat(filled)}${".".repeat(width - filled)}] ${pct}% (${done}/${total})`;
 }
 
+let compactOutputMode = process.env.FULLSTACK_STUDIO_COMPACT === "1";
+
+export function setCompactMode(enabled) {
+  compactOutputMode = Boolean(enabled);
+}
+
+export function isCompactMode() {
+  return compactOutputMode;
+}
+
 export function printVisualCard(badge, title, details = []) {
+  if (compactOutputMode) {
+    const cleanDetails = (details || [])
+      .map((d) => String(d ?? "").replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+    if (cleanDetails.length === 0) {
+      console.log(`[${badge}] ${title}`);
+    } else if (cleanDetails.length <= 3) {
+      console.log(`[${badge}] ${title} | ${cleanDetails.join(" | ")}`);
+    } else {
+      console.log(`[${badge}] ${title}`);
+      for (const line of cleanDetails) {
+        console.log(`  - ${line}`);
+      }
+    }
+    return;
+  }
   const header = `[${badge}] ${title}`;
   const width = Math.min(92, Math.max(52, header.length + 4, ...details.map((d) => d.length + 4)));
   const border = "+-" + "-".repeat(width - 2) + "-+";

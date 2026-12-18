@@ -92,7 +92,6 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
     { ok: (erdCheck.errors || []).length === 0, message: `ERD has ${(erdCheck.errors || []).length} error(s) (run erd --check --strict)` },
     { ok: realAdrCount > 0, message: "At least 1 real Architecture Decision Record is required (run adr add, not only the default baseline template)" },
     { ok: hasTechstackLayers, message: "7-layer Architecture Map is empty (run techstack --sync after updating PRD Chapter 6)" },
-    { ok: Boolean(vibePackCheck.ready), message: `Vibe Pack docs (docs/feature-map.md, docs/prompt-guide.md, root AGENTS.md/GEMINI.md) incomplete${vibeTopIssue ? `: ${vibeTopIssue}` : " (run vibepack --init && vibepack --check --strict)"}` },
     { ok: validateErrors.length === 0, message: `tasks.json validation has ${validateErrors.length} error(s)` },
     { ok: features.length > 0 && tasks.length > 0, message: "At least 1 Epic and 1 Sub-task are required in tasks.json" },
     { ok: epicsMissingStories.length === 0, message: `${epicsMissingStories.length} Epic(s) with feature work lack User Stories (run story add)` },
@@ -104,6 +103,7 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   if (docProfile === "enterprise") {
     const scopeReady = Boolean(scopeData && Array.isArray(scopeData.inScope) && scopeData.inScope.length > 0 && Array.isArray(scopeData.forbiddenActions) && scopeData.forbiddenActions.length > 0);
     gate2aChecks.push(
+      { ok: Boolean(vibePackCheck.ready), message: `Vibe Pack docs (docs/feature-map.md, docs/prompt-guide.md, root AGENTS.md/GEMINI.md) incomplete${vibeTopIssue ? `: ${vibeTopIssue}` : " (run vibepack --init && vibepack --check --strict)"}` },
       { ok: scopeReady, message: "Enterprise profile requires Scope Contract (.studio/scope.json) with inScope[] and forbiddenActions[]" },
       { ok: Boolean(specsAudit.ready), message: `Enterprise specs check incomplete (${specsAudit.errors?.[0] || specsAudit.warnings?.[0] || "run specs --check --strict"})` },
       { ok: Boolean(govSummary?.requirementsQuality?.ready), message: `Requirements Quality checklist (RQ-01..RQ-06, reviewer-owned) incomplete (${govSummary ? `${govSummary.requirementsQuality.passed + govSummary.requirementsQuality.na}/${govSummary.requirementsQuality.total}` : "run checklist --init"})` },
@@ -116,6 +116,9 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
       });
     }
   } else {
+    if (!vibePackCheck.ready) {
+      gate2aAdvisory.push("Optional: run `studio.mjs vibepack --init` for Vibe Pack docs (docs/feature-map.md, docs/prompt-guide.md, root AGENTS.md/GEMINI.md).");
+    }
     if (!scopeData) {
       gate2aAdvisory.push("Optional: run `studio.mjs scope --init` to lock read-only paths and change requests (CR-xx).");
     }
