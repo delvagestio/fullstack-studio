@@ -79,14 +79,14 @@ Supports both **new projects** (`--mode new`) and **existing repositories** (`--
 
 Fullstack Studio renders a self-contained `.studio/board.html` dashboard and streams live updates via `studio.mjs watch --open`.
 
-### Live Board Navigation (v2.0.4)
+### Live Board Navigation (v2.0.5)
 
 - **Top Bar Canvas Views:** `Roadmap`, `Workflow`, `Architecture`, `ERD`, `Kanban`
 - **Right `Project Contents` Sidebar:** `Plan` -> `Documents` (`PRD`, `ADR Decisions`, `Codebase Wiki`, `DESIGN.md`, `Governance & Scope`, `Enterprise Specs`), `Database ERD`, `Design Pages`, `Architecture`, `Workflow`, `Roadmap`, `Kanban Sub-tasks`, and `Deploy`
 - **Governance & Verification Tabs (`Governance & Scope`):** Switch between `Verification & Traceability` (6-card separation matrix + Requirement Traceability Matrix), `Behavioral Reviews`, `Scope Contract & CR-xx`, `Checklists & Gates`, and `Session Handoffs`
 - **Kanban Card & Drawer Badges:** Explicitly distinguish `Tests Executed`, `Proof Reported`, `Tests Skipped (Risk)`, `Legacy Proof`, `Scope Violation` / `Scope Overridden`, `Undeclared Files`, and `Scope Unverifiable`
 
-> All screenshots below were captured from a synthetic `PulseOps SaaS` enterprise workspace running **Fullstack Studio v2.0.4**.
+> All screenshots below were captured from a synthetic `PulseOps SaaS` enterprise workspace running **Fullstack Studio v2.0.5**.
 
 <table>
   <tr>

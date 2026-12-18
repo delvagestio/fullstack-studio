@@ -305,3 +305,51 @@ test("v2.0.5 Layer-aware Context Pack filtering (prototype/frontend skip unrelat
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test("v2.0.5 Installer reads package.json version dynamically and syncs existing standalone skill", () => {
+  const pkgVersion = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")).version;
+  const installScript = join(REPO_ROOT, "scripts", "install.mjs");
+  const home = makeTempDir("studio-v205-install-home");
+  try {
+    // 1. Without pre-existing standalone skill, --agent antigravity skips universalSkillFallback
+    const dryNoSkill = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [installScript, "--dry-run", "--json", "--home", home, "--agent", "antigravity", "--no-antislop", "--no-stitch"],
+        { cwd: REPO_ROOT, encoding: "utf8" },
+      ),
+    );
+    assert.equal(dryNoSkill.version, pkgVersion, "Installer JSON version must match package.json");
+    assert.equal(dryNoSkill.universalSkillFallback, null);
+
+    // 2. When ~/.agents/skills/fullstack-studio already exists, --agent antigravity syncs it
+    const standaloneDir = join(home, ".agents", "skills", "fullstack-studio");
+    mkdirSync(standaloneDir, { recursive: true });
+    writeFileSync(join(standaloneDir, "SKILL.md"), "stale-skill-content\n", "utf8");
+
+    const dryWithSkill = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [installScript, "--dry-run", "--json", "--home", home, "--agent", "antigravity", "--no-antislop", "--no-stitch"],
+        { cwd: REPO_ROOT, encoding: "utf8" },
+      ),
+    );
+    assert.equal(dryWithSkill.version, pkgVersion);
+    assert.equal(dryWithSkill.universalSkillFallback?.status, "dry_run");
+
+    const realWithSkill = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [installScript, "--json", "--home", home, "--agent", "antigravity", "--no-antislop", "--no-stitch"],
+        { cwd: REPO_ROOT, encoding: "utf8" },
+      ),
+    );
+    assert.equal(realWithSkill.version, pkgVersion);
+    assert.equal(realWithSkill.universalSkillFallback?.status, "updated");
+    const syncedSkill = readFileSync(join(standaloneDir, "SKILL.md"), "utf8");
+    const repoSkill = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
+    assert.equal(syncedSkill, repoSkill, "Standalone SKILL.md must match repository SKILL.md after sync");
+  } finally {
+    rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

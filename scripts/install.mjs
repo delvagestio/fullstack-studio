@@ -13,6 +13,14 @@ import {
 
 const INSTALL_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(INSTALL_DIR, "..");
+const PKG_VERSION = (() => {
+  try {
+    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
+    return typeof pkg?.version === "string" && pkg.version.trim() ? pkg.version.trim() : "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+})();
 const VALID_AGENTS = ["antigravity", "claude", "codex", "cursor"];
 const COPY_SKIP_DIRS = new Set([".git", "node_modules", ".studio", ".kanban", ".stitch"]);
 
@@ -253,9 +261,9 @@ function main() {
 
   const installedAgents = targets.map((agent) => installForAgent(agent, home, dryRun));
   let universalSkillFallback = null;
-  if (fallbackUsed && !targets.includes("codex")) {
+  const universalDest = join(home, ".agents", "skills", "fullstack-studio");
+  if (!targets.includes("codex") && (fallbackUsed || existsSync(universalDest))) {
     const skillSrc = join(REPO_ROOT, "skills", "fullstack-studio");
-    const universalDest = join(home, ".agents", "skills", "fullstack-studio");
     universalSkillFallback = dryRun
       ? { status: "dry_run", path: universalDest }
       : copyTree(skillSrc, universalDest, false);
@@ -310,7 +318,7 @@ function main() {
 
   const postDeps = inspectDependencies({ home, cwd: home });
   const payload = {
-    version: "2.0.4",
+    version: PKG_VERSION,
     home,
     dryRun,
     targets,
@@ -332,7 +340,7 @@ function main() {
     `Stitch MCP : ${stitchResults.map((s) => s.target ? `${s.target}:${s.status}` : s.status).join(", ")}`,
     `Optional   : impeccable=${postDeps.optionalCompanions.impeccable.installed ? "OK" : "optional"}, Supermemory=${postDeps.optionalCompanions.supermemory.configured ? "OK" : "optional"}`,
   ];
-  printVisualCard("FULLSTACK STUDIO INSTALLED", `v2.0.4 -> ${home}`, cardLines);
+  printVisualCard("FULLSTACK STUDIO INSTALLED", `v${PKG_VERSION} -> ${home}`, cardLines);
 
   const actionNotes = [];
   for (const entry of installedAgents) {
