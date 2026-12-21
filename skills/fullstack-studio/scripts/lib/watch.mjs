@@ -328,10 +328,24 @@ export async function cmdWatch(paths, flags, callbacks) {
       (f) => !f || String(f).toLowerCase().endsWith(".md"),
       false,
     );
+    const codeExtRe = /\.(?:ts|tsx|js|jsx|mjs|cjs|vue|svelte|rs|py|go|php|dart|java|cs|graphql|gql|sql)$/i;
+    const codeSkipRe = /(?:^|[/\\])(?:node_modules|target|dist|build|\.next|\.git|\.studio|\.stitch|\.figcraft)(?:[/\\]|$)/i;
+    for (const dirName of ["src", "app", "pages", "backend", "frontend", "server", "api", "routes", "lib"]) {
+      attachWatch(
+        join(paths.root, dirName),
+        (f) => {
+          if (!f) return true;
+          const s = String(f);
+          if (codeSkipRe.test(s)) return false;
+          return codeExtRe.test(s);
+        },
+        true,
+      );
+    }
   };
 
   const WATCH_SOURCES = new Set([
-    "tasks.json", "erd.json", "techstack.json", "lessons.json", "notes.json",
+    "tasks.json", "erd.json", "techstack.json", "workflow.json", "lessons.json", "notes.json",
     "scope.json", "scope.md", "governance.json", "governance.md", "handoff.json", "handoff.md",
     "reviews.json", "reviews.md",
     "prd.md", "design.md", "blueprint.md", "feature-map.md",

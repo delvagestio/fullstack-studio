@@ -55,6 +55,6 @@ Run up to 4 concurrent subagents only for same `phase` + `layer`, zero unmet dep
 
 `$STUDIO`: Antigravity `~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs` · Claude/Codex/Cursor `$<HOST>_PLUGIN_ROOT/skills/fullstack-studio/scripts/studio.mjs` · standalone `~/.agents/skills/fullstack-studio/scripts/studio.mjs`. Run `node $STUDIO --help` for full flag lists.
 
-- **Plan:** `init`, `index`, `prd`, `design`, `erd`, `techstack`, `adr`, `vibepack`, `specs`
+- **Plan:** `init`, `index`, `prd`, `design`, `workflow`, `erd`, `techstack`, `adr`, `vibepack`, `specs`
 - **Build:** `backlog import`, `epic|story|subtask add`, `link`, `context`, `next`, `start`, `complete`, `fail`, `retry`
 - **Verify & Ops:** `check --stage 1|2a..6|post-deploy --strict`, `checklist --sync-from-specs`, `signoff`, `gate`, `audit`, `review`, `scope`, `cr`, `handoff`, `notes`, `lesson`, `watch --open|stop`, `board [--export-md]`, `status`, `doctor`, `setup`

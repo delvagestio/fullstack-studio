@@ -2,6 +2,14 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.11] - 2026-12-21
+
+### Added & Redesigned (Dual-Track Workflow + n8n & BPMN Canvas)
+- **Dual-Track Workflow (`lib/workflow.mjs`, `lib/common.mjs`, `studio.mjs`):** Split the Workflow tab into **Existing Flow (As-Is)** (`.studio/workflow.json`, prompted during Phase 1A for both new projects and existing repos adopting Fullstack Studio) and **App Flow** (live secret-safe code scan of UI pages, REST/GraphQL/upload endpoints, auth/validation gateways, backend services, database/ERD, and external integrations that updates automatically as code changes). Added `studio.mjs workflow [scan | set-existing | clear-existing]`.
+- **Live Code Reactivity (`lib/watch.mjs`):** Added `workflow.json` to `WATCH_SOURCES` and attached source-code watchers across top-level app directories (`src`, `app`, `pages`, `backend`, `frontend`, `server`, `api`, `routes`, `lib`) while ignoring build/secret folders.
+- **Authentic n8n + BPMN Visuals & Step-by-Step Animation (`render-studio-styles.mjs`, `render-studio-ui.mjs`):** Replaced idle marching-ants wires and infinite bouncing dots with calm dotted n8n canvas grid, hollow port sockets, orthogonal rounded smooth-step wires, elevated `#workflowLabelsSvg` non-clipping label overlay, authentic rotated **BPMN Diamond Gateways**, **BPMN Lanes** horizontal swimlane toggle, and single-pass emerald execution trace (`Run Flow`) honoring `prefers-reduced-motion`.
+- **Docs & Regression Tests:** Updated `stage-1a-discovery.md`, `stage-build.md`, `SKILL.md`, `README.md`, manifests (`2.0.11`), and added `tests/v2011-regressions.test.mjs`.
+
 ## [2.0.10] - 2026-12-21
 
 ### Added (FigCraft MCP Local Stage 2A/2B Design Option)

@@ -74,7 +74,7 @@ import { captureScopeBaseline, evaluateTaskScopeDiff, getGitState } from "./lib/
 import { evaluateReadiness, evaluateTraceability, extractRequirementsCatalog } from "./lib/traceability.mjs";
 import { cmdTechStack, detectTechStack } from "./lib/techstack.mjs";
 import { auditVibePack, cmdVibePack } from "./lib/vibepack.mjs";
-import { loadBlueprintWorkflow } from "./lib/workflow.mjs";
+import { cmdWorkflow, loadBlueprintWorkflow } from "./lib/workflow.mjs";
 import { cmdStop, cmdWatch, cmdWatchStatus } from "./lib/watch.mjs";
 import {
   buildWorkersSummary,
@@ -426,7 +426,7 @@ function loadWorkspaceExtras(paths, tasksData = null) {
   const designRevisions = Array.isArray(designRevisionsRaw?.entries) ? designRevisionsRaw.entries : [];
   const adrDocs = loadAdrDocs(paths);
   const vibePackCheck = auditVibePack(paths);
-  const workflowData = loadBlueprintWorkflow(paths, prdMarkdown);
+  const workflowData = loadBlueprintWorkflow(paths, prdMarkdown, erdData);
   const scopeData = loadScope(paths);
   const scopeMd = scopeData ? renderScopeMarkdown(paths, scopeData) : "";
   const governanceData = loadGovernance(paths);
@@ -2508,6 +2508,8 @@ Setup & Planning:
                                     Detect CSS/Tailwind/OKLCH tokens, set Stage 2A provider, or manage DESIGN.md
   techstack [--detect | --sync] [--json]
                                     Show, detect from code/PRD, or sync dynamic 7-layer Tech Stack topology
+  workflow [scan | set-existing (--steps "..." | --mermaid "..." | --file <path>) | clear-existing] [--title "..."] [--json]
+                                    Manage Existing Flow (As-Is) and live code-scanned Application Flow (.studio/workflow.json)
   erd [--detect | --sync | --check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
   erd set-engine|add-table|add-relation ...
                                     Detect Prisma/Drizzle/SQL, validate/export DDL, or mutate erd.json safely
@@ -2679,6 +2681,16 @@ async function main() {
       break;
     case "techstack":
       cmdTechStack(paths, flags, {
+        onChanged: () => syncBoardIfTasksExist(paths),
+      });
+      break;
+    case "workflow":
+      cmdWorkflow(paths, positional, flags, {
+        readPrd: () => {
+          const p = resolvePrdPath(paths);
+          return p ? readFileSync(p, "utf8").replace(/^\uFEFF/, "") : "";
+        },
+        readErd: () => readOptionalJson(paths.erdJson, null),
         onChanged: () => syncBoardIfTasksExist(paths),
       });
       break;

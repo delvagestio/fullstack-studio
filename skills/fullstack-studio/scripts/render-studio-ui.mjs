@@ -157,6 +157,7 @@ ${renderStudioStyles()}
           <div class="canvas-stage" id="workflowStage">
             <svg class="canvas-svg" id="workflowSvg" aria-hidden="true"></svg>
             <div class="flow-cols" id="wfCanvasCols"></div>
+            <svg class="canvas-svg canvas-svg-labels" id="workflowLabelsSvg" aria-hidden="true"></svg>
           </div>
           ${renderZoomControls("workflow", "Workflow canvas controls")}
         </div>
@@ -343,6 +344,20 @@ ${renderStudioStyles()}
     let selectedRoadmapStatus = "all";
     let selectedWorkflowNodeId = null;
     let activeWorkflowFlowIdx = 0;
+    let activeWorkflowTrack = (DATA.workflowData && DATA.workflowData.activeDefaultTrack) || "app";
+    let workflowCanvasStyle = "flow";
+    try {
+      const savedWfStyle = localStorage.getItem("fullstack-studio-wf-style::" + PROJECT_KEY);
+      if (savedWfStyle === "flow" || savedWfStyle === "bpmn") workflowCanvasStyle = savedWfStyle;
+      const savedWfTrack = localStorage.getItem("fullstack-studio-wf-track::" + PROJECT_KEY);
+      if (savedWfTrack === "app" || savedWfTrack === "existing") {
+        const wfInit = DATA.workflowData || {};
+        const hasSaved = savedWfTrack === "existing"
+          ? ((wfInit.existingFlows || []).length > 0)
+          : ((wfInit.appFlows || []).length > 0);
+        if (hasSaved) activeWorkflowTrack = savedWfTrack;
+      }
+    } catch {}
     let workflowSimRunning = false;
     let workflowSimTimer = 0;
     let workflowSimCol = -1;
@@ -1334,14 +1349,28 @@ ${renderStudioStyles()}
       return total;
     }
 
-    /* ---------------- WORKFLOW VIEW (NODE-GRAPH FLOWCHART FROM BLUEPRINT.MD) ---------------- */
+    /* ---------------- WORKFLOW VIEW (DUAL-TRACK: EXISTING AS-IS + LIVE CODE SCAN, FLOW GRAPH & BPMN) ---------------- */
+    function getActiveWorkflowList(wfData) {
+      const wf = wfData || {};
+      if (activeWorkflowTrack === "existing") {
+        return Array.isArray(wf.existingFlows) ? wf.existingFlows : [];
+      }
+      if (Array.isArray(wf.appFlows)) return wf.appFlows;
+      return Array.isArray(wf.flows) ? wf.flows : [];
+    }
+
     function countWorkflowMatches(wfData, q) {
       const clean = String(q || "").trim().toLowerCase();
-      if (!clean || !wfData || !Array.isArray(wfData.flows)) return 0;
+      if (!clean || !wfData) return 0;
+      const pools = [
+        ...(Array.isArray(wfData.existingFlows) ? wfData.existingFlows : []),
+        ...(Array.isArray(wfData.appFlows) ? wfData.appFlows : []),
+      ];
+      const list = pools.length ? pools : (Array.isArray(wfData.flows) ? wfData.flows : []);
       let total = 0;
-      for (const fl of wfData.flows) {
+      for (const fl of list) {
         for (const n of fl.nodes || []) {
-          if ((String(n.label || "") + " " + String(n.group || "") + " " + String(n.kind || "")).toLowerCase().includes(clean)) total++;
+          if ((String(n.label || "") + " " + String(n.group || "") + " " + String(n.kind || "") + " " + (n.files || []).join(" ")).toLowerCase().includes(clean)) total++;
         }
         for (const e of fl.edges || []) {
           if (String(e.label || "").toLowerCase().includes(clean)) total++;
@@ -1388,7 +1417,7 @@ ${renderStudioStyles()}
         return;
       }
       const wf = DATA.workflowData || { flows: [] };
-      const flows = Array.isArray(wf.flows) ? wf.flows : [];
+      const flows = getActiveWorkflowList(wf);
       const curFlow = flows[activeWorkflowFlowIdx] || flows[0];
       if (!curFlow || !(curFlow.nodes || []).length) return;
       const maxCol = Math.max(0, ...curFlow.nodes.map((n) => n.col || 0));
@@ -1407,19 +1436,46 @@ ${renderStudioStyles()}
           return;
         }
         renderWorkflowView();
-      }, 950);
+      }, 900);
+    }
+
+    function buildSmoothStepPath(x1, y1, x2, y2, back, dropY) {
+      if (back) {
+        const r = 10;
+        const dx = x2 >= x1 ? 1 : -1;
+        return "M " + x1 + " " + y1 +
+          " L " + x1 + " " + (dropY - r) +
+          " Q " + x1 + " " + dropY + " " + (x1 + dx * r) + " " + dropY +
+          " L " + (x2 - dx * r) + " " + dropY +
+          " Q " + x2 + " " + dropY + " " + x2 + " " + (dropY - r) +
+          " L " + x2 + " " + y2;
+      }
+      if (Math.abs(y2 - y1) < 6) {
+        return "M " + x1 + " " + y1 + " L " + x2 + " " + y2;
+      }
+      const midX = x1 + (x2 - x1) * 0.5;
+      const dirY = y2 > y1 ? 1 : -1;
+      const r = Math.min(12, Math.abs(y2 - y1) / 2, Math.abs(x2 - x1) / 3);
+      return "M " + x1 + " " + y1 +
+        " L " + (midX - r) + " " + y1 +
+        " Q " + midX + " " + y1 + " " + midX + " " + (y1 + dirY * r) +
+        " L " + midX + " " + (y2 - dirY * r) +
+        " Q " + midX + " " + y2 + " " + (midX + r) + " " + y2 +
+        " L " + x2 + " " + y2;
     }
 
     function drawWorkflowWires() {
       const svg = document.getElementById("workflowSvg");
+      const labelsSvg = document.getElementById("workflowLabelsSvg");
       const stage = document.getElementById("workflowStage");
       const wf = DATA.workflowData || { flows: [] };
-      const flows = Array.isArray(wf.flows) ? wf.flows : [];
+      const flows = getActiveWorkflowList(wf);
       const flow = flows[activeWorkflowFlowIdx] || flows[0];
       const st = canvasStates.workflow;
       const z = st ? st.zoom : 1;
       if (!svg || !stage || !flow || !(flow.edges || []).length) {
         if (svg) svg.innerHTML = "";
+        if (labelsSvg) labelsSvg.innerHTML = "";
         return;
       }
       const stageRect = stage.getBoundingClientRect();
@@ -1433,18 +1489,20 @@ ${renderStudioStyles()}
         const rn = node.getBoundingClientRect();
         const rIn = (pIn || node).getBoundingClientRect();
         const rOut = (pOut || node).getBoundingClientRect();
+        const anchorY = pIn ? (rIn.top + rIn.bottom) / 2 : (pOut ? (rOut.top + rOut.bottom) / 2 : (rn.top + rn.bottom) / 2);
         return {
           inX: ((pIn ? (rIn.left + rIn.right) / 2 : rn.left) - stageRect.left) * inv,
-          inY: ((rn.top + rn.bottom) / 2 - stageRect.top) * inv,
+          inY: (anchorY - stageRect.top) * inv,
           outX: ((pOut ? (rOut.left + rOut.right) / 2 : rn.right) - stageRect.left) * inv,
-          outY: ((rn.top + rn.bottom) / 2 - stageRect.top) * inv,
+          outY: (anchorY - stageRect.top) * inv,
           top: (rn.top - stageRect.top) * inv,
           bottom: (rn.bottom - stageRect.top) * inv,
           midX: ((rn.left + rn.right) / 2 - stageRect.left) * inv,
         };
       };
 
-      let html = "<defs>" + ensureSvgMarker("wfArrow", false) + ensureSvgMarker("wfArrowActive", true) + "</defs>";
+      let wireHtml = "<defs>" + ensureSvgMarker("wfArrow", false) + ensureSvgMarker("wfArrowActive", true) + "</defs>";
+      let labelHtml = "";
       (flow.edges || []).forEach((e, idx) => {
         const a = rectOf(e.from);
         const b = rectOf(e.to);
@@ -1454,8 +1512,9 @@ ${renderStudioStyles()}
         const srcCol = srcNode ? (srcNode.col || 0) : 0;
         const dstCol = dstNode ? (dstNode.col || 0) : 0;
         const isSelActive = selectedWorkflowNodeId && (e.from === selectedWorkflowNodeId || e.to === selectedWorkflowNodeId);
-        const isSimHot = workflowSimRunning && srcCol <= workflowSimCol && dstCol <= workflowSimCol + 1;
-        const active = Boolean(isSelActive || isSimHot);
+        const isStepHot = workflowSimRunning && dstCol === workflowSimCol && srcCol < workflowSimCol;
+        const isStepDone = workflowSimRunning && dstCol < workflowSimCol;
+        const active = Boolean(isSelActive || isStepHot || isStepDone);
         const dim = Boolean(selectedWorkflowNodeId && !isSelActive);
         const back = Boolean(e.isBackEdge || dstCol <= srcCol);
 
@@ -1473,8 +1532,8 @@ ${renderStudioStyles()}
           const y1 = a.bottom;
           const x2 = b.midX;
           const y2 = b.bottom + 3;
-          const drop = Math.max(y1, y2) + 46 + (idx % 3) * 14;
-          d = "M " + x1 + " " + y1 + " C " + x1 + " " + drop + ", " + x2 + " " + drop + ", " + x2 + " " + y2;
+          const drop = Math.max(y1, y2) + 38 + (idx % 3) * 14;
+          d = buildSmoothStepPath(x1, y1, x2, y2, true, drop);
           lx = (x1 + x2) / 2;
           ly = drop - 10;
         } else {
@@ -1482,28 +1541,32 @@ ${renderStudioStyles()}
           const y1 = a.outY;
           const x2 = b.inX - 3;
           const y2 = b.inY;
-          const dx = Math.max(40, Math.abs(x2 - x1) * 0.48);
-          d = "M " + x1 + " " + y1 + " C " + (x1 + dx) + " " + y1 + ", " + (x2 - dx) + " " + y2 + ", " + x2 + " " + y2;
-          lx = (x1 + x2) / 2;
-          ly = (y1 + y2) / 2 - 11;
+          d = buildSmoothStepPath(x1, y1, x2, y2, false, 0);
+          lx = x1 + (x2 - x1) * 0.5;
+          ly = (y1 + y2) / 2;
         }
 
         const pid = "wfPath_" + idx;
-        const styleCls = (e.style === "dashed" ? " dashed" : "") + (back ? " back" : "") + (isSimHot ? " is-hot" : "") + (active ? " active" : "") + (dim ? " dim" : "");
+        const baseCls = "flow-wire-base" + (e.style === "dashed" ? " dashed" : "") + (back ? " back" : "") + (dim ? " dim" : "");
+        const flowCls = "flow-wire-flow" + (isStepHot ? " is-hot" : isStepDone ? " is-done" : isSelActive ? " active" : "") + (dim ? " dim" : "");
         const marker = active ? "url(#wfArrowActive)" : "url(#wfArrow)";
-        html += '<path class="flow-wire-base' + (dim ? " dim" : "") + '" d="' + d + '" />';
-        html += '<path id="' + pid + '" class="flow-wire-flow' + styleCls + '" marker-end="' + marker + '" d="' + d + '" />';
-        if (!motionPaused && (isSimHot || active || !selectedWorkflowNodeId)) {
-          const dur = isSimHot ? "0.95s" : "2.4s";
-          html += '<circle class="flow-packet' + (isSimHot ? " is-hot" : "") + '" r="' + (isSimHot ? "4.5" : "3") + '"><animateMotion dur="' + dur + '" repeatCount="indefinite" begin="' + ((idx % 4) * 0.35) + 's"><mpath href="#' + pid + '"/></animateMotion></circle>';
+        wireHtml += '<path class="' + baseCls + '" marker-end="' + (active ? "" : marker) + '" d="' + d + '" />';
+        wireHtml += '<path id="' + pid + '" class="' + flowCls + '" marker-end="' + marker + '" d="' + d + '" />';
+        if (!motionPaused && isStepHot) {
+          wireHtml += '<circle class="flow-packet" r="4.2"><animateMotion dur="0.72s" repeatCount="1" fill="freeze"><mpath href="#' + pid + '"/></animateMotion></circle>';
         }
         if (e.label) {
-          const w = Math.max(54, e.label.length * 7.1 + 16);
-          html += '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 10) + '" width="' + w + '" height="20"></rect>';
-          html += '<text class="wire-label-txt' + (active ? " active" : "") + '" x="' + lx + '" y="' + ly + '">' + esc(e.label) + '</text>';
+          const fullTxt = String(e.label);
+          const dispTxt = fullTxt.length > 24 ? fullTxt.slice(0, 22) + ".." : fullTxt;
+          const w = Math.max(46, dispTxt.length * 6.5 + 14);
+          labelHtml += '<g><title>' + esc(fullTxt) + '</title>' +
+            '<rect class="wf-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 9.5) + '" width="' + w + '" height="19"></rect>' +
+            '<text class="wf-label-txt' + (active ? " active" : "") + '" x="' + lx + '" y="' + ly + '">' + esc(dispTxt) + '</text>' +
+          '</g>';
         }
       });
-      svg.innerHTML = html;
+      svg.innerHTML = wireHtml;
+      if (labelsSvg) labelsSvg.innerHTML = labelHtml;
     }
 
     function openWorkflowNodeDrawer(node, flow) {
@@ -1512,32 +1575,88 @@ ${renderStudioStyles()}
       const outgoing = (flow.edges || []).filter((e) => e.from === node.id);
       const nodeLabelById = new Map((flow.nodes || []).map((n) => [n.id, n.label]));
       const meta = workflowKindMeta(node.kind);
+      const trackLabel = activeWorkflowTrack === "existing" ? "Existing Flow (As-Is)" : "App Flow (Live / Planned)";
+      const bpmnLabel = node.bpmnType || meta.kind;
+      const filesHtml = Array.isArray(node.files) && node.files.length
+        ? '<div class="drawer-box"><strong>Source Files (' + node.files.length + '):</strong><ul style="margin:6px 0 0;padding-left:18px;">' +
+            node.files.map((f) => '<li><code>' + esc(f) + '</code></li>').join("") +
+          '</ul></div>'
+        : '';
+      const routesHtml = Array.isArray(node.routes) && node.routes.length
+        ? '<div class="drawer-box"><strong>Detected Routes / Screens (' + node.routes.length + '):</strong><ul style="margin:6px 0 0;padding-left:18px;">' +
+            node.routes.map((r) => '<li><code>' + esc(r) + '</code></li>').join("") +
+          '</ul></div>'
+        : '';
       openGenericDrawer({
-        ref: "WORKFLOW NODE · " + meta.label.toUpperCase(),
+        ref: "WORKFLOW · " + bpmnLabel.toUpperCase(),
         title: node.label,
-        comment: (node.group ? "Group: " + node.group + " · " : "") + "Source: " + ((DATA.workflowData && DATA.workflowData.sourceFile) || "blueprint.md"),
+        comment: trackLabel + (node.group ? " · Swimlane: " + node.group : ""),
         noteKey: "workflow:" + flow.id + ":" + node.id,
         noteLabel: "Workflow Node - " + node.label,
         extraHtml:
           '<div class="drawer-box"><strong>Incoming Transitions (' + incoming.length + '):</strong>' +
             (incoming.length ? '<ul style="margin:6px 0 0;padding-left:18px;">' + incoming.map((e) =>
               '<li><strong>' + esc(nodeLabelById.get(e.from) || e.from) + '</strong>' + (e.label ? ' (' + esc(e.label) + ')' : '') + '</li>'
-            ).join("") + '</ul>' : '<p style="margin:6px 0 0;color:var(--muted);">Entry trigger node (no upstream dependency).</p>') +
+            ).join("") + '</ul>' : '<p style="margin:6px 0 0;color:var(--muted);">BPMN Start / entry trigger node.</p>') +
           '</div>' +
           '<div class="drawer-box"><strong>Outgoing Transitions (' + outgoing.length + '):</strong>' +
             (outgoing.length ? '<ul style="margin:6px 0 0;padding-left:18px;">' + outgoing.map((e) =>
               '<li>&rarr; <strong>' + esc(nodeLabelById.get(e.to) || e.to) + '</strong>' + (e.label ? ' (' + esc(e.label) + ')' : '') + '</li>'
-            ).join("") + '</ul>' : '<p style="margin:6px 0 0;color:var(--muted);">Terminal flow output node.</p>') +
-          '</div>'
+            ).join("") + '</ul>' : '<p style="margin:6px 0 0;color:var(--muted);">BPMN End / terminal node.</p>') +
+          '</div>' +
+          filesHtml +
+          routesHtml
       });
+    }
+
+    function renderWorkflowNodeCard(n, curFlow, cNum, minCol, maxCol, connected, notes) {
+      const meta = workflowKindMeta(n.kind);
+      const isSel = selectedWorkflowNodeId === n.id;
+      const isDim = Boolean(selectedWorkflowNodeId && !connected.has(n.id));
+      const isRunning = workflowSimRunning && (n.col || 0) === workflowSimCol;
+      const isVisited = workflowSimRunning && (n.col || 0) < workflowSimCol;
+      const noteTxt = notes["workflow:" + curFlow.id + ":" + n.id] ? notes["workflow:" + curFlow.id + ":" + n.id].text : "";
+      const fileCount = Array.isArray(n.files) ? n.files.length : 0;
+      const badgeHtml = isVisited
+        ? '<span class="flow-exec-badge">✓</span>'
+        : (isRunning ? '<span class="flow-exec-badge is-active"><span class="wf-spinner" aria-hidden="true"></span>Run</span>' : '');
+      const portsHtml = (cNum > minCol ? '<span class="flow-port in" aria-hidden="true"></span>' : '') +
+        (cNum < maxCol ? '<span class="flow-port out" aria-hidden="true"></span>' : '');
+      const cls = "flow-node kind-" + esc(meta.kind) + (isSel ? " selected" : "") + (isDim ? " dim" : "") + (isRunning ? " is-running" : "") + (isVisited ? " is-visited" : "");
+      if (meta.kind === "decision") {
+        return '<article class="' + cls + '" data-drag-id="wf:' + esc(curFlow.id + ":" + n.id) + '" data-wf-node="' + esc(n.id) + '" aria-label="BPMN Gateway: ' + esc(n.label) + '. Press Enter for details">' +
+          badgeHtml + portsHtml +
+          '<div class="bpmn-diamond-wrap"><div class="bpmn-diamond"><span class="bpmn-diamond-glyph" aria-hidden="true">&times;</span></div></div>' +
+          '<div class="bpmn-gw-label"><div class="flow-kind">Gateway</div><div class="flow-title">' + esc(n.label) + '</div></div>' +
+          (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 36)) + '</div>' : '') +
+        '</article>';
+      }
+      return '<article class="' + cls + '" data-drag-id="wf:' + esc(curFlow.id + ":" + n.id) + '" data-wf-node="' + esc(n.id) + '" aria-label="Workflow step: ' + esc(n.label) + '. Press Enter for details">' +
+        badgeHtml + portsHtml +
+        '<div class="flow-top">' +
+          '<div class="flow-ico">' + meta.icon + '</div>' +
+          '<div class="flow-meta">' +
+            '<div class="flow-kind">' + esc(meta.label) + '</div>' +
+            '<div class="flow-title">' + esc(n.label) + '</div>' +
+          '</div>' +
+        '</div>' +
+        ((n.group && workflowCanvasStyle !== "bpmn") || fileCount > 0
+          ? '<div class="flow-group"><span>' + esc(workflowCanvasStyle !== "bpmn" ? (n.group || "") : "") + '</span>' +
+              (fileCount > 0 ? '<span class="flow-file-pill">' + fileCount + ' file' + (fileCount === 1 ? "" : "s") + '</span>' : '') +
+            '</div>'
+          : '') +
+        (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 40)) + '</div>' : '') +
+      '</article>';
     }
 
     function renderWorkflowView() {
       const bar = document.getElementById("workflowBar");
       const colsEl = document.getElementById("wfCanvasCols");
       if (!bar || !colsEl) return;
-      const wf = DATA.workflowData || { sourceFile: "", sourceLabel: "", flows: [] };
-      const flows = Array.isArray(wf.flows) ? wf.flows : [];
+      const wf = DATA.workflowData || { sourceFile: "", sourceLabel: "", flows: [], existingFlows: [], appFlows: [], existingMeta: {}, appMeta: {} };
+      const existingCount = Array.isArray(wf.existingFlows) ? wf.existingFlows.length : 0;
+      const appCount = Array.isArray(wf.appFlows) ? wf.appFlows.length : 0;
+      const flows = getActiveWorkflowList(wf);
       if (activeWorkflowFlowIdx >= flows.length) activeWorkflowFlowIdx = 0;
       const curFlow = flows[activeWorkflowFlowIdx] || null;
       const qRaw = (document.getElementById("globalSearch").value || "").trim();
@@ -1547,7 +1666,7 @@ ${renderStudioStyles()}
       const allNodes = curFlow ? (curFlow.nodes || []) : [];
       const filteredNodes = allNodes.filter((n) => {
         if (!q) return true;
-        return (String(n.label || "") + " " + String(n.group || "") + " " + String(n.kind || "")).toLowerCase().includes(q);
+        return (String(n.label || "") + " " + String(n.group || "") + " " + String(n.kind || "") + " " + (n.files || []).join(" ")).toLowerCase().includes(q);
       });
 
       const connected = new Set();
@@ -1559,24 +1678,56 @@ ${renderStudioStyles()}
         }
       }
 
+      const trackBadge = activeWorkflowTrack === "existing"
+        ? ((wf.existingMeta && wf.existingMeta.flowCount > 0) ? "As-Is Confirmed" : "Not Recorded")
+        : ((wf.appMeta && wf.appMeta.mode === "code-scan")
+            ? ("Live Code Scan · " + (wf.appMeta.sourceFileCount || 0) + " files")
+            : ((wf.appMeta && wf.appMeta.mode === "planned") ? "Planned (Blueprint/PRD)" : "No Code Yet"));
+
       const flowTabsHtml = flows.length > 1
         ? flows.map((f, idx) =>
             '<button type="button" class="phase-chip' + (idx === activeWorkflowFlowIdx ? " active" : "") + '" data-wf-flow-idx="' + idx + '">' + esc(f.title) + '</button>'
           ).join("")
-        : (curFlow ? '<span class="gate-tag done">' + esc(curFlow.title) + '</span>' : '');
+        : '';
 
       bar.innerHTML = searchBannerHtml(qRaw, filteredNodes.length) +
         '<div class="pill-row">' +
+          '<div class="segmented" role="group" aria-label="Workflow track">' +
+            '<button type="button" data-wf-track="app" class="' + (activeWorkflowTrack === "app" ? "active" : "") + '" aria-pressed="' + (activeWorkflowTrack === "app" ? "true" : "false") + '">App Flow (' + appCount + ')</button>' +
+            '<button type="button" data-wf-track="existing" class="' + (activeWorkflowTrack === "existing" ? "active" : "") + '" aria-pressed="' + (activeWorkflowTrack === "existing" ? "true" : "false") + '">Existing Flow (' + existingCount + ')</button>' +
+          '</div>' +
+          '<div class="segmented" role="group" aria-label="Canvas style">' +
+            '<button type="button" data-wf-style="flow" class="' + (workflowCanvasStyle === "flow" ? "active" : "") + '" aria-pressed="' + (workflowCanvasStyle === "flow" ? "true" : "false") + '">Flow Graph</button>' +
+            '<button type="button" data-wf-style="bpmn" class="' + (workflowCanvasStyle === "bpmn" ? "active" : "") + '" aria-pressed="' + (workflowCanvasStyle === "bpmn" ? "true" : "false") + '">BPMN Lanes</button>' +
+          '</div>' +
           flowTabsHtml +
-          '<span class="gate-tag">' + (curFlow ? (curFlow.nodes || []).length + ' nodes · ' + (curFlow.edges || []).length + ' steps' : 'No flow') + '</span>' +
-          (wf.sourceLabel ? '<span class="gate-tag">' + esc(wf.sourceLabel) + '</span>' : '') +
+          '<span class="gate-tag ' + (trackBadge.startsWith("Live") || trackBadge.startsWith("As-Is") ? "done" : "") + '">' + esc(trackBadge) + '</span>' +
         '</div>' +
         '<div class="pill-row">' +
-          (curFlow && (curFlow.nodes || []).length ? '<button type="button" class="btn-sm primary' + (workflowSimRunning ? " active" : "") + '" id="wfRunFlowBtn">' + (workflowSimRunning ? "Stop Simulation" : "Run Flow") + '</button>' : '') +
+          (curFlow && (curFlow.nodes || []).length ? '<button type="button" class="btn-sm primary' + (workflowSimRunning ? " active" : "") + '" id="wfRunFlowBtn">' + (workflowSimRunning ? "Stop" : "Run Flow") + '</button>' : '') +
           (selectedWorkflowNodeId ? '<button type="button" class="btn-sm" id="wfResetSelBtn">Show All</button>' : '') +
         '</div>';
       bindSearchBannerClear(bar);
 
+      bar.querySelectorAll("[data-wf-track]").forEach((b) => {
+        b.addEventListener("click", () => {
+          stopWorkflowSimulation(false);
+          activeWorkflowTrack = b.dataset.wfTrack === "existing" ? "existing" : "app";
+          activeWorkflowFlowIdx = 0;
+          selectedWorkflowNodeId = null;
+          workflowHasFitted = false;
+          try { localStorage.setItem("fullstack-studio-wf-track::" + PROJECT_KEY, activeWorkflowTrack); } catch {}
+          renderWorkflowView();
+        });
+      });
+      bar.querySelectorAll("[data-wf-style]").forEach((b) => {
+        b.addEventListener("click", () => {
+          workflowCanvasStyle = b.dataset.wfStyle === "bpmn" ? "bpmn" : "flow";
+          workflowHasFitted = false;
+          try { localStorage.setItem("fullstack-studio-wf-style::" + PROJECT_KEY, workflowCanvasStyle); } catch {}
+          renderWorkflowView();
+        });
+      });
       bar.querySelectorAll("[data-wf-flow-idx]").forEach((b) => {
         b.addEventListener("click", () => {
           stopWorkflowSimulation(false);
@@ -1592,13 +1743,22 @@ ${renderStudioStyles()}
       if (resetBtn) resetBtn.addEventListener("click", () => { selectedWorkflowNodeId = null; renderWorkflowView(); });
 
       if (!curFlow || !allNodes.length) {
-        colsEl.innerHTML = renderEmptyGuideCard(
-          "No Blueprint Workflow Detected Yet",
-          "Create a blueprint.md file in your project root (or docs/blueprint.md or docs/feature-map.md) containing a Mermaid flowchart diagram to visualize application steps here.",
-          "Create blueprint.md in the project root with a Mermaid flowchart LR/TD showing the user entry flow, decisions, API steps, and database actions, then sync Fullstack Studio."
-        );
+        colsEl.className = "flow-cols";
+        colsEl.innerHTML = activeWorkflowTrack === "existing"
+          ? renderEmptyGuideCard(
+              "Existing Flow (As-Is) Not Recorded Yet",
+              "Ask the user how the current manual or legacy business process works (on first setup or when adopting Fullstack Studio on a running project), then store it in .studio/workflow.json.",
+              'Please ask me about my current Existing Flow (As-Is) step by step, then save it with: node studio.mjs workflow set-existing --steps "Step 1 -> Step 2 -> Step 3" --title "Existing Process (As-Is)" --compact'
+            )
+          : renderEmptyGuideCard(
+              "No Application Flow Detected Yet",
+              "Fullstack Studio scans your actual source code (pages, REST/GraphQL endpoints, auth gateways, services, DB, integrations) automatically. It also reads Mermaid diagrams from blueprint.md or PRD.md.",
+              "Please run node studio.mjs workflow scan --compact to synthesize the live Application Flow from the codebase, or add a Mermaid flowchart in blueprint.md / PRD.md."
+            );
         const svg = document.getElementById("workflowSvg");
+        const labelsSvg = document.getElementById("workflowLabelsSvg");
         if (svg) svg.innerHTML = "";
+        if (labelsSvg) labelsSvg.innerHTML = "";
         return;
       }
 
@@ -1607,35 +1767,40 @@ ${renderStudioStyles()}
       const minCol = colNums.length ? colNums[0] : 0;
       const maxCol = colNums.length ? colNums[colNums.length - 1] : 0;
 
-      colsEl.innerHTML = colNums.map((cNum) => {
-        const colNodes = nodesToRender.filter((n) => (n.col || 0) === cNum).sort((a, b) => (a.row || 0) - (b.row || 0));
-        return '<div class="flow-col">' + colNodes.map((n) => {
-          const meta = workflowKindMeta(n.kind);
-          const isSel = selectedWorkflowNodeId === n.id;
-          const isDim = Boolean(selectedWorkflowNodeId && !connected.has(n.id));
-          const isRunning = workflowSimRunning && (n.col || 0) === workflowSimCol;
-          const isVisited = workflowSimRunning && (n.col || 0) < workflowSimCol;
-          const noteTxt = notes["workflow:" + curFlow.id + ":" + n.id] ? notes["workflow:" + curFlow.id + ":" + n.id].text : "";
-          return '<article class="flow-node kind-' + esc(meta.kind) + (isSel ? " selected" : "") + (isDim ? " dim" : "") + (isRunning ? " is-running" : "") + (isVisited ? " is-visited" : "") + '" data-drag-id="wf:' + esc(curFlow.id + ":" + n.id) + '" data-wf-node="' + esc(n.id) + '" aria-label="Workflow step: ' + esc(n.label) + '. Press Enter for details">' +
-            (isVisited ? '<span class="flow-exec-badge">Done</span>' : (isRunning ? '<span class="flow-exec-badge" style="background:var(--doing);color:#18181b;">Active</span>' : '')) +
-            (cNum > minCol ? '<span class="flow-port in" aria-hidden="true"></span>' : '') +
-            (cNum < maxCol ? '<span class="flow-port out" aria-hidden="true"></span>' : '') +
-            '<div class="flow-top">' +
-              '<div class="flow-ico">' + meta.icon + '</div>' +
-              '<div class="flow-meta">' +
-                '<div class="flow-kind">' + esc(meta.label) + '</div>' +
-                '<div class="flow-title">' + esc(n.label) + '</div>' +
-              '</div>' +
+      if (workflowCanvasStyle === "bpmn") {
+        const laneOrder = [];
+        const laneMap = new Map();
+        for (const n of nodesToRender) {
+          const laneName = n.group || "Main Process";
+          if (!laneMap.has(laneName)) {
+            laneMap.set(laneName, []);
+            laneOrder.push(laneName);
+          }
+          laneMap.get(laneName).push(n);
+        }
+        colsEl.className = "bpmn-lanes";
+        colsEl.innerHTML = laneOrder.map((laneName) => {
+          const laneNodes = laneMap.get(laneName) || [];
+          return '<div class="bpmn-lane">' +
+            '<div class="bpmn-lane-head">' + esc(laneName) + '</div>' +
+            '<div class="bpmn-lane-track">' +
+              colNums.map((cNum) => {
+                const cellNodes = laneNodes.filter((n) => (n.col || 0) === cNum).sort((a, b) => (a.row || 0) - (b.row || 0));
+                return '<div class="bpmn-lane-cell">' + cellNodes.map((n) => renderWorkflowNodeCard(n, curFlow, cNum, minCol, maxCol, connected, notes)).join("") + '</div>';
+              }).join("") +
             '</div>' +
-            (n.group ? '<div class="flow-group">' + esc(n.group) + '</div>' : '') +
-            (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 40)) + '</div>' : '') +
-          '</article>';
-        }).join("") + '</div>';
-      }).join("") || '<div class="node-card">No workflow steps match the current search.</div>';
+          '</div>';
+        }).join("") || '<div class="node-card">No workflow steps match the current search.</div>';
+      } else {
+        colsEl.className = "flow-cols";
+        colsEl.innerHTML = colNums.map((cNum) => {
+          const colNodes = nodesToRender.filter((n) => (n.col || 0) === cNum).sort((a, b) => (a.row || 0) - (b.row || 0));
+          return '<div class="flow-col">' + colNodes.map((n) => renderWorkflowNodeCard(n, curFlow, cNum, minCol, maxCol, connected, notes)).join("") + '</div>';
+        }).join("") || '<div class="node-card">No workflow steps match the current search.</div>';
+        setupDraggableNodes("workflowStage", WORKFLOW_POS_KEY, "workflow", drawWorkflowWires);
+      }
 
-      setupDraggableNodes("workflowStage", WORKFLOW_POS_KEY, "workflow", drawWorkflowWires);
       bindKeyboardActivation(colsEl, "[data-wf-node]");
-
       colsEl.querySelectorAll("[data-wf-node]").forEach((el) => {
         el.addEventListener("click", (e) => {
           if (Date.now() < suppressNextClickUntil) return;

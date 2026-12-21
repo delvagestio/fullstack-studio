@@ -29,7 +29,7 @@ Load this guide during active coding. Keep changes inside the active Sub-task's 
 - **Migrations:** Use a reversible migration tool matching the ORM (`drizzle-kit`, `prisma migrate`, `flyway`, `alembic`, `laravel`) with explicit rollback steps.
 - **API & Validation:** Validate every input server-side (`Zod`, `Pydantic`, `Serde`, form requests) and return safe uniform error envelopes without stack traces or PII.
 - **Auth & Live Data Safety:** Offer 2–3 fitting auth options with trade-offs. Never alter, re-hash, migrate, or drop live account/auth tables without explicit user approval and verified backup.
-- **Execution:** Keep migrations and auth tasks sequential (`exclusive: true`). Run independent routes concurrently via `next --parallel` + `start --parallel`. Close with `--test-cmd` or `--test-proof`, then pass `node $STUDIO check --stage 3 --strict --compact` before Stage 4.
+- **Execution:** Keep migrations/auth sequential (`exclusive: true`). Run independent routes via `next --parallel` + `start --parallel`. After code edits, `workflow scan`/`board` refreshes App Flow. Pass `check --stage 3 --strict --compact` before Stage 4.
 
 On task failure, follow [stage-verify-release.md](./stage-verify-release.md#bounded-failed-task-recovery--ai-self-learning).
 

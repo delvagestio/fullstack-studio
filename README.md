@@ -6,7 +6,7 @@
 
 **Local-first, six-stage engineering workflow and interactive dashboard for AI coding agents.**
 
-[![Version](https://img.shields.io/badge/version-2.0.10-0f7b6c?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.0.11-0f7b6c?style=flat-square)](./CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Local-First](https://img.shields.io/badge/state-local--first-1e293b?style=flat-square)](#single-source-project-layout)
 [![License](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](./LICENSE)
@@ -48,6 +48,7 @@ Enterprise controls (`--profile enterprise`) live in [enterprise-governance.md](
 Running `node studio.mjs watch --open` opens a real-time SSE dashboard at `http://127.0.0.1:4173` (no build step, works offline):
 
 - **Kanban & Roadmap:** Milestone-by-layer matrix, live subagent monitor, and dependency tracking.
+- **Dual-Track Workflow (Flow Graph + BPMN):** Toggle **App Flow** (live code scan updating on revisions) and **Existing Flow (As-Is)** (`.studio/workflow.json`), switch **Flow Graph** vs. **BPMN Lanes**, and trace steps via `Run Flow`.
 - **C4 Architecture View:** Sequential left-to-right runtime pipeline (`Frontend -> [Edge & Ingress] -> API -> Auth -> Backend -> Database`) with a dedicated dashed bottom **Foundation** band (`Testing & Deploy`) and non-clipping wire labels.
 - **ERD Explorer:** Cluster-colored tables, PK/FK integrity audit, comments, and SQL DDL preview.
 - **Docs & Governance:** Live viewer for `PRD.md`, `DESIGN.md`, FigCraft/Stitch prototypes, ADRs, Wiki, Scope Contracts, Checklists, and Enterprise Specs with two-way review notes.
@@ -163,7 +164,7 @@ Pass `--compact` (or set `FULLSTACK_STUDIO_COMPACT=1`) for token-saving 1-line o
 
 | Group | Commands |
 | --- | --- |
-| **Setup & Planning** | `init`, `index`, `prd`, `design`, `techstack`, `erd`, `adr`, `vibepack`, `specs` |
+| **Setup & Planning** | `init`, `index`, `prd`, `design`, `workflow`, `techstack`, `erd`, `adr`, `vibepack`, `specs` |
 | **Backlog & Execution** | `backlog import`, `epic\|story\|subtask add`, `link`, `context`, `next`, `workers`, `get`, `start`, `complete`, `fail`, `retry`, `reset` |
 | **Verification & Governance** | `check --stage 1\|2a..6\|post-deploy --strict`, `gate`, `validate`, `readiness`, `audit`, `review`, `scope`, `scope-check`, `cr`, `checklist`, `signoff` |
 | **Dashboard & Utilities** | `status`, `roadmap`, `board [--export-md]`, `export-md`, `watch`, `stop`, `handoff`, `notes`, `lesson`, `doctor`, `setup` |

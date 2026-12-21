@@ -541,69 +541,133 @@ export function renderStudioStyles() {
     .wf-node-foundation { cursor: pointer; max-width: none; width: 100%; }
     .wf-stack-list-wide { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-bottom: 10px; }
 
-    /* Node-Graph Application Workflow Flowchart Canvas */
-    .flow-cols { position: relative; z-index: 2; display: flex; align-items: flex-start; gap: 96px; }
-    .flow-col { display: flex; flex-direction: column; gap: 28px; min-width: 224px; max-width: 268px; }
-    @keyframes flowExecRing {
-      0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--fc, var(--accent-fg)) 42%, transparent); }
-      50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--fc, var(--accent-fg)) 16%, transparent); }
+    /* Node-Graph + BPMN Application Workflow Canvas */
+    #workflowViewport {
+      background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 72%, transparent) 1.2px, transparent 1.2px);
+      background-size: 20px 20px;
+    }
+    .flow-cols { position: relative; z-index: 2; display: flex; align-items: center; gap: 112px; padding: 12px 10px 44px; }
+    .flow-col { display: flex; flex-direction: column; gap: 36px; min-width: 224px; max-width: 268px; align-items: stretch; }
+    @keyframes wfSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes wfEdgeDraw {
+      from { stroke-dashoffset: 32; }
+      to { stroke-dashoffset: 0; }
     }
     .flow-node {
       --fc: var(--role-frontend);
       position: relative;
-      background: var(--card); border: 1.5px solid color-mix(in srgb, var(--fc) 46%, var(--border-strong));
-      border-radius: var(--r-lg); padding: 12px 14px;
+      background: var(--card); border: 1.5px solid color-mix(in srgb, var(--fc) 38%, var(--border-strong));
+      border-radius: 10px; padding: 12px 14px;
       display: flex; flex-direction: column; gap: 6px;
-      transition: border-color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
+      box-shadow: inset 3.5px 0 0 var(--fc), 0 2px 8px color-mix(in srgb, var(--text) 5%, transparent);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
     }
-    .flow-node.kind-trigger { --fc: var(--accent-fg); border-radius: 24px var(--r-lg) var(--r-lg) 24px; }
-    .flow-node.kind-decision { --fc: var(--doing); }
-    .flow-node.kind-database { --fc: var(--done); }
-    .flow-node.kind-external { --fc: var(--todo); border-style: dashed; }
-    .flow-node.kind-endpoint { --fc: var(--done); border-radius: 20px; }
-    .flow-node:hover { border-color: var(--fc); }
+    .flow-node.kind-trigger { --fc: #10b981; border-radius: 26px 10px 10px 26px; box-shadow: inset 4px 0 0 var(--fc), 0 2px 8px color-mix(in srgb, var(--text) 5%, transparent); }
+    .flow-node.kind-decision {
+      --fc: #f59e0b;
+      background: transparent; border: none; box-shadow: none;
+      align-items: center; text-align: center; padding: 8px 6px 6px;
+    }
+    .flow-node.kind-database { --fc: #0f7b6c; border-radius: 12px; }
+    .flow-node.kind-external { --fc: #6366f1; border-style: dashed; }
+    .flow-node.kind-endpoint { --fc: #1e293b; border-radius: 24px; border-width: 2.5px; box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 5%, transparent); }
+    :root[data-theme="dark"] .flow-node.kind-endpoint { --fc: #cbd5e1; }
+    .flow-node:hover { border-color: var(--fc); box-shadow: 0 6px 18px color-mix(in srgb, var(--fc) 14%, transparent); }
+    .flow-node.kind-decision:hover { box-shadow: none; }
     .flow-node.selected { border-color: var(--fc); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--fc) 26%, transparent); }
-    .flow-node.dim { opacity: 0.34; }
-    .flow-node.is-running {
-      border-color: var(--fc);
-      transform: translateY(-2px);
-      animation: flowExecRing 1.1s ease-in-out infinite;
+    .flow-node.kind-decision.selected .bpmn-diamond { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fc) 32%, transparent); }
+    .flow-node.dim { opacity: 0.3; }
+    .flow-node.is-running { border-color: #10b981; box-shadow: 0 0 0 2.5px rgba(16, 185, 129, 0.24); }
+    .flow-node.kind-decision.is-running { box-shadow: none; }
+    .flow-node.kind-decision.is-running .bpmn-diamond { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.28); }
+    .flow-node.is-visited { border-color: #10b981; }
+    .flow-node.kind-decision.is-visited { box-shadow: none; }
+    .flow-node.kind-decision.is-visited .bpmn-diamond { border-color: #10b981; }
+    .bpmn-diamond-wrap { position: relative; width: 62px; height: 62px; display: grid; place-items: center; margin: 2px auto 4px; }
+    .bpmn-diamond {
+      width: 44px; height: 44px; transform: rotate(45deg);
+      border-radius: 6px; background: color-mix(in srgb, var(--fc) 14%, var(--card));
+      border: 2.5px solid var(--fc); display: grid; place-items: center;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
     }
-    .flow-node.is-visited { border-color: var(--done); }
+    .bpmn-diamond-glyph {
+      transform: rotate(-45deg); color: var(--fc); display: grid; place-items: center;
+      font-weight: 800; font-size: 16px; line-height: 1;
+    }
+    .bpmn-gw-label {
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 5px 9px; max-width: 210px;
+    }
     .flow-exec-badge {
-      position: absolute; top: -8px; right: 10px;
+      position: absolute; top: -9px; right: 10px;
+      display: inline-flex; align-items: center; gap: 4px;
       font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: var(--r-pill);
-      background: var(--done); color: #052e16;
+      background: #10b981; color: #052e16; z-index: 6;
+    }
+    .flow-exec-badge.is-active { background: #0f172a; color: #f8fafc; border: 1.5px solid #10b981; }
+    .wf-spinner {
+      width: 9px; height: 9px; border-radius: 50%;
+      border: 1.8px solid rgba(16, 185, 129, 0.3); border-top-color: #10b981;
+      display: inline-block; animation: wfSpin 0.75s linear infinite;
     }
     .flow-port {
       position: absolute; top: 50%; transform: translateY(-50%);
-      width: 11px; height: 11px; border-radius: var(--r-pill);
-      background: var(--surface); border: 2.5px solid var(--fc); z-index: 4;
+      width: 11px; height: 11px; border-radius: 50%;
+      background: var(--card); border: 2px solid var(--fc); z-index: 4;
+      transition: background 0.16s ease, border-color 0.16s ease;
     }
+    .flow-node.is-running .flow-port, .flow-node.is-visited .flow-port { background: #10b981; border-color: #10b981; }
     .flow-port.in { left: -6px; }
     .flow-port.out { right: -6px; }
+    .flow-node.kind-decision .flow-port { top: 39px; }
+    .flow-node.kind-decision .flow-port.in { left: calc(50% - 36px); }
+    .flow-node.kind-decision .flow-port.out { right: calc(50% - 36px); }
     .flow-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .flow-ico {
-      width: 34px; height: 34px; border-radius: var(--r-md); display: grid; place-items: center; flex-shrink: 0;
-      background: color-mix(in srgb, var(--fc) 13%, var(--surface)); color: var(--fc);
+      width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0;
+      background: color-mix(in srgb, var(--fc) 12%, var(--surface)); color: var(--fc);
     }
-    .flow-node.kind-decision .flow-ico { border-radius: 10px; }
-    .flow-ico svg { width: 18px; height: 18px; display: block; }
+    .flow-node.kind-trigger .flow-ico { border-radius: 50%; border: 1.5px solid var(--fc); }
+    .flow-node.kind-endpoint .flow-ico { border-radius: 50%; border: 2.5px solid var(--fc); }
+    .flow-ico svg { width: 17px; height: 17px; display: block; }
     .flow-meta { min-width: 0; flex: 1; }
-    .flow-kind { font-size: 11.5px; font-weight: 700; color: var(--fc); line-height: 1.2; }
+    .flow-kind { font-size: 11px; font-weight: 700; color: var(--fc); line-height: 1.2; text-transform: uppercase; letter-spacing: 0.03em; }
     .flow-title { font-size: 13.5px; font-weight: 700; line-height: 1.3; color: var(--text); overflow-wrap: anywhere; }
-    .flow-group { font-size: 11.5px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 5px; margin-top: 2px; }
-    .flow-wire-base { fill: none; stroke: var(--wire); stroke-width: 2; opacity: 0.55; transition: stroke 0.16s ease, opacity 0.16s ease; }
-    .flow-wire-flow {
-      fill: none; stroke: var(--accent-fg); stroke-width: 2.4; stroke-dasharray: 8 10;
-      animation: techFlowMove 1.45s linear infinite; opacity: 0.82; pointer-events: none;
+    .flow-group { font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 5px; margin-top: 2px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .flow-file-pill {
+      font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: var(--r-pill);
+      background: color-mix(in srgb, var(--fc) 10%, var(--surface)); color: var(--fc); white-space: nowrap;
     }
-    .flow-wire-flow.dashed { stroke-dasharray: 5 8; stroke: var(--todo); }
-    .flow-wire-flow.back { stroke: var(--doing); }
-    .flow-wire-flow.is-hot, .flow-wire-flow.active { opacity: 1; stroke-width: 3; stroke: var(--done); animation-duration: 0.72s; }
-    .flow-wire-base.dim, .flow-wire-flow.dim { opacity: 0.15; }
-    .flow-packet { fill: var(--accent-fg); pointer-events: none; }
-    .flow-packet.is-hot { fill: var(--done); }
+    /* BPMN Swimlane Pool Layout */
+    .bpmn-lanes { position: relative; z-index: 2; display: flex; flex-direction: column; min-width: max-content; border: 1.5px solid var(--border-strong); border-radius: 10px; overflow: hidden; background: color-mix(in srgb, var(--surface) 46%, transparent); margin: 10px 8px 44px; }
+    .bpmn-lane { display: flex; align-items: stretch; border-bottom: 1px dashed var(--border-strong); min-height: 126px; }
+    .bpmn-lane:last-child { border-bottom: none; }
+    .bpmn-lane-head {
+      width: 156px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+      padding: 12px 10px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+      color: var(--text); background: color-mix(in srgb, var(--surface) 92%, var(--bg)); border-right: 1.5px solid var(--border-strong);
+    }
+    .bpmn-lane-track { display: flex; align-items: center; gap: 84px; padding: 18px 28px; flex: 1; }
+    .bpmn-lane-cell { width: 236px; display: flex; flex-direction: column; gap: 18px; justify-content: center; flex-shrink: 0; }
+    /* Smooth Node-Graph / BPMN Wires (calm at rest, crisp emerald during execution) */
+    .flow-wire-base { fill: none; stroke: var(--wire); stroke-width: 2; stroke-linejoin: round; opacity: 0.72; transition: stroke 0.16s ease, opacity 0.16s ease; }
+    .flow-wire-base.dashed { stroke-dasharray: 6 5; opacity: 0.65; }
+    .flow-wire-base.back { stroke: #f59e0b; stroke-dasharray: 5 4; opacity: 0.7; }
+    .flow-wire-flow { fill: none; stroke: #10b981; stroke-width: 2.6; stroke-linejoin: round; opacity: 0; pointer-events: none; transition: opacity 0.18s ease; }
+    .flow-wire-flow.active { opacity: 0.92; stroke: var(--accent-fg); stroke-width: 2.6; }
+    .flow-wire-flow.is-done { opacity: 1; stroke: #10b981; stroke-width: 2.4; }
+    .flow-wire-flow.is-hot { opacity: 1; stroke: #10b981; stroke-width: 3; stroke-dasharray: 10 6; animation: wfEdgeDraw 0.6s linear 1 forwards; }
+    .flow-wire-base.dim, .flow-wire-flow.dim { opacity: 0.14; }
+    .flow-packet { fill: #10b981; stroke: var(--card); stroke-width: 1.5; pointer-events: none; }
+    .wf-label-bg { fill: var(--card); stroke: var(--border-strong); stroke-width: 1; rx: 5; ry: 5; }
+    .wf-label-txt { font-size: 10.5px; font-weight: 700; fill: var(--muted); text-anchor: middle; dominant-baseline: central; }
+    .wf-label-txt.active { fill: #10b981; }
+    @media (prefers-reduced-motion: reduce) {
+      .wf-spinner, .flow-wire-flow.is-hot { animation: none !important; }
+    }
     .ts-items { display: flex; flex-direction: column; gap: 7px; }
     .ts-item {
       display: flex; align-items: center; gap: 10px;

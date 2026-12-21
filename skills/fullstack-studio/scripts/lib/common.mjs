@@ -16,6 +16,7 @@ export const TASKS_FILE = "tasks.json";
 export const BOARD_FILE = "BOARD.md";
 export const ROADMAP_FILE = "ROADMAP.md";
 export const TECHSTACK_JSON_FILE = "techstack.json";
+export const WORKFLOW_JSON_FILE = "workflow.json";
 export const ERD_JSON_FILE = "erd.json";
 export const ERD_MD_FILE = "ERD.md";
 export const LESSONS_JSON_FILE = "lessons.json";
@@ -83,6 +84,7 @@ export function getPaths(cwd = process.cwd(), preferInit = false) {
     board: join(dir, BOARD_FILE),
     roadmap: join(dir, ROADMAP_FILE),
     techstackJson: join(dir, TECHSTACK_JSON_FILE),
+    workflowJson: join(dir, WORKFLOW_JSON_FILE),
     erdJson: join(dir, ERD_JSON_FILE),
     erdMd: join(dir, ERD_MD_FILE),
     lessonsJson: join(dir, LESSONS_JSON_FILE),
