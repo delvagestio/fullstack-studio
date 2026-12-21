@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { failExit, nowIso, printVisualCard, writeFileAtomic } from "./common.mjs";
+import { failExit, formatJsonOutput, isCompactMode, nowIso, printVisualCard, writeFileAtomic } from "./common.mjs";
 import { extractDesignPalette } from "./design.mjs";
 import { parsePrdSections } from "./prd.mjs";
 
@@ -177,29 +177,31 @@ export function buildContextPack(paths, data, extras, targetRef) {
   lines.push("");
 
   const taskLayer = String(task?.layer || "").toLowerCase();
-  lines.push("## 3. Related Data Model (ERD)");
-  if (taskLayer === "prototype") {
-    lines.push("_Skipped for prototype layer (UI-only)._");
-  } else {
+  let nextSecNum = 3;
+  if (taskLayer !== "prototype") {
     const relatedTables = selectRelatedTables(extras?.erdData, keywords, taskLayer !== "frontend");
-    if (relatedTables.length === 0) {
-      lines.push(taskLayer === "frontend" ? "_Skipped for frontend layer (use API contract/mocks)._" : "_No ERD tables defined yet._");
-    } else {
-      lines.push(`Engine: **${extras?.erdData?.engine || "Unspecified"}**`);
-      lines.push("");
-      for (const t of relatedTables) {
-        const cols = (t.columns || [])
-          .slice(0, 12)
-          .map((c) => `${c.name}:${c.type}${c.pk ? "(PK)" : c.fk ? `(FK->${c.fk})` : ""}`)
-          .join(", ");
-        lines.push(`- **${t.name}**: ${cols || "no columns"}`);
+    if (relatedTables.length > 0 || taskLayer !== "frontend") {
+      lines.push(`## ${nextSecNum}. Related Data Model (ERD)`);
+      if (relatedTables.length === 0) {
+        lines.push("_No ERD tables defined yet._");
+      } else {
+        lines.push(`Engine: **${extras?.erdData?.engine || "Unspecified"}**`);
+        lines.push("");
+        for (const t of relatedTables) {
+          const cols = (t.columns || [])
+            .slice(0, 12)
+            .map((c) => `${c.name}:${c.type}${c.pk ? "(PK)" : c.fk ? `(FK->${c.fk})` : ""}`)
+            .join(", ");
+          lines.push(`- **${t.name}**: ${cols || "no columns"}`);
+        }
       }
+      lines.push("");
+      nextSecNum++;
     }
   }
-  lines.push("");
 
   const adrs = selectRelevantAdrs(extras?.adrDocs?.records, keywords, 5);
-  lines.push("## 4. Accepted Architecture Decisions (ADR)");
+  lines.push(`## ${nextSecNum}. Accepted Architecture Decisions (ADR)`);
   if (adrs.length === 0) {
     lines.push("_No ADRs recorded yet._");
   } else {
@@ -208,10 +210,10 @@ export function buildContextPack(paths, data, extras, targetRef) {
     }
   }
   lines.push("");
+  nextSecNum++;
 
   const needsDesignSpec = data?.hasUi !== false && Boolean(String(extras?.designMd || "").trim()) &&
     (!task || task.layer === "prototype" || task.layer === "frontend");
-  let nextSecNum = 5;
   if (needsDesignSpec) {
     lines.push(`## ${nextSecNum}. Design System & Screen Spec (DESIGN.md)`);
     const palette = extractDesignPalette(extras.designMd).slice(0, 8);
@@ -309,7 +311,10 @@ export function cmdContext(paths, targetRef, flags, helpers) {
   writeFileAtomic(outPath, markdown);
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, ref: targetRef, outPath, exists: existsSync(outPath), markdown }, null, 2));
+    const payload = isCompactMode()
+      ? { ok: true, ref: targetRef, outPath, exists: existsSync(outPath), chars: markdown.length }
+      : { ok: true, ref: targetRef, outPath, exists: existsSync(outPath), markdown };
+    console.log(formatJsonOutput(payload));
     return;
   }
   printVisualCard("CONTEXT PACK READY", `${targetRef}`, [

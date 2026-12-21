@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { detectSecretLeaks, failExit, printVisualCard, withTasksLock } from "./common.mjs";
+import { detectSecretLeaks, failExit, formatJsonOutput, printVisualCard, withTasksLock } from "./common.mjs";
 import { findDesignMdPath } from "./design.mjs";
 import { resolvePrdPath } from "./prd.mjs";
 import { isExceptionActive, loadReviews, summarizeBehavioralReviews } from "./reviews.mjs";
@@ -585,7 +585,7 @@ export function cmdAudit(paths, flags, helpers = {}) {
     && (traceability ? brokenTraceCount === 0 : true);
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: overallOk, consistency, converge, traceability, security: securityFindings, createdTasks }, null, 2));
+    console.log(formatJsonOutput({ ok: overallOk, consistency, converge, traceability, security: securityFindings, createdTasks }));
   } else {
     const details = [];
     if (consistency) {

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { failExit, nowIso, printVisualCard, readOptionalJson, writeFileAtomic } from "./common.mjs";
+import { failExit, formatJsonOutput, nowIso, printVisualCard, readOptionalJson, writeFileAtomic } from "./common.mjs";
 
 export const REQUIREMENTS_QUALITY_ITEMS = [
   { id: "RQ-01", title: "Every functional requirement or User Story maps to a clear business objective" },
@@ -395,7 +395,7 @@ export function cmdChecklist(paths, flags, helpers = {}) {
       if (typeof helpers.onChanged === "function") helpers.onChanged();
       const summary = summarizeGovernance(created);
       if (flags.json) {
-        console.log(JSON.stringify({ ok: true, initialized: true, summary, governance: created }, null, 2));
+        console.log(formatJsonOutput({ ok: true, initialized: true, summary, governance: created }));
         return;
       }
       printVisualCard("GOVERNANCE CHECKLISTS INITIALIZED", `${paths.dirName}/governance.json`, [
@@ -416,7 +416,7 @@ export function cmdChecklist(paths, flags, helpers = {}) {
   const hasMutation = Boolean(flags.pass || flags.na || flags.fail || flags.waive || syncFromSpecs);
   if (!govData && !hasMutation) {
     if (flags.json) {
-      console.log(JSON.stringify({ exists: false, summary: null, governance: null }, null, 2));
+      console.log(formatJsonOutput({ exists: false, summary: null, governance: null }));
       return;
     }
     printVisualCard("CHECKLISTS NOT INITIALIZED", `${paths.dirName}/governance.json`, [
@@ -479,7 +479,7 @@ export function cmdChecklist(paths, flags, helpers = {}) {
 
   if (flags.json) {
     const subset = kindKey ? { [kindKey]: govData[kindKey] } : govData;
-    console.log(JSON.stringify({ ok: true, exists: true, changedIds, syncReport, addedWaiver, summary, governance: subset }, null, 2));
+    console.log(formatJsonOutput({ ok: true, exists: true, changedIds, syncReport, addedWaiver, summary, governance: subset }));
     return;
   }
 

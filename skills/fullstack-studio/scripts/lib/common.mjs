@@ -338,6 +338,10 @@ export function isCompactMode() {
   return compactOutputMode;
 }
 
+export function formatJsonOutput(value) {
+  return compactOutputMode ? JSON.stringify(value) : JSON.stringify(value, null, 2);
+}
+
 export function printVisualCard(badge, title, details = []) {
   if (compactOutputMode) {
     const cleanDetails = (details || [])

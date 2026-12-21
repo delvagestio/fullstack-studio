@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { failExit, nowIso, printVisualCard, writeFileAtomic } from "./common.mjs";
+import { failExit, formatJsonOutput, nowIso, printVisualCard, writeFileAtomic } from "./common.mjs";
 
 export const ENTERPRISE_SPEC_CATALOG = [
   {
@@ -398,7 +398,7 @@ export function cmdSpecs(paths, flags, helpers = {}) {
   if (flags.list) {
     const loaded = loadEnterpriseSpecs(paths);
     if (flags.json) {
-      console.log(JSON.stringify({ catalog: ENTERPRISE_SPEC_CATALOG.map(({ id, fileName, title }) => ({ id, fileName, title })), existing: loaded.docs.map((d) => d.fileName) }, null, 2));
+      console.log(formatJsonOutput({ catalog: ENTERPRISE_SPEC_CATALOG.map(({ id, fileName, title }) => ({ id, fileName, title })), existing: loaded.docs.map((d) => d.fileName) }));
       return;
     }
     printVisualCard("ENTERPRISE SPECS CATALOG", `${loaded.docs.length} file(s) in docs/specs/`, [
@@ -415,7 +415,7 @@ export function cmdSpecs(paths, flags, helpers = {}) {
     });
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, ...res }, null, 2));
+      console.log(formatJsonOutput({ ok: true, ...res }));
       return;
     }
     printVisualCard("ENTERPRISE SPECS INITIALIZED", `${res.created.length} created · ${res.skipped.length} skipped`, [
@@ -435,7 +435,7 @@ export function cmdSpecs(paths, flags, helpers = {}) {
 
   const audit = auditEnterpriseSpecs(paths);
   if (flags.json) {
-    console.log(JSON.stringify(audit, null, 2));
+    console.log(formatJsonOutput(audit));
   } else {
     printVisualCard(
       audit.ready ? "ENTERPRISE SPECS READY" : "ENTERPRISE SPECS INCOMPLETE",

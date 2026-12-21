@@ -40,6 +40,6 @@ Read the following files **only when needed** by the task you are working on:
 - `.studio/PRD.md` — Full specification (read it token-efficiently with `node $STUDIO prd --outline`, then `--section <n>`).
 - `.studio/wiki/` — Codebase summary and application flows (for existing projects).
 - `DESIGN.md` — Visual source of truth for Stitch MCP and the UI.
-- `docs/feature-map.md` — Flow diagram of feature modules, data entities, and external integrations.
+- `docs/feature-map.md` — Mermaid application flow diagram and external integrations.
 - `docs/prompt-guide.md` — Step-by-step prompt guide for users.
 - `.studio/BOARD.md` & `.studio/board.html` — Current task progress status.

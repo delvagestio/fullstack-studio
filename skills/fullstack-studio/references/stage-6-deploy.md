@@ -1,28 +1,21 @@
 # Stage 6 — Deploy, Documentation, Supermemory & Git Push
 
-Mandatory principle: **always ask the user for details first, offer 2–3 recommended, non-tech-friendly options with reasons, then execute after the user agrees.**
-
 ## 6.1 Deploy Target Consultation
 
-Ask in detail where the app will run, then give 2–3 recommended options with cost estimates, ease of maintenance, and scaling readiness (e.g. Vercel + Managed Postgres, Linux VPS + Docker/Dokploy/Coolify on a home server, Cloudflare, or a PaaS such as Railway/Fly.io).
+Offer 2–3 hosting options with cost, maintenance, and scaling trade-offs (e.g., Vercel + Managed Postgres, VPS + Docker/Coolify/Dokploy, Homelab + Tunnel, Cloudflare, or Railway/Fly.io).
 
-## 6.2 Pre-Launch Security & Convergence Release Checklist
+## 6.2 Pre-Launch Security & Convergence Checklist
 
-- Make sure the production build is clean with no errors and `.env.example` is complete without any real secret values.
-- Refresh `.studio/pending.json` and `.studio/summaries.json` incrementally (`node $STUDIO index --if-changed --json`) and update any affected `.studio/wiki/*.md` pages whenever new modules, API routes, or workflows shipped.
-- Review all project `.md` documentation files (`README.md`, `docs/`, `docs/specs/`, `.studio/PRD.md`, `.studio/wiki/`) so they match the actual code (optionally using `repo-docs-audit` if installed; write project `.md` files in professional English if they will be published to GitHub).
-- Make sure no leftover temporary files, mock data, or fake seeds ship in the production build.
-- Verify Pre-Deploy Security items (`SEC-01`..`SEC-05`: attack surface reduction, MFA & separate prod/backup credentials, secret scan, monitoring/backups, and convergence) via `node $STUDIO checklist --pass ... --evidence "..."` and confirm `node $STUDIO audit --all --strict` is clean.
-- For `--profile enterprise` releases (and recommended for `standard`), record behavioral convergence attestations via `node $STUDIO review add --req <ID> --status satisfied --impl "..." --test-refs "..." --notes "..." --reviewer "<name>"` (legacy enterprise projects are not auto-reviewed; critical open items require satisfaction or an active `review exception`).
-- Run `node $STUDIO gate --stage 6 --strict`.
+- Confirm clean production build, complete `.env.example` (no real secrets), and zero leftover mocks or temp files.
+- Refresh `node $STUDIO index --if-changed --json`, update affected `.studio/wiki/*.md`, and sync project `.md` docs (`README.md`, `docs/`, `.studio/PRD.md`; professional English for GitHub).
+- Pass Pre-Deploy Security (`SEC-01..SEC-05`) via `checklist --pass`, run `node $STUDIO audit --all --strict --compact`, and satisfy enterprise behavioral reviews per [enterprise-governance.md](./enterprise-governance.md).
+- Pass `node $STUDIO check --stage 6 --strict --compact`.
 
-## 6.3 Post-Deploy Gate (Gate 6B: Restore Drill & Live Verification)
+## 6.3 Post-Deploy Gate (Gate 6B)
 
-After deploying to production or staging, verify Gate 6B before closing the release:
-- Execute a **0-error backup restore drill** (`PD-01`), confirm production and backup credentials remain strictly separate (`PD-02`), verify live production monitoring/alerts (`PD-03`), update the Operations Runbook & DRP with live endpoints (`PD-04`), and re-check live web meta/OG, `robots.txt`, `sitemap.xml`, analytics, and real-device smoke (`PD-05`, auto-N/A for `--no-ui`).
-- Pass `node $STUDIO gate --stage post-deploy --strict` (alias `6b`).
+After cutover, verify `PD-01..PD-05` (0-error restore drill, separate prod/backup credentials, live monitoring/alerts, updated Runbook/DRP endpoints, and live web/device smoke; auto-`N/A` on `--no-ui`) and pass `node $STUDIO check --stage post-deploy --strict --compact`.
 
-## 6.4 Save Offline Handoff, Memory & Git Push
+## 6.4 Handoff, Memory & Git Push
 
-- Record the final deployment architecture, restore evidence, and maintenance notes in an offline append-only handoff (`node $STUDIO handoff add --stage "Stage 6 Deploy" --summary "..." --next "..."`) and `.studio/lessons.json` (plus optional `add_memory` if a memory MCP such as Supermemory is connected).
-- Ask the user whether they want to run **`git push`** to the project's GitHub repository (if a Git remote exists) and whether they want help with the initial deployment steps (optionally creating an interactive setup checklist/wizard if there are manual steps in a cloud provider dashboard).
+- Log deployment summary and restore proof via `node $STUDIO handoff add --stage "Stage 6 Deploy" --summary "..." --next "..." --compact` and `.studio/lessons.json` (plus optional Supermemory sync if connected).
+- Confirm before running **`git push`** or live deployment steps (create an interactive setup checklist if manual cloud steps remain).

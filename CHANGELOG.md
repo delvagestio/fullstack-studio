@@ -2,6 +2,20 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.7] - 2026-12-21
+
+### Performance & Token Optimization
+- **Slimmer Always-Loaded Cursor Rule & Deduplicated Hook Output (`cursor-rules/fullstack-studio.mdc`, `scripts/auto-watch-hook.mjs`):** Trimmed `cursor-rules/fullstack-studio.mdc` from 3,194 chars (~799 tokens) to under 1,450 chars (~360 tokens) to match `rules/AGENTS.md`. Separated the Claude/Codex `SessionStart` hook banner (`systemMessage`) from the compact AI instruction (`hookSpecificOutput.additionalContext`) instead of emitting the same paragraph twice.
+- **Deduplicated Stage Guides & Templates (`SKILL.md`, `resources/techstack-presets.md`, `references/stage-1-planning.md`, `stage-1c-design.md`, `stage-2-frontend.md`..`stage-6-deploy.md`, `resources/agents-template.md`):**
+  - `SKILL.md`: 8,289 -> 5,135 chars (~38% smaller).
+  - `resources/techstack-presets.md`: 9,441 -> 4,695 chars (~50% smaller, keeping the 8-combo starter table and linking to `stage-1b-architecture.md`).
+  - `references/stage-1c-design.md`: 5,300 -> 2,511 chars (~53% smaller, referencing `design-consultation-guide.md`).
+  - `references/stage-1-planning.md`: 2,427 -> 1,601 chars (~34% smaller).
+  - `references/stage-2-frontend.md`..`stage-6-deploy.md`: 20,108 -> 10,501 chars (~48% smaller combined), fixing the broken recovery anchor link in `stage-3-backend.md`.
+  - Updated `resources/agents-template.md` so `docs/feature-map.md` no longer mentions removed data-entity tables.
+- **Full `--compact` CLI Mode & Minified `--compact --json` (`lib/common.mjs`, `studio.mjs`, `lib/gate.mjs`, `lib/audit.mjs`, `lib/prd.mjs`, `lib/design.mjs`, `lib/erd.mjs`, `lib/governance.mjs`, `lib/specs.mjs`, `lib/context-pack.mjs`):** Added `formatJsonOutput()` so `--compact --json` emits single-line minified JSON instead of 2-space pretty-printed payloads. Extended compact text output to `next`, `get`, `roadmap`, and `workers`.
+- **Leaner Context Packs (`lib/context-pack.mjs`):** Omitted skipped ERD headings on `prototype` and table-free `frontend` tasks while keeping section numbering contiguous, and omitted duplicated `markdown` bodies from `context --compact --json` output (returning `chars` + `outPath`; non-compact `context --json` remains unchanged for compatibility).
+
 ## [2.0.6] - 2026-12-21
 
 ### Cleaned Up & Improved (Internal Overlap Cleanup)

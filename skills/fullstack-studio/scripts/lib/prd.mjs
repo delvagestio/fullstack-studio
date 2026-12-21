@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import {
   failExit,
+  formatJsonOutput,
   nowIso,
   PRD_FILE,
   printVisualCard,
@@ -830,7 +831,7 @@ export function cmdPrd(paths, flags, helpers = {}) {
   if (!prdPath) {
     if (flags.check && flags.json) {
       const missingReport = auditPrd("");
-      console.log(JSON.stringify(missingReport, null, 2));
+      console.log(formatJsonOutput(missingReport));
       process.exit(1);
     }
     failExit(`PRD not found at ${paths.dirName}/${PRD_FILE} or docs/${PRD_FILE}.`);
@@ -850,7 +851,7 @@ export function cmdPrd(paths, flags, helpers = {}) {
       })),
     };
     if (flags.json) {
-      console.log(JSON.stringify(out, null, 2));
+      console.log(formatJsonOutput(out));
       return;
     }
     printVisualCard("PRD VERSION HISTORY", prdPath, [
@@ -864,7 +865,7 @@ export function cmdPrd(paths, flags, helpers = {}) {
   if (flags.history) {
     const history = readOptionalJson(paths.prdRevisions, { version: 1, updatedAt: null, entries: [] });
     if (flags.json) {
-      console.log(JSON.stringify(history, null, 2));
+      console.log(formatJsonOutput(history));
       return;
     }
     const entries = Array.isArray(history.entries) ? history.entries : [];
@@ -889,7 +890,7 @@ export function cmdPrd(paths, flags, helpers = {}) {
     });
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     if (flags.json) {
-      console.log(JSON.stringify(res, null, 2));
+      console.log(formatJsonOutput(res));
       return;
     }
     printVisualCard("PRD REVISED", res.title, [
@@ -906,7 +907,7 @@ export function cmdPrd(paths, flags, helpers = {}) {
   if (flags.check) {
     const report = auditPrd(raw, tasksData);
     if (flags.json) {
-      console.log(JSON.stringify(report, null, 2));
+      console.log(formatJsonOutput(report));
     } else {
       const lines = [
         `Completeness : ${report.score}/100 (${report.sectionCount}/${report.expectedSectionCount} PRD chapters)`,
@@ -927,7 +928,7 @@ export function cmdPrd(paths, flags, helpers = {}) {
 
   if (flags.outline) {
     if (flags.json) {
-      console.log(JSON.stringify(sections.map(({ content, ...meta }) => ({ ...meta, chars: content.length })), null, 2));
+      console.log(formatJsonOutput(sections.map(({ content, ...meta }) => ({ ...meta, chars: content.length }))));
       return;
     }
     console.log(`PRD Outline (${prdPath}):`);

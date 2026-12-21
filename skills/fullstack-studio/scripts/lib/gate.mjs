@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { isDefaultBaselineAdr } from "./adr.mjs";
-import { printVisualCard, readOptionalJson } from "./common.mjs";
+import { formatJsonOutput, printVisualCard, readOptionalJson } from "./common.mjs";
 import { summarizeGovernance } from "./governance.mjs";
 
 function countLayer(tasks, layerName) {
@@ -371,7 +371,7 @@ export function cmdGate(paths, flags, helpers) {
   }
 
   if (flags.json) {
-    console.log(JSON.stringify(focused ? { targetGate: focused, ...summary } : summary, null, 2));
+    console.log(formatJsonOutput(focused ? { targetGate: focused, ...summary } : summary));
   } else if (focused) {
     printVisualCard(
       focused.ready ? "GATE READY" : "GATE BLOCKED",

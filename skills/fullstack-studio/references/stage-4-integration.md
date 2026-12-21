@@ -1,16 +1,10 @@
 # Stage 4 — Integration (Real / Production Data)
 
-Mandatory principle: **always ask the user for details first, offer 2–3 recommended, non-tech-friendly options with reasons, then execute after the user agrees.**
+Connect Stage 2B screens to Stage 3 endpoints and remove dummy mocks.
 
-This stage connects all frontend screens (Stage 2B) to real backend endpoints (Stage 3) and removes mock data.
+## 4.1 Integration Method & Seeding
 
-## 4.1 Consultation & Integration Method Recommendations
-
-Give 2–3 options relevant to the Stage 1 tech stack before starting to connect code:
-
-- Examples for Next.js/React/Vite/TS: TanStack Query + shared types, an end-to-end tRPC client, an OpenAPI client generator, or Server Actions / a Zod-validated fetch wrapper.
-- Examples for Laravel/Inertia or an SSR monolith: Inertia props/forms, HTMX, or a typed REST adapter.
-- Also ask about the initial *seeding* policy: required reference data (e.g. category lists or an initial admin) vs. fake sample data that must be discarded.
+Offer 2–3 stack-aligned options (e.g., TanStack Query + shared types, tRPC client, generated OpenAPI client, Server Actions/fetch wrapper, or Inertia/HTMX). Confirm seeding policy: required reference records vs. fake demo rows that must not ship.
 
 ## 4.2 Integration Execution (`layer: "integration"`)
 

@@ -291,10 +291,12 @@ test("v2.0.5 Layer-aware Context Pack filtering (prototype/frontend skip unrelat
     runStudio(dir, ["backlog", "import", "--file", ".studio/backlog.json", "--compact"]);
 
     const protoCtx = JSON.parse(runStudio(dir, ["context", "billing/wireframe", "--json"]));
-    assert.ok(protoCtx.markdown.includes("Skipped for prototype layer"), "Prototype context pack must skip ERD dump");
+    assert.equal(protoCtx.markdown.includes("Related Data Model"), false, "Prototype context pack must omit ERD section");
+    assert.equal(protoCtx.markdown.includes("**ledgers**"), false, "Prototype context pack must skip ERD dump");
 
     const feCtx = JSON.parse(runStudio(dir, ["context", "billing/ui-card", "--json"]));
-    assert.ok(feCtx.markdown.includes("Skipped for frontend layer"), "Frontend context pack with unrelated keywords must skip ERD dump");
+    assert.equal(feCtx.markdown.includes("Related Data Model"), false, "Frontend context pack with unrelated keywords must omit ERD section");
+    assert.equal(feCtx.markdown.includes("**ledgers**"), false, "Frontend context pack with unrelated keywords must skip ERD dump");
 
     const beCtx = JSON.parse(runStudio(dir, ["context", "billing/ledger-api", "--json"]));
     assert.ok(beCtx.markdown.includes("**ledgers**"), "Backend context pack must include related ERD table");

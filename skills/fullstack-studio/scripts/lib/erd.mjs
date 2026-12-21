@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { ERD_JSON_FILE, failExit, nowIso, printVisualCard, readJsonObjectSafe, readOptionalJson, writeFileAtomic } from "./common.mjs";
+import { ERD_JSON_FILE, failExit, formatJsonOutput, nowIso, printVisualCard, readJsonObjectSafe, readOptionalJson, writeFileAtomic } from "./common.mjs";
 
 const VALID_CARDINALITIES = new Set(["1:1", "1:N", "M:N"]);
 const VALID_ON_DELETE = new Set(["CASCADE", "RESTRICT", "SET NULL", "NO ACTION"]);
@@ -845,7 +845,7 @@ export function cmdErd(paths, flags, helpers = {}) {
     }
 
     if (flags.json) {
-      console.log(JSON.stringify({ mode, ...detected }, null, 2));
+      console.log(formatJsonOutput({ mode, ...detected }));
       return;
     }
     printVisualCard(
@@ -874,7 +874,7 @@ export function cmdErd(paths, flags, helpers = {}) {
       writeFileSync(flags.out.trim(), exported.sql, "utf8");
     }
     if (flags.json) {
-      console.log(JSON.stringify({ ...exported, out: typeof flags.out === "string" ? flags.out : null }, null, 2));
+      console.log(formatJsonOutput({ ...exported, out: typeof flags.out === "string" ? flags.out : null }));
       return;
     }
     if (typeof flags.out === "string" && flags.out.trim()) {
@@ -891,7 +891,7 @@ export function cmdErd(paths, flags, helpers = {}) {
   const audit = auditErd(erdData);
   if (flags.check) {
     if (flags.json) {
-      console.log(JSON.stringify({ engine: erdData.engine || "", ...audit }, null, 2));
+      console.log(formatJsonOutput({ engine: erdData.engine || "", ...audit }));
     } else {
       const badge = audit.ready && (!flags.strict || audit.warnings.length === 0) ? "ERD VALID" : "ERD ISSUES";
       printVisualCard(badge, `${audit.stats.tables} tables · ${audit.stats.relations} relations`, [
@@ -916,7 +916,7 @@ export function cmdErd(paths, flags, helpers = {}) {
   }
 
   if (flags.json) {
-    console.log(JSON.stringify({ engine: erdData.engine || "", engineReason: erdData.engineReason || "", audit, tables: erdData.tables || [], relations: erdData.relations || [] }, null, 2));
+    console.log(formatJsonOutput({ engine: erdData.engine || "", engineReason: erdData.engineReason || "", audit, tables: erdData.tables || [], relations: erdData.relations || [] }));
     return;
   }
 

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
-import { failExit, nowIso, printVisualCard, readOptionalJson, RESOURCES_DIR } from "./common.mjs";
+import { failExit, formatJsonOutput, nowIso, printVisualCard, readOptionalJson, RESOURCES_DIR } from "./common.mjs";
 
 function formatTokenName(raw) {
   return String(raw || "")
@@ -769,7 +769,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
   if (flags.detect) {
     const detected = detectDesignTokensFromCode(paths);
     if (flags.json) {
-      console.log(JSON.stringify(detected, null, 2));
+      console.log(formatJsonOutput(detected));
       return;
     }
     printVisualCard("DESIGN TOKENS DETECTED", `${detected.colors.length} color(s) · ${detected.fonts.length} font(s)`, [
@@ -791,7 +791,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     const report = auditDesignMd(content);
     if (flags.json) {
-      console.log(JSON.stringify({ path: targetPath, report }, null, 2));
+      console.log(formatJsonOutput({ path: targetPath, report }));
       return;
     }
     printVisualCard("DESIGN.MD CREATED", targetPath, [
@@ -805,7 +805,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
   if (flags.history) {
     const history = readOptionalJson(paths.designRevisions, { version: 1, updatedAt: null, entries: [] });
     if (flags.json) {
-      console.log(JSON.stringify(history, null, 2));
+      console.log(formatJsonOutput(history));
       return;
     }
     const entries = Array.isArray(history.entries) ? history.entries : [];
@@ -827,7 +827,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
     });
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     if (flags.json) {
-      console.log(JSON.stringify(res, null, 2));
+      console.log(formatJsonOutput(res));
       return;
     }
     printVisualCard("DESIGN.MD REVISED", res.title, [
@@ -846,7 +846,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
     if (!existingPath) failExit("DESIGN.md not found. Run: node studio.mjs design --init");
     const sections = parsePrdSections(designMd);
     if (flags.json) {
-      console.log(JSON.stringify(sections.map(({ content, ...meta }) => ({ ...meta, chars: content.length })), null, 2));
+      console.log(formatJsonOutput(sections.map(({ content, ...meta }) => ({ ...meta, chars: content.length }))));
       return;
     }
     console.log(`DESIGN.md Outline (${existingPath}):`);
@@ -872,7 +872,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
       failExit(`DESIGN.md section '${flags.section}' not found. Run: node studio.mjs design --outline`);
     }
     if (flags.json) {
-      console.log(JSON.stringify({ path: existingPath, ...target }, null, 2));
+      console.log(formatJsonOutput({ path: existingPath, ...target }));
       return;
     }
     console.log(target.content);
@@ -883,7 +883,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
 
   if (flags.check || !existingPath) {
     if (flags.json) {
-      console.log(JSON.stringify({ path: existingPath, ...report }, null, 2));
+      console.log(formatJsonOutput({ path: existingPath, ...report }));
     } else {
       const lines = [
         `Score   : ${report.score}/100 (${report.sectionCount}/8 sections, ${report.hexCount} palette hex codes)`,
@@ -902,7 +902,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
   }
 
   if (flags.json) {
-    console.log(JSON.stringify({ path: existingPath, ...report }, null, 2));
+    console.log(formatJsonOutput({ path: existingPath, ...report }));
     return;
   }
   console.log(designMd);

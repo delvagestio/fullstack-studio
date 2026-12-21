@@ -1,33 +1,10 @@
-# Fullstack Tech Stack & Hosting Consultation Catalog (Stage 1 / Phase 1B)
-
-> **Consultation Rule:** Never pitch a single end-to-end bundle up front without discussing each layer first. During **Stage 1 / Phase 1B**, walk layer by layer across Frontend, Backend, API/Integration, Auth & Validation, Database & Storage (evaluated against earlier chosen layers), and Testing & Hosting Target. Present 2–4 fitting options per step, explain **what each option does, pros/cons, and compatibility**, and let the user choose. Write the finalized decisions into `.studio/PRD.md` Chapter 6 **before** running `node $STUDIO techstack --sync`.
-
----
+# Fullstack Tech Stack & Hosting Quick-Reference Catalog
 
 ## Step-by-Step 7-Layer Interactive Consultation Guide
 
-| Step & Layer | Option Pool | Plain Explanation & Cross-Layer Guidance |
-| --- | --- | --- |
-| **1. Frontend** | `Next.js`, `Vite + React`, `Vue / Nuxt`, `SvelteKit`, `Astro`, `Flutter`, `React Native Expo`, `Chrome Extension MV3` | Explain SSR/SEO (`Next.js`/`Nuxt`/`Astro`) vs. pure SPA (`Vite + React`/`Vue`/`SvelteKit`) vs. native mobile (`Flutter`/`Expo`) vs. browser extension (`MV3`). Pick based on SEO, offline, and device needs. |
-| **2. Backend** | `Node (Hono / Fastify / Express / NestJS)`, `Bun`, `Next.js Route Handlers`, `Rust (Axum + Tokio)`, `Go (Gin / Fiber / Echo / Chi)`, `Python (FastAPI / Django / Flask)`, `Laravel PHP`, `Java Spring Boot`, `Supabase / Firebase BaaS` | Explain runtime speed, memory safety (`Rust`/`Go`), rapid CRUD (`Laravel`/`Next.js`/`Hono`), AI/data libs (`FastAPI`), or managed zero-server (`BaaS`). Match to Step 1 and team skills. |
-| **3. API & Frontend Integration** *(Layers 4 & 5)* | `REST OpenAPI + TanStack Query / Generated Typed Client`, `tRPC + React Client`, `GraphQL`, `Server Actions / Inertia`, `BaaS SDK` | Explain how Frontend and Backend talk: `tRPC` shines in TypeScript monorepos; `REST OpenAPI` works cleanly across any language, mobile app, or extension; `Server Actions/Inertia` simplify tightly coupled monoliths. |
-| **4. Auth & Validation** *(Layer 6)* | `HttpOnly Cookie Sessions + Argon2id + RBAC`, `Better Auth / Lucia`, `JWT + Refresh Token Rotation`, `BaaS Auth (Supabase/Firebase)` + `Zod` / `Pydantic` / `Serde` | Explain cookie sessions (safest for web browsers) vs. bearer/JWT (needed for separate mobile clients). Pair with strict server-side input schemas (`Zod`/`Pydantic`/`Serde`) and a Core API + RBAC Matrix. |
-| **5. Database, Cache & Storage** *(Layer 3 — Evaluated vs. Chosen Stack)* | `PostgreSQL` *(Primary RDBMS Rec)*, `MySQL / MariaDB`, `SQLite / LibSQL`, `MongoDB / Firestore`, `Redis` (Cache/Queue), `S3 / Cloudflare R2 / MinIO` (Media), or `None` (stateless/static) | **Always evaluate against Steps 1–4:** `PostgreSQL` pairs cleanly with Drizzle/Prisma (TS), SQLx (Rust), pgx (Go), and SQLAlchemy (Python); `MySQL/MariaDB` matches Laravel/cPanel; `SQLite/LibSQL` fits local-first or low-write MVPs. State an explicit reason when picking non-RDBMS or `None`. |
-| **6. Testing & Hosting Target** *(Layer 7)* | Tests: `Vitest` / `Pytest` / `Go Test` / `Cargo Test` + `Playwright` / `agent-browser` + optional `k6`<br>Hosting: `VPS + Docker (Coolify / Dokploy / Caddy)`, `Homelab (Proxmox / Mini PC + Docker + Cloudflare Tunnel / Tailscale)`, `Managed PaaS (Vercel / Cloudflare / Railway / Fly.io / Render)`, `Shared Hosting / cPanel`, `App Store / Chrome Web Store` | Ask explicitly where the app will live! Compare control, recurring cost, backup responsibility, and stack compatibility (e.g., Homelab/VPS runs persistent DB + Redis in Docker; Vercel/Cloudflare prefer serverless/managed DB; cPanel fits PHP/static builds). |
+Walk layer by layer in [stage-1b-architecture.md](../references/stage-1b-architecture.md) (Sections 1B.1–1B.4): Frontend, Backend, API & Client Integration, Auth & Validation + RBAC Matrix, Database/Cache/Storage (evaluated against chosen layers), and Testing & Hosting Target. Never pitch a single end-to-end bundle up front without discussing each layer first, and finish PRD Chapter 6 **before** running `node $STUDIO techstack --sync`.
 
----
-
-## Hosting & Deployment Options Reference (Explain Plainly in Phase 1B)
-
-| Hosting Target | Plain Summary | Strengths | Trade-offs | Best Fit Stack |
-| --- | --- | --- | --- | --- |
-| **VPS + Docker** *(Coolify / Dokploy / Nginx / Caddy)* | Rent one cloud server and run your app, database, and cache in isolated containers. | Full control, predictable flat price, easy Postgres + Redis co-location. | You own OS updates, HTTPS config, and off-site DB backups. | Next.js, Hono, Go, Rust, Python, Laravel + PostgreSQL/MySQL. |
-| **Homelab / Self-Hosted** *(Proxmox / Mini PC / Pi + Docker + Cloudflare Tunnel / Tailscale)* | Host on your own hardware at home or office with safe tunnel exposure. | Zero monthly cloud bill, private physical data ownership, great for learning/internal ops. | Depends on home electricity/internet uptime; requires UPS/backup discipline. | Internal tools, personal SaaS, Dockerized Node/Go/Rust/Python apps. |
-| **Managed PaaS / Serverless** *(Vercel, Cloudflare, Railway, Fly.io, Render)* | Platform handles scaling, TLS, and container/edge deploys directly from Git. | Fastest setup, zero server patching, generous starter/hobby tiers. | Usage spikes raise cost; serverless needs HTTP/pooled DB drivers (e.g., Neon/Supabase/Turso). | Next.js, Vite SPA, Astro, Hono Workers + Managed Postgres/BaaS. |
-| **Shared Hosting / cPanel** | Classic low-cost web hosting with preinstalled PHP and MariaDB/MySQL. | Very cheap and familiar for simple PHP sites and agencies. | No custom Rust/Go binaries or long-running Node daemons. | Laravel PHP, static Astro/Vite HTML bundles. |
-| **App Store / Extension Store** | Distribute packaged binaries directly to user devices or browsers. | Native OS notifications, offline storage, zero per-user server load for static/local tools. | Store review cycles and multi-version client support. | Flutter, React Native Expo, Chrome Extension MV3, local-first apps. |
-
----
+See [stage-1b-architecture.md](../references/stage-1b-architecture.md) for the full 6-step consultation breakdown, database engine comparison, and 5 hosting targets (`VPS + Docker`, `Homelab`, `Managed PaaS / Serverless`, `Shared Hosting / cPanel`, `App Store / Extension Store`).
 
 ## Optional Quick-Reference Combinations (Only If User Requests a Starter Combo)
 

@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/delvagestio/fullstack-studio/releases/tag/v2.0.6"><img src="https://img.shields.io/badge/version-2.0.6-ff6d5a" alt="Version 2.0.6"></a>
+  <a href="https://github.com/delvagestio/fullstack-studio/releases/tag/v2.0.7"><img src="https://img.shields.io/badge/version-2.0.7-ff6d5a" alt="Version 2.0.7"></a>
   <a href="https://github.com/delvagestio/fullstack-studio/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-passing-brightgreen" alt="CI status"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=nodedotjs&logoColor=white" alt="Node.js 18 or newer">
   <img src="https://img.shields.io/badge/license-MIT-f0c000" alt="MIT license">

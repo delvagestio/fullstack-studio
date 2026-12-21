@@ -61,12 +61,15 @@ function detectPlatform(explicitPlatform, input) {
 
 function buildPlatformOutput(platform, url, resumed) {
   const statusText = resumed
-    ? `Fullstack Studio Live Watch is already running at ${url}. Keep .studio/tasks.json updated with studio.mjs.`
-    : `Fullstack Studio Live Watch started for this workspace at ${url} and opened in the browser. Keep .studio/tasks.json updated with studio.mjs.`;
+    ? `Watch already running at ${url}. Sync .studio/tasks.json via studio.mjs --compact.`
+    : `Watch started at ${url}. Sync .studio/tasks.json via studio.mjs --compact.`;
+  const bannerText = resumed
+    ? `Fullstack Studio Watch already running: ${url}`
+    : `Fullstack Studio Watch started: ${url}`;
 
   if (platform === "claude" || platform === "codex") {
     return {
-      systemMessage: statusText,
+      systemMessage: bannerText,
       hookSpecificOutput: {
         hookEventName: "SessionStart",
         additionalContext: statusText,

@@ -9,7 +9,9 @@ import {
   ERD_JSON_FILE,
   ERD_MD_FILE,
   failExit,
+  formatJsonOutput,
   getPaths,
+  isCompactMode,
   LAYER_ORDER,
   LESSONS_JSON_FILE,
   LESSONS_MD_FILE,
@@ -1102,7 +1104,7 @@ function cmdIndex(paths, flags) {
   writeFileSync(paths.pending, JSON.stringify(payload, null, 2) + "\n", "utf8");
 
   if (flags.json) {
-    console.log(JSON.stringify(payload, null, 2));
+    console.log(formatJsonOutput(payload));
     return;
   }
 
@@ -1388,7 +1390,7 @@ function cmdNext(paths, flags) {
   if (flags.parallel) {
     const result = computeNextParallel(data, flags);
     if (flags.json) {
-      console.log(JSON.stringify(result, null, 2));
+      console.log(formatJsonOutput(result));
       return;
     }
     if (result.done) {
@@ -1397,6 +1399,22 @@ function cmdNext(paths, flags) {
     }
     if (result.activeTasks.length === 0 && result.batch.length === 0) {
       printVisualCard("BLOCKED", "No parallel batch is ready", (result.blockedBy ?? []).map((b) => `${b.ref}: ${b.reason}`));
+      return;
+    }
+    if (isCompactMode()) {
+      const ck = result.checkpoint.crossed ? ` | CHECKPOINT: ${result.checkpoint.reason}` : "";
+      printVisualCard("PARALLEL BATCH", `${result.batch.length} ready, ${result.activeTasks.length} active`, [
+        `P${result.progress.phase.current}/${result.progress.layer} ${result.progress.completed}/${result.progress.total}${ck}`,
+      ]);
+      for (const a of result.activeTasks) {
+        const rMeta = getSpecialistMeta(inferSpecialistRole(a));
+        console.log(`Active: ${a.ref} [${a.assignedTo || "worker"}:${rMeta.shortLabel}]`);
+      }
+      for (const w of result.warnings ?? []) console.log(`Warn: ${w}`);
+      for (const s of result.skipped ?? []) console.log(`Held: ${s.ref} (${s.reason})`);
+      for (const plan of result.dispatchPlan || []) {
+        console.log(`Dispatch: ${plan.ref} [${plan.roleLabel}] -> ${plan.command}`);
+      }
       return;
     }
     const lines = [
@@ -1433,7 +1451,7 @@ function cmdNext(paths, flags) {
 
   const result = computeNext(data, flags);
   if (flags.json) {
-    console.log(JSON.stringify(result, null, 2));
+    console.log(formatJsonOutput(result));
     return;
   }
 
@@ -1446,6 +1464,14 @@ function cmdNext(paths, flags) {
     return;
   }
   const t = result.task;
+  if (isCompactMode()) {
+    const ck = result.checkpoint.crossed ? ` | CHECKPOINT: ${result.checkpoint.reason}` : "";
+    const ac = (t.acceptanceCriteria ?? []).length > 0 ? ` | AC: ${t.acceptanceCriteria.join(" ; ")}` : "";
+    printVisualCard(result.active ? "IN PROGRESS" : "NEXT TASK", t.ref, [
+      `${t.title} | ${t.feature} P${t.phase}/${t.layer} (${result.progress.completed}/${result.progress.total})${ck}${ac}`,
+    ]);
+    return;
+  }
   const lines = [
     `Title   : ${t.title}`,
     `Feature : ${t.feature} | Phase ${t.phase} | Layer: ${t.layer}`,
@@ -1475,7 +1501,17 @@ function cmdGet(paths, ref, flags) {
   const data = readTasks(paths);
   const task = findTask(paths, data, ref);
   if (flags.json) {
-    console.log(JSON.stringify(task, null, 2));
+    console.log(formatJsonOutput(task));
+    return;
+  }
+  if (isCompactMode()) {
+    const details = [`${task.feature} P${task.phase}/${task.layer}`];
+    if (task.description) details.push(task.description);
+    if ((task.dependsOn ?? []).length > 0) details.push(`deps:${task.dependsOn.join(",")}`);
+    if ((task.acceptanceCriteria ?? []).length > 0) details.push(`AC:${task.acceptanceCriteria.join(" | ")}`);
+    const tailLog = (task.log ?? []).slice(-2).map((e) => `${e.action}:${e.note}`).join(" ; ");
+    if (tailLog) details.push(`log:${tailLog}`);
+    printVisualCard(task.status.toUpperCase(), `${task.ref} — ${task.title}`, [details.join(" | ")]);
     return;
   }
   printVisualCard(task.status.toUpperCase(), `${task.ref} — ${task.title}`, [
@@ -1977,7 +2013,7 @@ function cmdStatus(paths, flags) {
   const hasUi = data.hasUi !== false;
 
   if (flags.json) {
-    console.log(JSON.stringify({ project: data.project, projectType, hasUi, counts, next, indexProgress, notesCount, roadmap: paths.roadmap, boardHtml: paths.boardHtml }, null, 2));
+    console.log(formatJsonOutput({ project: data.project, projectType, hasUi, counts, next, indexProgress, notesCount, roadmap: paths.roadmap, boardHtml: paths.boardHtml }));
     return;
   }
 
@@ -2029,10 +2065,15 @@ function cmdRoadmap(paths, flags) {
   });
 
   if (flags.json) {
-    console.log(JSON.stringify({ project: data.project, roadmapMd: paths.roadmap, boardHtml: paths.boardHtml, features: summary }, null, 2));
+    console.log(formatJsonOutput({ project: data.project, roadmapMd: paths.roadmap, boardHtml: paths.boardHtml, features: summary }));
     return;
   }
 
+  if (isCompactMode()) {
+    const items = summary.map((s) => `[P${s.phase}] ${s.name} (${s.status}) ${s.tasksDone}/${s.tasksTotal}`);
+    printVisualCard("ROADMAP SYNCED", `${data.project || basename(paths.root)} (${summary.length} features)`, items.length > 0 ? items : ["(empty)"]);
+    return;
+  }
   printVisualCard("ROADMAP SYNCED", `${data.project || basename(paths.root)} (${summary.length} features)`, [
     `Markdown : ${paths.dirName}/${ROADMAP_FILE}`,
     `Visual   : ${paths.dirName}/${BOARD_HTML_FILE}`,
@@ -2045,7 +2086,11 @@ function cmdRoadmap(paths, flags) {
 function cmdWorkers(paths, flags) {
   if (flags.roles) {
     if (flags.json) {
-      console.log(JSON.stringify({ coordinator: COORDINATOR_ROLE, roles: SPECIALIST_ROLES }, null, 2));
+      console.log(formatJsonOutput({ coordinator: COORDINATOR_ROLE, roles: SPECIALIST_ROLES }));
+      return;
+    }
+    if (isCompactMode()) {
+      printVisualCard("ROLES", `${SPECIALIST_ROLES.length} specialists`, [SPECIALIST_ROLES.map((r) => `${r.id}:${r.label}`).join(", ")]);
       return;
     }
     printVisualCard("STUDIO CREW SPECIALISTS", `Coordinator + ${SPECIALIST_ROLES.length} engineering roles`, [
@@ -2061,7 +2106,15 @@ function cmdWorkers(paths, flags) {
   const staleMinutes = Number(flags["stale-minutes"]) || 20;
   const summary = buildWorkersSummary(data.tasks ?? [], staleMinutes);
   if (flags.json) {
-    console.log(JSON.stringify(summary, null, 2));
+    console.log(formatJsonOutput(summary));
+    return;
+  }
+  if (isCompactMode()) {
+    const lines = [
+      ...summary.active.map((w) => `[~] ${w.assignedTo}(${w.roleMeta.shortLabel || w.roleMeta.label})${w.isStale ? "[STALE]" : ""} -> ${w.ref} ${w.elapsedMinutes}m`),
+      ...summary.failed.map((f) => `[!] ${f.ref} FAILED: ${f.reason}`),
+    ];
+    printVisualCard("WORKERS", `${summary.active.length} active, ${summary.staleCount} stale, ${summary.failed.length} failed`, lines);
     return;
   }
   printVisualCard("LIVE SUBAGENT CREW", `${summary.active.length} active · ${summary.staleCount} stale · ${summary.failed.length} failed`, [
@@ -2086,7 +2139,7 @@ function cmdScopeCheck(paths, ref, flags) {
   const scopeData = loadScope(paths);
   const diff = evaluateTaskScopeDiff(paths, task, data.tasks || [], scopeData);
   if (flags.json) {
-    console.log(JSON.stringify({ ref: task.ref, ...diff }, null, 2));
+    console.log(formatJsonOutput({ ref: task.ref, ...diff }));
     return;
   }
   printVisualCard(`SCOPE CHECK: ${diff.status.toUpperCase()}`, `${task.ref}: ${task.title}`, [
@@ -2103,7 +2156,7 @@ function cmdReadiness(paths, flags) {
   const scopeData = loadScope(paths);
   const readiness = evaluateReadiness(paths, data, scopeData);
   if (flags.json) {
-    console.log(JSON.stringify(readiness, null, 2));
+    console.log(formatJsonOutput(readiness));
     return;
   }
   printVisualCard("DEFINITION OF READY", `${readiness.totalEvaluated} active task(s)`, [
@@ -2162,7 +2215,7 @@ function cmdLesson(paths, subcmd, flags) {
   }
 
   if (flags.json) {
-    console.log(JSON.stringify(current, null, 2));
+    console.log(formatJsonOutput(current));
     return;
   }
   printVisualCard("LESSONS & AI SELF-IMPROVE", `${current.entries.length} notes saved`, [
@@ -2200,7 +2253,7 @@ function cmdNotes(paths, flags) {
   }));
 
   if (flags.json) {
-    console.log(JSON.stringify({ updatedAt: store.updatedAt, total: entriesList.length, entries: store.entries }, null, 2));
+    console.log(formatJsonOutput({ updatedAt: store.updatedAt, total: entriesList.length, entries: store.entries }));
     return;
   }
 
@@ -2224,7 +2277,7 @@ function cmdSignoff(paths, flags) {
     const data = readTasks(paths);
     const rec = data.signoffs?.[stageKey] || null;
     if (flags.json) {
-      console.log(JSON.stringify({ stage: stageKey, signedOff: Boolean(rec?.approvedAt), record: rec }, null, 2));
+      console.log(formatJsonOutput({ stage: stageKey, signedOff: Boolean(rec?.approvedAt), record: rec }));
       return;
     }
     printVisualCard("STAGE SIGN-OFF STATUS", `${data.project || basename(paths.root)} (${stageKey})`, [
@@ -2244,7 +2297,7 @@ function cmdSignoff(paths, flags) {
       }
     });
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, stage: stageKey, signedOff: false }, null, 2));
+      console.log(formatJsonOutput({ ok: true, stage: stageKey, signedOff: false }));
       return;
     }
     printVisualCard("STAGE SIGN-OFF RESET", stageKey, [`${stageKey} sign-off cleared.`]);
@@ -2288,7 +2341,7 @@ function cmdSignoff(paths, flags) {
   });
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, stage: stageKey, signedOff: true, record: saved.record }, null, 2));
+    console.log(formatJsonOutput({ ok: true, stage: stageKey, signedOff: true, record: saved.record }));
     return;
   }
   printVisualCard(stageKey === "stage2aManual" ? "MANUAL STAGE 2A SIGNED OFF" : "STAGE 1 SIGNED OFF", saved.project || basename(paths.root), [
@@ -2428,7 +2481,7 @@ function cmdCheck(paths, flags) {
   const ok = Boolean(gate2a.ready);
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok, stage: "1", profile: gateSummary.docProfile, synced: !flags["no-sync"], checks, gate2a }, null, 2));
+    console.log(formatJsonOutput({ ok, stage: "1", profile: gateSummary.docProfile, synced: !flags["no-sync"], checks, gate2a }));
   } else {
     const summaryLine = [
       `PRD ${checks.prd.score}/100`,
