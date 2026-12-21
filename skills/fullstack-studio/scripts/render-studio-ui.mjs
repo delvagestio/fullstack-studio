@@ -3123,7 +3123,8 @@ ${renderStudioStyles()}
         img.style.borderRadius = "var(--r-md)";
         body.appendChild(img);
       } else {
-        body.innerHTML = '<div class="drawer-box">Prototype HTML file is not available in .stitch/designs/.</div>';
+        const missingDir = curPage.provider === "figcraft" ? ".figcraft/designs/" : ".stitch/designs/";
+        body.innerHTML = '<div class="drawer-box">Prototype preview file is not available in ' + missingDir + '.</div>';
       }
       const backdrop = document.getElementById("designModalBackdrop");
       backdrop.classList.add("open");
@@ -3178,6 +3179,17 @@ ${renderStudioStyles()}
       });
 
       const safeProjectUrl = safeHttpUrl(meta.projectUrl);
+      const activeProvider = meta.provider || (DATA.designSync && DATA.designSync.provider) || "";
+      const headingTitle = activeProvider === "figcraft"
+        ? "FigCraft Design Prototype: " + esc(DATA.project)
+        : activeProvider === "hybrid"
+          ? "Design Prototypes (Stitch + FigCraft): " + esc(DATA.project)
+          : activeProvider === "stitch"
+            ? "Stitch Design Prototype: " + esc(DATA.project)
+            : "Design Prototype: " + esc(DATA.project);
+      const figcraftPill = meta.figcraftFile
+        ? '<span class="gate-tag done" title="Local FigCraft document">File: ' + esc(meta.figcraftFile) + '</span>'
+        : '';
       const stitchLink = safeProjectUrl
         ? '<a href="' + esc(safeProjectUrl) + '" target="_blank" rel="noopener noreferrer" class="btn-sm" style="text-decoration:none;">Open in Stitch</a>'
         : '';
@@ -3185,13 +3197,14 @@ ${renderStudioStyles()}
       const headerHtml =
         '<div class="hero-card">' +
           '<div>' +
-            '<h2 style="margin:0;font-size:18px;">Stitch Design Prototype: ' + esc(DATA.project) + '</h2>' +
+            '<h2 style="margin:0;font-size:18px;">' + headingTitle + '</h2>' +
           '</div>' +
           '<div class="pill-row">' +
             '<div class="segmented" role="group" aria-label="Design subtabs">' +
               '<button type="button" data-design-tab="screens" class="' + (designSubTab === "screens" ? "active" : "") + '" aria-pressed="' + (designSubTab === "screens" ? "true" : "false") + '">All Pages (' + pages.length + ')</button>' +
               '<button type="button" data-design-tab="system" class="' + (designSubTab === "system" ? "active" : "") + '" aria-pressed="' + (designSubTab === "system" ? "true" : "false") + '">Design System</button>' +
             '</div>' +
+            figcraftPill +
             stitchLink +
           '</div>' +
         '</div>';
@@ -3202,23 +3215,40 @@ ${renderStudioStyles()}
         let syncCls = "synced";
         let syncLabel = "Synced";
         let syncActionBtn = "";
+        const showFigcraftBtn = activeProvider === "figcraft" || activeProvider === "hybrid" || !activeProvider;
+        const showStitchBtn = activeProvider === "stitch" || activeProvider === "hybrid" || !activeProvider;
+        const syncTitle = activeProvider === "figcraft"
+          ? "FigCraft Sync Status"
+          : activeProvider === "stitch"
+            ? "Stitch Sync Status"
+            : "Design Sync Status";
         if (ds.status === "missing_downloads") {
           syncCls = "error";
-          syncLabel = "Missing Downloads (" + ds.missingScreens.length + ")";
-          syncActionBtn = '<button type="button" class="btn-sm primary" id="copyStitchDownloadBtn">Copy Sync Download Prompt</button>';
+          syncLabel = "Missing Previews (" + ds.missingScreens.length + ")";
+          syncActionBtn = '<button type="button" class="btn-sm primary" id="copyStitchDownloadBtn">Copy Sync Prompt</button>';
         } else if (ds.status === "design_stale") {
           syncCls = "warn";
           syncLabel = "DESIGN.md Updated";
-          syncActionBtn = '<button type="button" class="btn-sm primary" id="copyStitchPushBtn">Copy Push DESIGN.md to Stitch Prompt</button>';
+          syncActionBtn = '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            (showFigcraftBtn ? '<button type="button" class="btn-sm primary" id="copyFigcraftPushBtn">Copy FigCraft Prompt</button>' : '') +
+            (showStitchBtn ? '<button type="button" class="btn-sm" id="copyStitchPushBtn">Copy Stitch Prompt</button>' : '') +
+          '</div>';
         } else if (ds.status === "no_stitch_yet") {
           syncCls = "warn";
-          syncLabel = "Ready for Stitch Push";
-          syncActionBtn = '<button type="button" class="btn-sm primary" id="copyStitchPushBtn">Copy Push DESIGN.md to Stitch Prompt</button>';
+          syncLabel = activeProvider === "figcraft"
+            ? "Ready for FigCraft Design"
+            : activeProvider === "stitch"
+              ? "Ready for Stitch Push"
+              : "Ready for Stage 2A Prototype";
+          syncActionBtn = '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            (showFigcraftBtn ? '<button type="button" class="btn-sm primary" id="copyFigcraftPushBtn">Copy FigCraft Prompt</button>' : '') +
+            (showStitchBtn ? '<button type="button" class="btn-sm" id="copyStitchPushBtn">Copy Stitch Prompt</button>' : '') +
+          '</div>';
         }
         syncBannerHtml = '<div class="design-sync-banner ' + syncCls + '">' +
           '<div class="design-sync-head">' +
             '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-              '<strong>Stitch Sync Status</strong>' +
+              '<strong>' + syncTitle + '</strong>' +
               '<span class="gate-tag ' + (syncCls === "synced" ? "done" : syncCls === "warn" ? "doing" : "failed") + '">' + esc(syncLabel) + '</span>' +
             '</div>' +
             syncActionBtn +
@@ -3469,20 +3499,21 @@ ${renderStudioStyles()}
 
         const cardsHtml = filteredPages.length
           ? '<div class="design-grid" id="designGridCards">' + filteredPages.map((p, idx) => {
+              const provLabel = p.provider === "figcraft" ? "FigCraft" : "Stitch";
               const noteKey = "design:screen-" + p.id;
-              const noteLabel = "Stitch Screen: " + (p.title || p.id) + " (" + (p.deviceType || "SCREEN") + ")";
+              const noteLabel = provLabel + " Screen: " + (p.title || p.id) + " (" + (p.deviceType || "SCREEN") + ")";
               const hasNote = Boolean(notes[noteKey]);
               return '<article class="design-card">' +
                 '<div class="design-card-head">' +
-                  '<div class="design-card-meta"><div class="design-card-title">' + formatMdInline(p.title, q) + '</div><div class="ref-txt">' + esc((p.deviceType || "MOBILE") + " · " + p.width + "x" + p.height) + '</div></div>' +
+                  '<div class="design-card-meta"><div class="design-card-title">' + formatMdInline(p.title, q) + '</div><div class="ref-txt">' + esc(provLabel + " · " + (p.deviceType || "MOBILE") + " · " + p.width + "x" + p.height) + '</div></div>' +
                   '<span class="gate-tag ' + (p.html || p.imagePath ? "done" : "doing") + '">' + (p.html ? "HTML Ready" : p.imagePath ? "Image" : "Metadata") + '</span>' +
                 '</div>' +
                 '<div class="design-frame-wrap" data-design-slot="' + idx + '"></div>' +
                 '<div class="design-card-notes">' +
-                  renderInlineNoteBlock(noteKey, noteLabel, openDesignEditors, "Write UI/UX changes for this Stitch screen...") +
+                  renderInlineNoteBlock(noteKey, noteLabel, openDesignEditors, "Write UI/UX changes for this screen...") +
                 '</div>' +
                 '<div class="design-card-foot">' +
-                  '<span class="ref-txt">' + esc(p.htmlFile || p.id) + '</span>' +
+                  '<span class="ref-txt">' + esc(p.htmlFile || p.sourceFile || p.id) + '</span>' +
                   '<div style="display:flex;gap:6px;align-items:center;">' +
                     '<button type="button" class="design-note-btn ' + (hasNote || openDesignEditors.has(noteKey) ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' + (hasNote ? "Edit Note" : "+ Revise Note") + '</button>' +
                     '<button type="button" class="btn-sm primary" data-preview-idx="' + idx + '">Full Preview</button>' +
@@ -3491,11 +3522,11 @@ ${renderStudioStyles()}
               '</article>';
             }).join("") + '</div>'
           : (pages.length
-              ? '<div class="drawer-box">No Stitch screens match the active filter.</div>'
+              ? '<div class="drawer-box">No prototype screens match the active filter.</div>'
               : renderEmptyGuideCard(
-                  "No Design Pages in .stitch/designs/ Yet",
-                  "When Stage 2A runs, the AI sends DESIGN.md to Stitch MCP and downloads interactive prototype screens here.",
-                  "Please verify DESIGN.md and generate all Stitch prototype screens in Stage 2A, download them to .stitch/designs/, and run node studio.mjs board."
+                  "No Stage 2A Design Prototypes Yet",
+                  "Choose FigCraft MCP (100% local .figcraft/.fig -> .figcraft/designs/), Google Stitch MCP (cloud with consent -> .stitch/designs/), or manual local sign-off (signoff --stage 2a-manual).",
+                  "Please verify DESIGN.md with node studio.mjs design --check --strict, build Stage 2A prototypes using our chosen tool (FigCraft MCP local or Stitch MCP cloud), export previews to .figcraft/designs/ or .stitch/designs/, and run node studio.mjs board."
                 ));
 
         container.innerHTML = headerHtml + syncBannerHtml + filterButtonsHtml + cardsHtml;
@@ -3532,7 +3563,8 @@ ${renderStudioStyles()}
             img.setAttribute("height", String(Number(p.height) || 340));
             slot.appendChild(img);
           } else {
-            slot.innerHTML = '<div class="design-empty-preview"><strong>' + esc(p.title) + '</strong><span>Prototype HTML has not been downloaded to .stitch/designs/ yet.</span></div>';
+            const targetDir = p.provider === "figcraft" ? ".figcraft/designs/" : ".stitch/designs/";
+            slot.innerHTML = '<div class="design-empty-preview"><strong>' + esc(p.title) + '</strong><span>Prototype preview has not been exported to ' + targetDir + ' yet.</span></div>';
           }
         });
 
@@ -3549,14 +3581,28 @@ ${renderStudioStyles()}
             if (page) openDesignModal(page, filteredPages, idx);
           });
         });
-        bindInlineNoteActions(container, openDesignEditors, renderDesignView, "(Please revise this Stitch screen)");
+        bindInlineNoteActions(container, openDesignEditors, renderDesignView, "(Please revise this design screen)");
       }
 
       const dlBtn = document.getElementById("copyStitchDownloadBtn");
       if (dlBtn && ds && ds.missingScreens) {
         dlBtn.addEventListener("click", () => {
-          const list = ds.missingScreens.map((m) => m.title + " (" + m.id + ")").join(", ");
-          copyText("Please download missing Stitch screen HTML files into .stitch/designs/ via Stitch MCP download_file for: " + list + ", then run node studio.mjs board.", dlBtn);
+          const fcMissing = ds.missingScreens.filter((m) => m.provider === "figcraft");
+          const stMissing = ds.missingScreens.filter((m) => m.provider !== "figcraft");
+          const parts = [];
+          if (fcMissing.length) {
+            parts.push("export missing FigCraft screens via FigCraft MCP export into .figcraft/designs/ for: " + fcMissing.map((m) => m.title + " (" + m.id + ")").join(", "));
+          }
+          if (stMissing.length) {
+            parts.push("download missing Stitch screen HTML files into .stitch/designs/ via Stitch MCP download_file for: " + stMissing.map((m) => m.title + " (" + m.id + ")").join(", "));
+          }
+          copyText("Please " + parts.join(" and ") + ", then run node studio.mjs board.", dlBtn);
+        });
+      }
+      const fcPushBtn = document.getElementById("copyFigcraftPushBtn");
+      if (fcPushBtn) {
+        fcPushBtn.addEventListener("click", () => {
+          copyText("Please verify DESIGN.md with node studio.mjs design --check --strict, open or save a local FigCraft document in .figcraft/<project>.figcraft via FigCraft MCP (open_file / save_file), configure tokens (design.configure) and add design rules as a Markdown document layer (design_documents), build reusable components and screen frames matching DESIGN.md, run design.audit + design.fix, export each screen PNG to .figcraft/designs/<screen>.png, update .figcraft/metadata.json, and run node studio.mjs board.", fcPushBtn);
         });
       }
       const pushBtn = document.getElementById("copyStitchPushBtn");
@@ -5074,7 +5120,7 @@ ${renderStudioStyles()}
                 '<li>Features &amp; Tasks: ' + DATA.features.length + ' features, ' + done + '/' + DATA.tasks.length + ' done</li>' +
                 '<li>Tech Stack Layers: ' + ((DATA.techStack.layers || []).length) + ' nodes</li>' +
                 '<li>ERD Tables: ' + ((DATA.erdData.tables || []).length) + ' tables, ' + ((DATA.erdData.relations || []).length) + ' relations</li>' +
-                '<li>Stitch Design Pages: ' + ((DATA.designPages || []).length) + ' screens</li>' +
+                '<li>Design Prototype Pages: ' + ((DATA.designPages || []).length) + ' screens</li>' +
               '</ul>' +
             '</div>' +
             '<div class="drawer-box"><button type="button" class="btn-sm" id="openHelpFromBrandBtn">Open Glossary &amp; Shortcuts (?)</button></div>',

@@ -209,7 +209,7 @@ const DESIGN_SECTIONS = [
   { key: "layout", title: "5. Layout, Rhythm & Mobile Responsiveness", pattern: /(layout|rhythm|responsive|grid|mobile)/i },
   { key: "motion", title: "6. Motion & Micro-Interactions", pattern: /(motion|animation|micro-interaction)/i },
   { key: "guardrails", title: "7. Anti-Slop Guardrails (Never-Do Rules)", pattern: /(anti-slop|anti-pattern|never-do|guardrail|banned)/i },
-  { key: "screens", title: "8. Core Screen Inventory & Business Flows (PRD -> Stitch)", pattern: /(core\s+screen|screen\s+inventory|stitch)/i },
+  { key: "screens", title: "8. Core Screen Inventory & Business Flows (PRD -> Stitch / FigCraft)", pattern: /(core\s+screen|screen\s+inventory|stitch|figcraft)/i },
 ];
 
 const SLOP_RULES = [
@@ -684,7 +684,7 @@ function buildDesignMdFromPrd(paths, projectName) {
       const screenLines = featureHeadings
         .map((h) => `- **${h}**: Target \`DESKTOP\` / \`MOBILE\`; ... (define primary user goal, first-glance metric, main CTA, and loading/empty/error states)`)
         .join("\n");
-      out = out.replace(/## 8\. Core Screen Inventory[^\r\n]*\r?\n-\s*\.\.\.[^\r\n]*/, `## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)\n${screenLines}`);
+      out = out.replace(/## 8\. Core Screen Inventory[^\r\n]*\r?\n-\s*\.\.\.[^\r\n]*/, `## 8. Core Screen Inventory & Business Flows (PRD -> Stitch / FigCraft)\n${screenLines}`);
     }
   }
   return out;
@@ -764,6 +764,34 @@ export function reviseDesignSection(paths, designPath, options) {
 }
 
 export function cmdDesign(paths, flags, helpers = {}) {
+  if (typeof flags.provider === "string") {
+    const provider = flags.provider.trim().toLowerCase();
+    const allowed = new Set(["auto", "stitch", "figcraft", "manual"]);
+    if (!allowed.has(provider)) {
+      failExit(`Invalid --provider '${flags.provider}'. Use: auto, stitch, figcraft, or manual.`);
+    }
+    if (typeof helpers.setDesignProvider !== "function") {
+      failExit("Design provider persistence helper is unavailable.");
+    }
+    helpers.setDesignProvider(provider);
+    const out = { ok: true, designProvider: provider };
+    if (flags.json) {
+      console.log(formatJsonOutput(out));
+      return;
+    }
+    const labelMap = {
+      auto: "Auto-detect (.figcraft/ and .stitch/)",
+      stitch: "Google Stitch MCP (cloud, consented)",
+      figcraft: "FigCraft MCP (100% local/offline)",
+      manual: "Manual local wireframes (signoff --stage 2a-manual)",
+    };
+    printVisualCard("DESIGN PROVIDER UPDATED", paths.root, [
+      `Provider : ${provider} — ${labelMap[provider]}`,
+      `Saved To : ${paths.dirName}/tasks.json`,
+    ]);
+    return;
+  }
+
   const existingPath = findDesignMdPath(paths);
 
   if (flags.detect) {
@@ -888,7 +916,7 @@ export function cmdDesign(paths, flags, helpers = {}) {
       const lines = [
         `Score   : ${report.score}/100 (${report.sectionCount}/8 sections, ${report.hexCount} palette hex codes)`,
         `Contrast: ${report.contrastChecks.length} hex pair(s) checked (${report.contrastChecks.filter((c) => !c.passesAA).length} below 4.5:1)`,
-        `Status  : ${report.ready ? "READY FOR STITCH MCP PUSH" : report.ok ? "DRAFT (customize placeholders before Stitch)" : "BLOCKED"}`,
+        `Status  : ${report.ready ? "READY FOR STAGE 2A (STITCH / FIGCRAFT)" : report.ok ? "DRAFT (customize placeholders before prototyping)" : "BLOCKED"}`,
       ];
       for (const e of report.errors) lines.push(`ERROR: ${e}`);
       for (const w of report.warnings) lines.push(`WARN : ${w}`);

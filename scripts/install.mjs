@@ -22,7 +22,7 @@ const PKG_VERSION = (() => {
   }
 })();
 const VALID_AGENTS = ["antigravity", "claude", "codex", "cursor"];
-const COPY_SKIP_DIRS = new Set([".git", "node_modules", ".studio", ".kanban", ".stitch"]);
+const COPY_SKIP_DIRS = new Set([".git", "node_modules", ".studio", ".kanban", ".stitch", ".figcraft"]);
 
 function printHelp() {
   console.log(`Fullstack Studio Universal 1-Command Installer

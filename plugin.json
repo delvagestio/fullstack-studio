@@ -1,8 +1,8 @@
 {
   "name": "fullstack-studio",
   "displayName": "Fullstack Studio",
-  "version": "2.0.9",
-  "description": "100% local, offline six-stage fullstack engineering workflow with enterprise specification suite, Scope Guard & CR-xx, consistency/convergence audits, security & web launch checklists, Post-Deploy Gate, offline handoffs, interactive Roadmap/Tech Stack/ERD/Kanban/Stitch board, and real-time SSE watch.",
+  "version": "2.0.10",
+  "description": "100% local, offline six-stage fullstack engineering workflow with enterprise specification suite, Scope Guard & CR-xx, consistency/convergence audits, security & web launch checklists, Post-Deploy Gate, offline handoffs, interactive Roadmap/Tech Stack/ERD/Kanban/FigCraft+Stitch board, and real-time SSE watch.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "delvagestio",
@@ -13,6 +13,6 @@
   "suggestedPrompts": [
     "Start planning a new fullstack application with Fullstack Studio: scan context, draft PRD, design RDBMS ERD, and map the 7-layer tech stack.",
     "Discover independent Kanban tasks with studio.mjs next --parallel and execute them concurrently with live subagent monitoring.",
-    "Generate or update Stitch UI prototypes from DESIGN.md and sync every screen into the .studio/board.html Design tab."
+    "Generate or update FigCraft (local) or Stitch (cloud) UI prototypes from DESIGN.md and sync every screen into the .studio/board.html Design tab."
   ]
 }

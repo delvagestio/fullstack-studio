@@ -280,7 +280,7 @@ export async function cmdWatch(paths, flags, callbacks) {
     if (!existsSync(absDir) || watchedDirs.has(absDir)) return;
     const handler = (_eventType, filename) => {
       const base = filename ? basename(String(filename)).toLowerCase() : "";
-      if (base === ".stitch" || base === "docs" || base === "specs") {
+      if (base === ".stitch" || base === ".figcraft" || base === "docs" || base === "specs") {
         ensureDynamicWatchers();
       }
       if (!filterFn || filterFn(filename)) scheduleBroadcast();
@@ -306,6 +306,16 @@ export async function cmdWatch(paths, flags, callbacks) {
     attachWatch(
       join(paths.root, ".stitch"),
       (f) => !f || ["metadata.json", "designs"].includes(basename(String(f)).toLowerCase()),
+      true,
+    );
+    attachWatch(paths.figcraftDesigns, null, true);
+    attachWatch(
+      paths.figcraftDir,
+      (f) => {
+        if (!f) return true;
+        const lower = basename(String(f)).toLowerCase();
+        return lower === "metadata.json" || lower === "designs" || lower.endsWith(".figcraft") || lower.endsWith(".fig");
+      },
       true,
     );
     attachWatch(
@@ -363,7 +373,7 @@ export async function cmdWatch(paths, flags, callbacks) {
   attachWatch(paths.dir, isSourceEvent, true);
   attachWatch(
     paths.root,
-    (f) => !f || new Set(["design.md", "blueprint.md", "feature-map.md", "package.json", "cargo.toml", "pyproject.toml", "pubspec.yaml", "plugin.json", "manifest.json", ".stitch", "docs"]).has(basename(String(f)).toLowerCase()),
+    (f) => !f || new Set(["design.md", "blueprint.md", "feature-map.md", "package.json", "cargo.toml", "pyproject.toml", "pubspec.yaml", "plugin.json", "manifest.json", ".stitch", ".figcraft", "docs"]).has(basename(String(f)).toLowerCase()),
     false,
   );
   ensureDynamicWatchers();
@@ -516,16 +526,16 @@ export async function cmdWatch(paths, flags, callbacks) {
       });
       return;
     }
-    if (reqPath.startsWith("/.stitch/designs/")) {
+    const serveDesignAsset = (prefix, baseDir) => {
       let relAsset;
       try {
-        relAsset = decodeURIComponent(reqPath.slice("/.stitch/designs/".length));
+        relAsset = decodeURIComponent(reqPath.slice(prefix.length));
       } catch {
         res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8", ...SEC_HEADERS });
         res.end("Bad request");
-        return;
+        return true;
       }
-      const baseDesigns = resolve(paths.stitchDesigns);
+      const baseDesigns = resolve(baseDir);
       const targetAsset = resolve(baseDesigns, relAsset);
       const relAssetPath = relative(baseDesigns, targetAsset);
       const insideRoot = Boolean(relAssetPath) && !relAssetPath.startsWith("..") && !isAbsolute(relAssetPath);
@@ -545,10 +555,17 @@ export async function cmdWatch(paths, flags, callbacks) {
             };
             res.writeHead(200, headers);
             res.end(readFileSync(targetReal));
-            return;
+            return true;
           }
         } catch {}
       }
+      return false;
+    };
+    if (reqPath.startsWith("/.stitch/designs/")) {
+      if (serveDesignAsset("/.stitch/designs/", paths.stitchDesigns)) return;
+    }
+    if (reqPath.startsWith("/.figcraft/designs/")) {
+      if (serveDesignAsset("/.figcraft/designs/", paths.figcraftDesigns)) return;
     }
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...SEC_HEADERS });
     res.end("Not found");
@@ -599,7 +616,7 @@ export async function cmdWatch(paths, flags, callbacks) {
         }
       } catch {}
       printVisualCard("LIVE WATCH SERVER", activeUrl, [
-        `Watching : ${paths.dirName}/ + .stitch/designs/`,
+        `Watching : ${paths.dirName}/ + .stitch/ + .figcraft/`,
         `Updates  : Real-time SSE (/api/events) -> zero manual refresh`,
         `Stop     : node studio.mjs stop (or Ctrl+C)`,
       ]);

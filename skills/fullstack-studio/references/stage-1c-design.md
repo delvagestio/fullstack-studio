@@ -2,14 +2,14 @@
 
 Skip only on `--no-ui` / `--api-only` projects or existing-repo changes with zero UI edits.
 
-1. **Preflight & Init:** Run `node $STUDIO doctor --compact` and `node $STUDIO design --init --compact` (on existing UI repos, run `design --detect --compact` first or `stitch::extract-design-md`). Read cheaply with `design --outline --compact` / `design --section <id>`.
+1. **Preflight & Init:** Run `node $STUDIO doctor --compact` and `node $STUDIO design --init --compact` (on existing UI repos, run `design --detect --compact` first, FigCraft `design_documents`/`design_context`, or `stitch::extract-design-md`). Read cheaply with `design --outline --compact` / `design --section <id>`.
 2. **4-Cluster Design Interview (2–3 Rounds, 2–3 Questions/Round):** Never keep blank template tokens without user approval.
    - **Cluster 1 — References, Anti-References & Theme Mode:** Ask for a local image/screenshot, public website URL (inspiration only; no auth/anti-bot bypass), or text mood; plus anti-references and theme mode (`Light only`, `Dark only`, or `Light + Dark + System`).
    - **Cluster 2 — Palette, Typography, Taste Dials, UI Library & Icons:** Offer 3–4 moods from the tables below (or custom brand colors; separate Light/Dark tokens if dual-theme), plain-language Density/Variance/Motion dials, typeface pairing, copy tone, and stack-aligned component library + icon set.
    - **Cluster 3 — Device & Real-World Context:** Confirm target frames (`DESKTOP`, `MOBILE`, `TABLET`), WCAG AA (`>= 4.5:1`), `44px` tap targets, and `prefers-reduced-motion`.
-   - **Cluster 4 — Core Screens & Approval:** For each PRD Ch. 4 screen, confirm primary metric, single CTA, and `loading`/`empty`/`error` states. Present a concise **Design Direction Summary** for approval before finalizing `DESIGN.md`.
+   - **Cluster 4 — Core Screens, Prototype Tool & Approval:** For each PRD Ch. 4 screen, confirm primary metric, single CTA, and `loading`/`empty`/`error` states. Ask which Stage 2A tool to use (`FigCraft MCP` local/offline, `Google Stitch MCP` cloud, or `Manual local wireframes`) and save it with `node $STUDIO design --provider figcraft|stitch|manual --compact`. Present a concise **Design Direction Summary** for approval before finalizing `DESIGN.md`.
 3. **Author & Verify:** Complete all 8 sections of [resources/design-md-template.md](../resources/design-md-template.md) (applying `anti-slop` / `taste-design` if installed). Run `node $STUDIO design --check --strict --compact` until 0 errors and 0 warnings.
-4. **Sync PRD Ch. 5:** Run `node $STUDIO prd --revise 5 --compact` with high-level UX direction and core Stitch screen list only (`DESIGN.md` stays single source of truth).
+4. **Sync PRD Ch. 5:** Run `node $STUDIO prd --revise 5 --compact` with high-level UX direction, core screen list, and chosen prototype tool (`DESIGN.md` stays single source of truth).
 
 ## Plain-Language Taste Dials (`1–10`)
 

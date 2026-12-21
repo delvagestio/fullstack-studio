@@ -2,6 +2,15 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.10] - 2026-12-21
+
+### Added (FigCraft MCP Local Stage 2A/2B Design Option)
+- **FigCraft MCP as a First-Class Local/Offline Design Option:** Added FigCraft MCP (`.figcraft/` and `.figcraft/designs/`) alongside Google Stitch MCP (`.stitch/designs/`) and Manual Local Fallback (`signoff --stage 2a-manual`), supporting `figcraft`, `stitch`, `manual`, `auto`, and automatic `hybrid` detection.
+- **Unified Design Loader, Sync & Gate 2B (`studio.mjs`, `lib/common.mjs`, `lib/design.mjs`, `lib/gate.mjs`):** Added `figcraftDir`/`figcraftMeta`/`figcraftDesigns` workspace paths, `init --design-provider auto|stitch|figcraft|manual`, `design --provider auto|stitch|figcraft|manual`, combined `designMeta`/`designPages`/`designSync` tracking (backward-compatible status enum), and provider-aware Gate 2B messages.
+- **Dependency Doctor & Installer (`lib/doctor-setup.mjs`, `resources/dependencies.json`, `scripts/install.mjs`):** Added `figcraftMcp` detection across JSON and Codex TOML MCP configs (downgrading Stitch recommendation to `optional` when FigCraft is configured) and added `.figcraft` to installer `COPY_SKIP_DIRS`.
+- **Live Watch Server & Provider-Aware Design Tab (`lib/watch.mjs`, `render-studio-ui.mjs`):** Watched `.figcraft/` and `.figcraft/designs/`, served `/.figcraft/designs/*` with shared symlink/traversal-safe asset handling, and updated `.studio/board.html` Design tab with dynamic headings, `.figcraft` file pill, per-card provider labels, and copyable FigCraft + Stitch prompts.
+- **Documentation & Regression Tests:** Updated `SKILL.md`, `stage-1c-design.md`, `stage-build.md`, `design-md-template.md`, `prd-template.md`, `rules/AGENTS.md`, `cursor-rules/fullstack-studio.mdc`, and `README.md` with FigCraft tutorials; added `tests/v2010-regressions.test.mjs`.
+
 ## [2.0.9] - 2026-12-21
 
 ### Consolidated & Cleaned Up (3-Layer Document Deduplication)

@@ -49,6 +49,31 @@ function checkJsonHasStitch(filePath) {
   return false;
 }
 
+function checkTomlHasFigcraft(filePath) {
+  if (!existsSync(filePath)) return false;
+  try {
+    const raw = readFileSync(filePath, "utf8");
+    return /figcraft|\[mcp_servers\.[^/\]]*figcraft/i.test(raw);
+  } catch {
+    return false;
+  }
+}
+
+function checkJsonHasFigcraft(filePath) {
+  const servers = extractMcpServersMap(readJsonObjectSafe(filePath));
+  if (!servers) return false;
+  for (const [serverName, cfg] of Object.entries(servers)) {
+    const lowerName = serverName.toLowerCase();
+    const urlText = String(cfg?.serverUrl || cfg?.httpUrl || cfg?.url || "").toLowerCase();
+    const cmdText = String(cfg?.command || "").toLowerCase();
+    const argsText = Array.isArray(cfg?.args) ? cfg.args.join(" ").toLowerCase() : "";
+    if (lowerName.includes("figcraft") || urlText.includes("figcraft") || cmdText.includes("figcraft") || argsText.includes("figcraft")) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function checkTomlHasSupermemory(filePath) {
   if (!existsSync(filePath)) return false;
   try {
@@ -107,11 +132,16 @@ export function inspectDependencies(options = {}) {
   }
 
   const stitchSources = [];
+  const figcraftSources = [];
   const supermemorySources = [];
   for (const target of mcpTargets) {
     const found = target.kind === "toml" ? checkTomlHasStitch(target.path) : checkJsonHasStitch(target.path);
     if (found && !stitchSources.includes(target.label)) {
       stitchSources.push(target.label);
+    }
+    const foundFigcraft = target.kind === "toml" ? checkTomlHasFigcraft(target.path) : checkJsonHasFigcraft(target.path);
+    if (foundFigcraft && !figcraftSources.includes(target.label)) {
+      figcraftSources.push(target.label);
     }
     const foundMemory = target.kind === "toml" ? checkTomlHasSupermemory(target.path) : checkJsonHasSupermemory(target.path);
     if (foundMemory && !supermemorySources.includes(target.label)) {
@@ -202,6 +232,17 @@ export function inspectDependencies(options = {}) {
     installCommand: oneCommandStitch,
   };
 
+  const figcraftMcp = {
+    id: "figcraft-mcp",
+    name: "FigCraft MCP (Local Design Tool)",
+    required: false,
+    localFirst: true,
+    stage: "2A",
+    configured: figcraftSources.length > 0,
+    sources: figcraftSources,
+    note: "100% local vector/frame design tool (.figcraft/.fig); no API key or cloud upload required.",
+  };
+
   const antiSlop = {
     id: "anti-slop",
     name: "anti-slop Companion Skills (miqdadbadjuber/anti-slop)",
@@ -236,14 +277,29 @@ export function inspectDependencies(options = {}) {
 
   const recommendations = [];
   if (!stitchMcp.configured) {
-    recommendations.push({
-      id: "stitch-mcp",
-      priority: "required",
-      message: envKeyPresent
-        ? "STITCH_API_KEY is set in env, but no Stitch MCP server entry was found in editor config. Run setup --with-stitch."
-        : "Get an API key at https://stitch.withgoogle.com, set STITCH_API_KEY, and run the 1-command installer or setup --with-stitch.",
-      command: stitchMcp.installCommand,
-    });
+    if (figcraftMcp.configured) {
+      recommendations.push({
+        id: "stitch-mcp",
+        priority: "optional",
+        message: "FigCraft MCP is configured for local Stage 2A prototyping. Configure Stitch MCP only if you also want cloud UI generation.",
+        command: stitchMcp.installCommand,
+      });
+    } else {
+      recommendations.push({
+        id: "stitch-mcp",
+        priority: "required",
+        message: envKeyPresent
+          ? "STITCH_API_KEY is set in env, but no Stitch MCP server entry was found in editor config. Run setup --with-stitch."
+          : "Get an API key at https://stitch.withgoogle.com, set STITCH_API_KEY, and run the 1-command installer or setup --with-stitch.",
+        command: stitchMcp.installCommand,
+      });
+      recommendations.push({
+        id: "figcraft-mcp",
+        priority: "optional",
+        message: "Alternative local/offline Stage 2A option: connect FigCraft MCP for local .figcraft/.fig design frames without an API key.",
+        command: "node studio.mjs design --provider figcraft --compact",
+      });
+    }
   }
   if (missingSkills.length > 0) {
     recommendations.push({
@@ -266,6 +322,7 @@ export function inspectDependencies(options = {}) {
     nodeVersion: process.versions.node,
     catalogPath: join(RESOURCES_DIR, "dependencies.json"),
     stitchMcp,
+    figcraftMcp,
     antiSlop,
     duplicateSkills,
     optionalCompanions,
@@ -294,9 +351,13 @@ export function cmdDoctor(flags) {
   const skillCopyLabel = report.duplicateSkills?.detected
     ? `Duplicate detected (${report.duplicateSkills.redundantStandalonePaths.length} redundant standalone copy)`
     : "Clean (no duplicate standalone copy)";
+  const figcraftLabel = report.figcraftMcp?.configured
+    ? `Configured (${report.figcraftMcp.sources.join(", ")}) — local/offline`
+    : "Not detected (optional local Stage 2A alternative)";
   const lines = [
     `Node.js     : v${report.nodeVersion} (OK)`,
     `Stitch MCP  : ${stitchLabel}`,
+    `FigCraft MCP: ${figcraftLabel}`,
     `anti-slop   : ${report.antiSlop.installedCount}/${report.antiSlop.totalCount} skills installed${report.antiSlop.configured ? " (OK)" : " (Recommended for Stage 1.6+)"}`,
     `Skill Copy  : ${skillCopyLabel}`,
     `Optional    : ${optionalLabel}`,

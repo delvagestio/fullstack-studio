@@ -6,7 +6,7 @@
 
 **Local-first, six-stage engineering workflow and interactive dashboard for AI coding agents.**
 
-[![Version](https://img.shields.io/badge/version-2.0.9-0f7b6c?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.0.10-0f7b6c?style=flat-square)](./CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Local-First](https://img.shields.io/badge/state-local--first-1e293b?style=flat-square)](#single-source-project-layout)
 [![License](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](./LICENSE)
@@ -36,7 +36,7 @@ Fullstack Studio turns an idea, rebuild, or existing repository into a structure
 | **1B. Architecture** | Layer-by-layer stack & hosting choice, commented ERD, ADRs, PRD Ch. 6 | [stage-1b-architecture.md](./skills/fullstack-studio/references/stage-1b-architecture.md) |
 | **1C. Design** | Taste dials, WCAG-AA palette, component/icon choice, `DESIGN.md` | [stage-1c-design.md](./skills/fullstack-studio/references/stage-1c-design.md) |
 | **1D. Backlog** | Atomic Epics -> Stories -> Sub-tasks, single-command `check --stage 1` | [stage-1d-backlog.md](./skills/fullstack-studio/references/stage-1d-backlog.md) |
-| **2–4. Build** | Stitch/manual prototypes (2A), mock UI (2B), backend (3), integration (4) | [stage-build.md](./skills/fullstack-studio/references/stage-build.md) |
+| **2–4. Build** | FigCraft/Stitch/manual prototypes (2A), mock UI (2B), backend (3), integration (4) | [stage-build.md](./skills/fullstack-studio/references/stage-build.md) |
 | **5–6. Verify & Release** | Testing, bounded recovery, Web Launch, `SEC-*`/`PD-*` gates, handoff | [stage-verify-release.md](./skills/fullstack-studio/references/stage-verify-release.md) |
 
 Enterprise controls (`--profile enterprise`) live in [enterprise-governance.md](./skills/fullstack-studio/references/enterprise-governance.md).
@@ -50,7 +50,7 @@ Running `node studio.mjs watch --open` opens a real-time SSE dashboard at `http:
 - **Kanban & Roadmap:** Milestone-by-layer matrix, live subagent monitor, and dependency tracking.
 - **C4 Architecture View:** Sequential left-to-right runtime pipeline (`Frontend -> [Edge & Ingress] -> API -> Auth -> Backend -> Database`) with a dedicated dashed bottom **Foundation** band (`Testing & Deploy`) and non-clipping wire labels.
 - **ERD Explorer:** Cluster-colored tables, PK/FK integrity audit, comments, and SQL DDL preview.
-- **Docs & Governance:** Live viewer for `PRD.md`, `DESIGN.md`, Stitch prototypes, ADRs, Wiki, Scope Contracts, Checklists, and Enterprise Specs with two-way review notes.
+- **Docs & Governance:** Live viewer for `PRD.md`, `DESIGN.md`, FigCraft/Stitch prototypes, ADRs, Wiki, Scope Contracts, Checklists, and Enterprise Specs with two-way review notes.
 
 ---
 
@@ -130,16 +130,30 @@ node "$STUDIO" watch --open
 
 ---
 
-## Optional Stitch MCP Setup (Stage 2A)
+## Stage 2A Design Options (FigCraft MCP vs. Stitch MCP vs. Manual)
 
-Core planning, CLI state, and `board.html` work completely offline. To generate visual UI prototypes with Google Stitch MCP (only with your consent):
+Core planning, CLI state, and `board.html` work completely offline. Pick the Stage 2A prototype tool that fits your workflow (or mix both in `hybrid` mode):
+
+| Option | Runs | Needs API Key? | Output Directory | Best For |
+| --- | --- | --- | --- | --- |
+| **FigCraft MCP** (`--provider figcraft`) | 100% local/offline | No | `.figcraft/designs/` | Private vector/frame editing (`.figcraft`/`.fig`), reusable components, `design.audit`, and `compare_design` visual checks |
+| **Google Stitch MCP** (`--provider stitch`) | Cloud (user consent) | Yes (`STITCH_API_KEY`) | `.stitch/designs/` | Rapid AI-generated multi-screen HTML prototypes from sanitized `DESIGN.md` |
+| **Manual Fallback** (`--provider manual`) | 100% local/offline | No | Local wireframes | Offline sign-off via `node "$STUDIO" signoff --stage 2a-manual --by "<name>"` |
+
+### Using FigCraft MCP (Local / Offline)
+
+1. Connect your local FigCraft MCP server in your editor and confirm with `node "$STUDIO" doctor --compact`.
+2. Set the project provider: `node "$STUDIO" design --provider figcraft --compact` (or pass `--design-provider figcraft` to `init`).
+3. Create or open `.figcraft/<project>.figcraft`, apply tokens (`design.configure`), build components and screen frames, and run `design.audit`.
+4. Export screen previews to `.figcraft/designs/<screen>.png`, write `.figcraft/metadata.json`, and run `node "$STUDIO" board --compact`.
+5. In Stage 2B, read layout/tokens with `design_context` and compare built UI screenshots with `compare_design`.
+
+### Using Google Stitch MCP (Cloud, Optional)
 
 ```bash
 export STITCH_API_KEY="<your-key>"
 node "$STUDIO" setup --with-stitch --stitch-target antigravity --use-env-ref
 ```
-
-Without Stitch MCP, Stage 2A supports local wireframes approved via `node "$STUDIO" signoff --stage 2a-manual --by "<name>"`.
 
 ---
 

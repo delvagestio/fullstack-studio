@@ -3,14 +3,14 @@ name: fullstack-studio
 description: >-
   [Fullstack Studio] Local-first six-stage workflow for building fullstack apps:
   Planning (code scan, rebuild boundaries, wiki, PRD, 7-layer tech stack, commented ERD, Roadmap and Kanban),
-  Frontend (DESIGN.md, optional Stitch MCP prototypes or manual approval, mock-data UI), Backend (schema, migrations, API, auth),
+  Frontend (DESIGN.md, optional FigCraft local / Stitch MCP prototypes or manual approval, mock-data UI), Backend (schema, migrations, API, auth),
   Integration, Testing, and Deploy (with optional Supermemory sync).
   Do not use for trivial single-line typos, quick Q&A, or non-software tasks.
 ---
 
 # Fullstack Studio (Local-First CLI & Dashboard)
 
-A six-stage engineering workflow from idea, rebuild, or existing repo to a release-ready fullstack app. Core planning, CLI state, and `.studio/board.html` run locally offline; Google Stitch MCP and companion skill installs are optional and require user consent.
+A six-stage engineering workflow from idea, rebuild, or existing repo to a release-ready fullstack app. Core planning, CLI state, `.studio/board.html`, and optional **FigCraft MCP** run locally offline; Google Stitch MCP (cloud) and companion skill installs require user consent.
 
 > Language note: skill guides, templates, CLI outputs, and `board.html` are in English. Always reply in the user's preferred chat language.
 
@@ -20,7 +20,7 @@ A six-stage engineering workflow from idea, rebuild, or existing repo to a relea
 2. **Single Source of Truth:** Canonical state lives in `.studio/*.json` plus `.studio/PRD.md`, `.studio/adr/*.md`, and `.studio/wiki/*.md`, rendered live in `.studio/board.html` (export static `.md` mirrors on demand via `board --export-md`).
 3. **ERD, ADRs & Techstack Order:** Run `erd set-engine`, author commented `.studio/erd.json`, revise PRD Ch. 6 first, log `adr add`, then `techstack --sync`.
 4. **Atomic Kanban & DoD:** Run one Sub-task at a time (`milestone -> layer -> epic -> position`). Close code tasks with `--test-cmd` (or `--test-proof` / `--skip-tests --skip-reason`). Max 2 auto-retries after `fail` before escalating.
-5. **Stitch Consent & 2A Fallback:** Confirm consent before sending sanitized `DESIGN.md` to Stitch MCP; download screens to `.stitch/designs/` and run `board`. Offline fallback: local wireframes + `signoff --stage 2a-manual --by "<human>"`.
+5. **Stage 2A Prototypes:** Choose **FigCraft MCP** (local `.figcraft/` -> `.figcraft/designs/`), **Google Stitch MCP** (consent before sending sanitized `DESIGN.md` -> `.stitch/designs/`), or manual wireframes + `signoff --stage 2a-manual --by "<human>"`. Run `board` after exporting previews.
 6. **Security & Watch:** Never hardcode secrets, scan `.env*`, or alter live auth schemas without approval; respect `.studio/scope.json`. On `.studio/` repos, keep `watch --open` healthy.
 7. **Token Hygiene:** Pass `--compact` (or `FULLSTACK_STUDIO_COMPACT=1`), load only the active stage file below, and pass context via `context <ref>` + `handoff add`.
 

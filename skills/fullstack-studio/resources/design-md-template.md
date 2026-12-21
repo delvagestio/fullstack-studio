@@ -1,6 +1,6 @@
 # Design System: <Project Name>
 
-> Semantic Anti-Slop & Business-Aligned Design System for Google Stitch MCP (`upload_design_md` + `create_design_system_from_design_md`). Every visual decision below serves business outcomes, user trust, readability, or WCAG accessibility without generic AI templates. Read token-efficiently with `node $STUDIO design --outline` and apply tracked edits with `node $STUDIO design --revise <id> --content "..."`.
+> Semantic Anti-Slop & Business-Aligned Design System for **FigCraft MCP** (local `.figcraft/` frames) and **Google Stitch MCP** (`upload_design_md` + `create_design_system_from_design_md`). Every visual decision below serves business outcomes, user trust, readability, or WCAG accessibility without generic AI templates. Read token-efficiently with `node $STUDIO design --outline` and apply tracked edits with `node $STUDIO design --revise <id> --content "..."`.
 
 ## 1. Visual Theme, Atmosphere & Business Purpose
 - **Business & Conversion Goal:** ... (state the primary business outcome, operational efficiency target, or revenue action this UI drives from PRD Chapter 1)
@@ -51,5 +51,5 @@
 - No decorative grid/glassmorphism everywhere without clear functional hierarchy
 - No orphaned links, non-functional buttons, or horizontal mobile scroll
 
-## 8. Core Screen Inventory & Business Flows (PRD -> Stitch)
+## 8. Core Screen Inventory & Business Flows (PRD -> Stitch / FigCraft)
 - ... (list each screen from PRD Chapter 4 & 5 with `deviceType`, primary business KPI/user goal, main CTA, and required loading/empty/error states)

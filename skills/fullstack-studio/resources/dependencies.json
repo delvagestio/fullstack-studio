@@ -20,6 +20,21 @@
       }
     },
     {
+      "id": "figcraft-mcp",
+      "name": "FigCraft MCP",
+      "required": false,
+      "recommended": false,
+      "localFirst": true,
+      "stage": "2A",
+      "purpose": "100% local/offline vector and frame design tool (.figcraft and .fig) for Stage 2A prototypes and Stage 2B design_context/compare_design verification without API keys or cloud uploads; exports screen previews to .figcraft/designs/.",
+      "install": {
+        "antigravity": "Connect the local FigCraft MCP server in your editor MCP settings (no API key required).",
+        "claude": "Register your local FigCraft MCP server command in ~/.claude.json.",
+        "cursor": "Register your local FigCraft MCP server command in ~/.cursor/mcp.json.",
+        "codex": "Register [mcp_servers.figcraft] in ~/.codex/config.toml."
+      }
+    },
+    {
       "id": "anti-slop",
       "name": "anti-slop Companion Skills",
       "required": false,

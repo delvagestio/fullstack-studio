@@ -96,8 +96,10 @@ function syncBoardIfTasksExist(paths) {
   });
 }
 
-function normalizeStitchScreens(stitchMeta) {
-  const raw = stitchMeta?.screens;
+const VALID_DESIGN_PROVIDERS = new Set(["auto", "stitch", "figcraft", "manual"]);
+
+function normalizeDesignScreens(meta) {
+  const raw = meta?.screens;
   if (Array.isArray(raw)) {
     return raw.filter((s) => s && typeof s === "object");
   }
@@ -130,12 +132,25 @@ function encodePosixPath(relPath) {
     .join("/");
 }
 
-function loadDesignPages(paths) {
-  const stitchMeta = readOptionalJson(paths.stitchMeta, null);
+function findFigcraftDocument(paths, figcraftMeta) {
+  const declared = String(figcraftMeta?.documentPath || figcraftMeta?.file || "").trim();
+  if (declared) return declared.replace(/\\/g, "/");
+  if (!existsSync(paths.figcraftDir)) return "";
+  try {
+    const files = readdirSync(paths.figcraftDir, { withFileTypes: true })
+      .filter((f) => f.isFile() && /\.(?:figcraft|fig)$/i.test(f.name))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return files.length > 0 ? `.figcraft/${files[0].name}` : "";
+  } catch {
+    return "";
+  }
+}
+
+function loadProviderPages(designsDir, urlPrefix, meta, provider, extraMeta = {}) {
   const filesOnDisk = new Map();
   const baseLookup = new Map();
   const orderedEntries = [];
-  for (const item of collectDesignFiles(paths.stitchDesigns)) {
+  for (const item of collectDesignFiles(designsDir)) {
     const ext = extname(item.fileName).toLowerCase();
     const relNoExt = item.relName.slice(0, item.relName.length - ext.length);
     const baseNoExt = basename(item.fileName, ext);
@@ -146,35 +161,55 @@ function loadDesignPages(paths) {
       if (!baseLookup.has(baseNoExt)) baseLookup.set(baseNoExt, entry);
       orderedEntries.push(entry);
     }
+    const posixRel = encodePosixPath(item.relName);
     if (ext === ".html" || ext === ".htm") {
-      entry.htmlFile = `.stitch/designs/${encodePosixPath(item.relName)}`;
+      entry.htmlFile = `${urlPrefix}/${posixRel}`;
+      entry.sourceFile = `${urlPrefix}/${posixRel}`;
       try {
         entry.html = readFileSync(item.fullPath, "utf8").replace(/^\uFEFF/, "");
       } catch {}
     } else if ([".png", ".jpg", ".jpeg", ".webp", ".svg"].includes(ext)) {
-      entry.imagePath = `../.stitch/designs/${encodePosixPath(item.relName)}`;
+      entry.imagePath = `../${urlPrefix}/${posixRel}`;
+      if (!entry.sourceFile) entry.sourceFile = `${urlPrefix}/${posixRel}`;
     }
   }
 
   const pages = [];
   const usedEntries = new Set();
-  const projectUrl = stitchMeta?.projectUrl || stitchMeta?.url || "";
+  const projectUrl = provider === "stitch" ? (meta?.projectUrl || meta?.url || "") : "";
+  const docPath = provider === "figcraft" ? (extraMeta.figcraftFile || "") : "";
 
-  for (const s of normalizeStitchScreens(stitchMeta)) {
-    const rawId = String(s.id || s.screenId || s.name || "");
+  for (const s of normalizeDesignScreens(meta)) {
+    const rawId = String(s.id || s.screenId || s.frameId || s.name || "");
+    const fileStem = s.file ? basename(String(s.file), extname(String(s.file))) : "";
+    const fileRelNoExt = s.file ? String(s.file).replace(/\\/g, "/").replace(/\.[^/.]+$/, "") : "";
     const baseId = rawId ? basename(rawId) : "";
-    const disk = filesOnDisk.get(rawId) || filesOnDisk.get(baseId) || baseLookup.get(rawId) || baseLookup.get(baseId) || null;
+    const disk =
+      filesOnDisk.get(rawId) ||
+      (fileRelNoExt ? filesOnDisk.get(fileRelNoExt) : null) ||
+      filesOnDisk.get(baseId) ||
+      baseLookup.get(rawId) ||
+      (fileStem ? baseLookup.get(fileStem) : null) ||
+      baseLookup.get(baseId) ||
+      null;
     if (disk) usedEntries.add(disk);
-    const resolvedId = rawId || disk?.canonicalId || `screen-${pages.length + 1}`;
+    const resolvedId = rawId || fileStem || disk?.canonicalId || `screen-${pages.length + 1}`;
+    const nodeLink = provider === "figcraft"
+      ? (s.nodeLink || (s.frameId ? `figcraft://node/${s.frameId}` : ""))
+      : "";
     pages.push({
       id: resolvedId,
       title: s.title || s.name || resolvedId || "Design Screen",
       deviceType: s.deviceType || "MOBILE",
-      width: Number(s.width) || 390,
-      height: Number(s.height) || 844,
+      width: Number(s.width) || (provider === "figcraft" ? 1280 : 390),
+      height: Number(s.height) || (provider === "figcraft" ? 800 : 844),
       htmlFile: disk?.htmlFile || "",
       html: disk?.html || "",
       imagePath: disk?.imagePath || "",
+      sourceFile: disk?.sourceFile || "",
+      provider,
+      nodeLink,
+      documentPath: docPath,
       projectUrl,
     });
   }
@@ -190,63 +225,144 @@ function loadDesignPages(paths) {
       htmlFile: disk.htmlFile || "",
       html: disk.html || "",
       imagePath: disk.imagePath || "",
+      sourceFile: disk.sourceFile || "",
+      provider,
+      nodeLink: "",
+      documentPath: docPath,
       projectUrl,
     });
   }
 
+  return pages;
+}
+
+function loadDesignPages(paths, preferredProvider = "auto") {
+  const stitchMeta = readOptionalJson(paths.stitchMeta, null);
+  const figcraftMeta = readOptionalJson(paths.figcraftMeta, null);
+  const figcraftFile = findFigcraftDocument(paths, figcraftMeta);
+  const projectUrl = stitchMeta?.projectUrl || stitchMeta?.url || "";
+
+  const stitchPages = loadProviderPages(paths.stitchDesigns, ".stitch/designs", stitchMeta, "stitch");
+  const figcraftPages = loadProviderPages(paths.figcraftDesigns, ".figcraft/designs", figcraftMeta, "figcraft", { figcraftFile });
+
+  const hasStitch = stitchPages.length > 0 || Boolean(stitchMeta);
+  const hasFigcraft = figcraftPages.length > 0 || Boolean(figcraftMeta) || Boolean(figcraftFile);
+  let provider = "";
+  if (hasStitch && hasFigcraft) provider = "hybrid";
+  else if (hasFigcraft) provider = "figcraft";
+  else if (hasStitch) provider = "stitch";
+  else if (preferredProvider && preferredProvider !== "auto") provider = preferredProvider;
+
   return {
     designMeta: {
+      provider,
+      preferredProvider: preferredProvider || "auto",
       projectId: stitchMeta?.projectId || "",
       projectUrl,
-      designSystemName: stitchMeta?.designSystemName || "",
-      status: stitchMeta?.status || "",
+      designSystemName: stitchMeta?.designSystemName || figcraftMeta?.designSystemName || "",
+      status: stitchMeta?.status || figcraftMeta?.status || "",
+      figcraftFile,
+      figcraftAuditScore: figcraftMeta?.auditScore ?? null,
     },
-    designPages: pages,
+    designPages: [...figcraftPages, ...stitchPages],
   };
 }
 
-function computeDesignSync(paths, designPath, designPages) {
+function computeDesignSync(paths, designPath, designPages, preferredProvider = "auto") {
   const stitchMeta = readOptionalJson(paths.stitchMeta, null);
-  const metaScreens = normalizeStitchScreens(stitchMeta);
-  const pageById = new Map();
+  const figcraftMeta = readOptionalJson(paths.figcraftMeta, null);
+  const figcraftFile = findFigcraftDocument(paths, figcraftMeta);
+  const stitchScreens = normalizeDesignScreens(stitchMeta);
+  const figcraftScreens = normalizeDesignScreens(figcraftMeta);
+
+  const pageByProviderKey = new Map();
   for (const p of designPages || []) {
-    const pid = String(p.id || "");
-    if (pid) {
-      pageById.set(pid, p);
-      pageById.set(basename(pid), p);
+    const prov = p.provider || "stitch";
+    const keys = [
+      String(p.id || ""),
+      p.id ? basename(String(p.id)) : "",
+      p.sourceFile ? basename(String(p.sourceFile), extname(String(p.sourceFile))) : "",
+    ].filter(Boolean);
+    for (const k of keys) {
+      pageByProviderKey.set(`${prov}:${k}`, p);
     }
   }
+
   const missingScreens = [];
-  for (const s of metaScreens) {
-    const id = String(s?.id || s?.screenId || s?.name || "");
-    const found = pageById.get(id) || (id ? pageById.get(basename(id)) : null);
-    if (!found || (!found.html && !found.imagePath)) {
-      missingScreens.push({
-        id: id || "unknown",
-        title: s?.title || s?.name || id || "Screen",
-        deviceType: s?.deviceType || "MOBILE",
-      });
+  const checkMetaScreens = (screens, prov) => {
+    for (const s of screens) {
+      const id = String(s?.id || s?.screenId || s?.frameId || s?.name || "");
+      const fileStem = s?.file ? basename(String(s.file), extname(String(s.file))) : "";
+      const found =
+        pageByProviderKey.get(`${prov}:${id}`) ||
+        (id ? pageByProviderKey.get(`${prov}:${basename(id)}`) : null) ||
+        (fileStem ? pageByProviderKey.get(`${prov}:${fileStem}`) : null);
+      if (!found || (!found.html && !found.imagePath)) {
+        missingScreens.push({
+          id: id || fileStem || "unknown",
+          title: s?.title || s?.name || id || fileStem || "Screen",
+          deviceType: s?.deviceType || "MOBILE",
+          provider: prov,
+        });
+      }
+    }
+  };
+  checkMetaScreens(figcraftScreens, "figcraft");
+  checkMetaScreens(stitchScreens, "stitch");
+
+  const stitchCount = (designPages || []).filter((p) => p.provider !== "figcraft" && Boolean(p.html || p.imagePath)).length;
+  const figcraftCount = (designPages || []).filter((p) => p.provider === "figcraft" && Boolean(p.html || p.imagePath)).length;
+  const downloadedCount = stitchCount + figcraftCount;
+  const totalMetaScreens = stitchScreens.length + figcraftScreens.length;
+
+  let designMdNewerThanStitch = false;
+  let designMdNewerThanFigcraft = false;
+  if (designPath && existsSync(designPath)) {
+    let designMtime = 0;
+    try { designMtime = statSync(designPath).mtimeMs; } catch {}
+    if (designMtime > 0 && existsSync(paths.stitchMeta)) {
+      try {
+        designMdNewerThanStitch = designMtime > statSync(paths.stitchMeta).mtimeMs + 2000;
+      } catch {}
+    }
+    if (designMtime > 0 && (existsSync(paths.figcraftMeta) || (figcraftFile && existsSync(join(paths.root, figcraftFile))))) {
+      let fcMtime = 0;
+      if (existsSync(paths.figcraftMeta)) {
+        try { fcMtime = Math.max(fcMtime, statSync(paths.figcraftMeta).mtimeMs); } catch {}
+      }
+      if (figcraftFile && existsSync(join(paths.root, figcraftFile))) {
+        try { fcMtime = Math.max(fcMtime, statSync(join(paths.root, figcraftFile)).mtimeMs); } catch {}
+      }
+      if (fcMtime > 0) designMdNewerThanFigcraft = designMtime > fcMtime + 2000;
     }
   }
-  const downloadedCount = (designPages || []).filter((p) => Boolean(p.html || p.imagePath)).length;
-  const totalMetaScreens = metaScreens.length;
-  let designMdNewerThanStitch = false;
-  if (designPath && existsSync(designPath) && existsSync(paths.stitchMeta)) {
-    try {
-      designMdNewerThanStitch = statSync(designPath).mtimeMs > statSync(paths.stitchMeta).mtimeMs + 2000;
-    } catch {}
-  }
+  const designMdNewerThanExport = designMdNewerThanStitch || designMdNewerThanFigcraft;
+
+  let provider = "";
+  const hasStitch = stitchCount > 0 || Boolean(stitchMeta);
+  const hasFigcraft = figcraftCount > 0 || Boolean(figcraftMeta) || Boolean(figcraftFile);
+  if (hasStitch && hasFigcraft) provider = "hybrid";
+  else if (hasFigcraft) provider = "figcraft";
+  else if (hasStitch) provider = "stitch";
+  else if (preferredProvider && preferredProvider !== "auto") provider = preferredProvider;
+
   let status = "synced";
   if (totalMetaScreens === 0 && downloadedCount === 0) status = "no_stitch_yet";
   else if (missingScreens.length > 0) status = "missing_downloads";
-  else if (designMdNewerThanStitch) status = "design_stale";
+  else if (designMdNewerThanExport) status = "design_stale";
 
   return {
     status,
+    provider,
+    preferredProvider: preferredProvider || "auto",
     totalMetaScreens,
     downloadedCount,
+    stitchCount,
+    figcraftCount,
     missingScreens,
     designMdNewerThanStitch,
+    designMdNewerThanFigcraft,
+    designMdNewerThanExport,
   };
 }
 
@@ -284,9 +400,11 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     }
   }
 
+  const resolvedTasks = tasksData || readTasksSafe(paths);
+  const preferredDesignProvider = resolvedTasks?.designProvider || "auto";
   const designPath = findDesignMdPath(paths);
   const designMd = designPath ? readFileSync(designPath, "utf8").replace(/^\uFEFF/, "") : "";
-  const { designMeta, designPages } = loadDesignPages(paths);
+  const { designMeta, designPages } = loadDesignPages(paths, preferredDesignProvider);
 
   const erdData = readOptionalJson(paths.erdJson, { engine: "", engineReason: "", tables: [], relations: [] });
   const lessonsData = readOptionalJson(paths.lessonsJson, { version: 1, entries: [] });
@@ -296,12 +414,11 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     : {};
   const indexProgress = computeIndexProgress(paths);
   const techStack = detectTechStack(paths, erdData, prdMarkdown);
-  const resolvedTasks = tasksData || readTasksSafe(paths);
   const prdCheck = auditPrd(prdMarkdown, resolvedTasks);
   const erdCheck = auditErd(erdData);
   const erdSql = exportErdSql(erdData);
   const designCheck = auditDesignMd(designMd, prdMarkdown);
-  const designSync = computeDesignSync(paths, designPath, designPages);
+  const designSync = computeDesignSync(paths, designPath, designPages, preferredDesignProvider);
   const prdRevisionsRaw = readOptionalJson(paths.prdRevisions, { entries: [] });
   const prdRevisions = Array.isArray(prdRevisionsRaw?.entries) ? prdRevisionsRaw.entries : [];
   const prdVersionSync = syncPrdVersions(paths, prdMarkdown, { tasksData: resolvedTasks, source: "sync" });
@@ -562,6 +679,9 @@ function validateData(data) {
   const errors = [];
   if (!data || typeof data !== "object") {
     return ["Root JSON must be an object."];
+  }
+  if (data.designProvider !== undefined && !VALID_DESIGN_PROVIDERS.has(data.designProvider)) {
+    errors.push(`Invalid designProvider '${data.designProvider}' (use: auto, stitch, figcraft, manual).`);
   }
   if (!Array.isArray(data.features)) {
     errors.push("Field 'features' must be an array.");
@@ -977,6 +1097,15 @@ function cmdInit(paths, flags) {
     saveScope(paths, existingScope);
   }
 
+  let requestedProvider = null;
+  if (typeof flags["design-provider"] === "string" && flags["design-provider"].trim()) {
+    const prov = flags["design-provider"].trim().toLowerCase();
+    if (!VALID_DESIGN_PROVIDERS.has(prov)) {
+      failExit(`Invalid --design-provider '${flags["design-provider"]}'. Use: auto, stitch, figcraft, or manual.`);
+    }
+    requestedProvider = prov;
+  }
+
   withTasksLock(paths, () => {
     if (!existsSync(paths.tasks) || flags.force) {
       const initial = {
@@ -985,6 +1114,7 @@ function cmdInit(paths, flags) {
         projectType: profile.projectType,
         docProfile: profile.docProfile,
         hasUi: profile.hasUi,
+        ...(requestedProvider ? { designProvider: requestedProvider } : {}),
         executionMode: "checkpoint",
         createdAt: nowIso(),
         updatedAt: nowIso(),
@@ -998,7 +1128,12 @@ function cmdInit(paths, flags) {
       if (!existing.projectType) existing.projectType = profile.projectType;
       if (!existing.docProfile) existing.docProfile = profile.docProfile;
       if (existing.hasUi === undefined) existing.hasUi = profile.hasUi;
-      writeAllOutputs(paths, existing);
+      if (requestedProvider) {
+        existing.designProvider = requestedProvider;
+        saveTasks(paths, existing);
+      } else {
+        writeAllOutputs(paths, existing);
+      }
     }
   });
 
@@ -2364,13 +2499,13 @@ function printHelp() {
 Usage: node studio.mjs <command> [args] [options]
 
 Setup & Planning:
-  init [--name "App"] [--mode new|existing] [--profile standard|enterprise] [--protect-existing] [--no-ui | --api-only] [--with-samples] [--force]
+  init [--name "App"] [--mode new|existing] [--profile standard|enterprise] [--design-provider auto|stitch|figcraft|manual] [--protect-existing] [--no-ui | --api-only] [--with-samples] [--force]
                                     Create .studio/ (PRD, Tasks, Roadmap, Board, Wiki; enterprise adds Scope, Checklists, Handoffs & docs/specs/)
   index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
   prd [--outline | --section <id> | --check [--strict] | --revise <id> [--app-version <ver>] | --add-section <title> | --history | --versions]
                                     Read, audit, version, or revise the 7-chapter PRD
-  design [--detect | --init [--studio] | --outline | --section <id> | --revise <id> | --check [--strict] | --history] [--json]
-                                    Detect CSS/Tailwind/OKLCH tokens, or generate/read/revise/audit DESIGN.md
+  design [--detect | --init [--studio] | --provider auto|stitch|figcraft|manual | --outline | --section <id> | --revise <id> | --check [--strict] | --history] [--json]
+                                    Detect CSS/Tailwind/OKLCH tokens, set Stage 2A provider, or manage DESIGN.md
   techstack [--detect | --sync] [--json]
                                     Show, detect from code/PRD, or sync dynamic 7-layer Tech Stack topology
   erd [--detect | --sync | --check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
@@ -2440,7 +2575,7 @@ Dashboard & Utilities:
   notes [--clear <key> | --clear-all] [--json]
                                     Inspect or clear feedback notes synced from board.html (.studio/notes.json)
   lesson add|list [options]         Log reusable AI preferences/guardrails to .studio/lessons.json
-  doctor [--json]                   Check Node.js, Google Stitch MCP, anti-slop skills, and duplicate skill installs
+  doctor [--json]                   Check Node.js, Stitch/FigCraft MCP, anti-slop skills, and duplicate skill installs
   setup [--hook-target antigravity|cursor|claude|codex] [--with-stitch]
         [--stitch-target antigravity|cursor|claude|codex] [--use-env-ref]
         [--with-antislop] [--remove] [--hooks-file <path>] [--json]
@@ -2529,6 +2664,17 @@ async function main() {
     case "design":
       cmdDesign(paths, flags, {
         onChanged: () => syncBoardIfTasksExist(paths),
+        getDesignProvider: () => readTasksSafe(paths)?.designProvider || "auto",
+        setDesignProvider: (provider) => {
+          if (!existsSync(paths.tasks)) {
+            failExit("No .studio/tasks.json found. Run: node studio.mjs init --design-provider " + provider);
+          }
+          withTasksLock(paths, () => {
+            const data = readTasks(paths);
+            data.designProvider = provider;
+            saveTasks(paths, data);
+          });
+        },
       });
       break;
     case "techstack":
