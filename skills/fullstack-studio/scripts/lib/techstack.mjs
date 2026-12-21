@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { nowIso, printVisualCard, readOptionalJson } from "./common.mjs";
+import { formatJsonOutput, nowIso, printVisualCard, readOptionalJson } from "./common.mjs";
 import { resolvePrdPath } from "./prd.mjs";
 
 function readTextSafe(filePath) {
@@ -289,7 +289,21 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
     addUnique(storageItems, { name: "S3 / R2 Object Storage", icon: "s3", role: "Media uploads & binary buckets" });
   }
 
-  // Testing & Deploy items
+  // Edge & Ingress items (sits at entry point before API/Backend)
+  const ingressItems = [];
+  const hasCloudflareTunnel = hasPrd(/\bcloudflare\s+tunnel\b/);
+  if (hasCloudflareTunnel) {
+    addUnique(ingressItems, { name: "Cloudflare Tunnel", icon: "cloudflare", role: "Zero-trust TLS ingress tunnel" });
+  }
+  if (hasPrd(/\bnginx\b|\bcaddy\b/)) {
+    addUnique(ingressItems, {
+      name: hasPrd(/\bcaddy\b/) ? "Caddy Reverse Proxy" : "Nginx Reverse Proxy",
+      icon: "docker",
+      role: "HTTPS edge reverse proxy & TLS termination",
+    });
+  }
+
+  // Testing & Deploy items (foundation band, not runtime arrow)
   const opsItems = [];
   if (allDeps.has("vitest") || hasPrd(/\bvitest\b/)) addUnique(opsItems, { name: "Vitest", icon: "vitest", role: "Automated unit & domain tests" });
   if (allDeps.has("@playwright/test") || allDeps.has("playwright") || hasPrd(/\bplaywright\b/)) addUnique(opsItems, { name: "Playwright", icon: "playwright", role: "End-to-end browser tests" });
@@ -306,7 +320,7 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
   if (hasPrd(/\bvps\b/)) addUnique(opsItems, { name: "Linux VPS Hosting", icon: "docker", role: "Dedicated virtual server infrastructure" });
   if (existsSync(join(paths.root, "vercel.json")) || hasPrd(/\bvercel\b/)) addUnique(opsItems, { name: "Vercel Deploy", icon: "vercel", role: "Managed edge & serverless hosting" });
   if (existsSync(join(paths.root, ".github", "workflows")) || hasPrd(/\bgithub\s+actions\b/)) addUnique(opsItems, { name: "GitHub Actions", icon: "github", role: "Automated CI/CD checks" });
-  if (hasPrd(/\bcloudflare\b/)) addUnique(opsItems, { name: "Cloudflare", icon: "cloudflare", role: "CDN, tunnel & TLS protection" });
+  if (hasPrd(/\bcloudflare\b/) && !hasCloudflareTunnel) addUnique(opsItems, { name: "Cloudflare", icon: "cloudflare", role: "CDN & DNS protection" });
   if (hasPrd(/\brailway\b/)) addUnique(opsItems, { name: "Railway Deploy", icon: "default", role: "Managed container & Postgres hosting" });
   if (hasPrd(/\bfly\.io\b/)) addUnique(opsItems, { name: "Fly.io Deploy", icon: "default", role: "Global edge micro-VM hosting" });
   if (hasPrd(/\bcpanel\b|\bshared\s+hosting\b/)) addUnique(opsItems, { name: "Shared Hosting / cPanel", icon: "default", role: "Classic PHP & MySQL web hosting" });
@@ -333,17 +347,16 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
       updatedAt: nowIso(),
       source: "auto-detected",
       topology: "local-first",
-      summary: "Local-first architecture without a remote backend server: UI communicates directly with background workers and local on-device storage.",
+      summary: "Local-first architecture without a remote backend server: UI communicates directly with background workers and local storage, backed by a testing and release foundation.",
       layers: [
         { id: "frontend", title: "Extension / Local UI", subtitle: "On-Device Screen", accent: "#38bdf8", col: 1, row: 1, description: "Renders interactive views directly inside the user's browser or local app window.", items: localFe },
         { id: "auth", title: "App & Background Logic", subtitle: "Local Worker", accent: "#f59e0b", col: 2, row: 1, description: "Runs validation, permissions, and offline sync rules without external server latency.", items: authItems },
         { id: "database", title: "Local Storage", subtitle: "On-Device Data", accent: "#10b981", col: 3, row: 1, description: "Persists settings and user records offline in IndexedDB, SQLite, or extension storage.", items: localDb },
-        { id: "deploy-testing", title: "Testing & Release", subtitle: "Package & Store", accent: "#f43f5e", col: 4, row: 1, description: "Verifies behavior with automated tests and packages the build for distribution.", items: opsItems },
+        { id: "deploy-testing", title: "Testing & Release", subtitle: "Package & Store", accent: "#f43f5e", band: "foundation", col: 1, row: 1, description: "Verifies behavior with automated tests and packages the build for distribution.", items: opsItems },
       ],
       connections: [
         { from: "frontend", to: "auth", label: "Trigger Worker", description: "UI dispatches validated actions to background scripts." },
         { from: "auth", to: "database", label: "Read / Persist", description: "App logic saves state safely in local storage." },
-        { from: "auth", to: "deploy-testing", label: "Verify & Bundle", description: "Build checks test and package the local bundle." },
       ],
     };
   }
@@ -353,15 +366,14 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
       updatedAt: nowIso(),
       source: "auto-detected",
       topology: "static-site",
-      summary: "3-node content & edge-static architecture optimized for instant page loads and low hosting cost.",
+      summary: "Content & edge-static architecture optimized for instant page loads, backed by an automated build and CDN foundation.",
       layers: [
         { id: "frontend", title: "Static Frontend", subtitle: "Pre-rendered UI", accent: "#38bdf8", col: 1, row: 1, description: "Builds clean, zero-bloat HTML pages at build time for instant load speed.", items: feItems },
         { id: "api", title: "Content & Assets", subtitle: "Markdown / CMS", accent: "#a855f7", col: 2, row: 1, description: "Supplies structured page content, schemas, and media assets during build.", items: apiItems },
-        { id: "deploy-testing", title: "CDN & Deploy", subtitle: "Edge Hosting", accent: "#f43f5e", col: 3, row: 1, description: "Runs build checks and publishes assets globally to edge CDN nodes.", items: opsItems },
+        { id: "deploy-testing", title: "CDN & Deploy", subtitle: "Edge Hosting", accent: "#f43f5e", band: "foundation", col: 1, row: 1, description: "Runs build checks and publishes assets globally to edge CDN nodes.", items: opsItems },
       ],
       connections: [
         { from: "api", to: "frontend", label: "Hydrate Content", description: "Content collections compile directly into static routes." },
-        { from: "frontend", to: "deploy-testing", label: "Ship to Edge", description: "Compiled static files deploy to global CDN." },
       ],
     };
   }
@@ -373,17 +385,16 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
       updatedAt: nowIso(),
       source: "auto-detected",
       topology: "baas-serverless",
-      summary: "4-node BaaS architecture: client connects directly to managed Auth, API, and cloud Database without maintaining custom backend servers.",
+      summary: "BaaS architecture: client connects directly to managed Auth, API, and cloud Database, supported by a CI and edge-hosting foundation.",
       layers: [
         { id: "frontend", title: "Client UI", subtitle: "Web / Mobile", accent: "#38bdf8", col: 1, row: 1, description: "Interactive client application calling managed cloud SDKs directly.", items: feItems },
         { id: "api", title: "BaaS Auth & API", subtitle: "Managed Gate", accent: "#a855f7", col: 2, row: 1, description: "Handles authentication tokens, row-level access policies, and realtime channels.", items: [...apiItems, ...authItems] },
         { id: "database", title: "Managed DB & Storage", subtitle: "Cloud Persistence", accent: "#10b981", col: 3, row: 1, description: "Stores application tables and user files with row-level security enforcement.", items: baasDb },
-        { id: "deploy-testing", title: "Testing & Edge Deploy", subtitle: "CI & Hosting", accent: "#f43f5e", col: 4, row: 1, description: "Automates quality verification and ships the frontend to managed edge hosting.", items: opsItems },
+        { id: "deploy-testing", title: "Testing & Edge Deploy", subtitle: "CI & Hosting", accent: "#f43f5e", band: "foundation", col: 1, row: 1, description: "Automates quality verification and ships the frontend to managed edge hosting.", items: opsItems },
       ],
       connections: [
         { from: "frontend", to: "api", label: "Auth & RPC", description: "Client authenticates and sends queries via BaaS SDK." },
         { from: "api", to: "database", label: "RLS Query", description: "Row-level security rules guard every database operation." },
-        { from: "frontend", to: "deploy-testing", label: "Build & Release", description: "Automated tests verify flows before edge deploy." },
       ],
     };
   }
@@ -394,12 +405,11 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
       { id: "frontend", title: "Server Views / UI", subtitle: "Templates & CSS", accent: "#38bdf8", col: 1, row: 1, description: "Server-rendered pages and progressive enhancements served directly to browsers.", items: feItems },
       { id: "backend", title: "Monolith App & Auth", subtitle: "Controllers & Security", accent: "#6366f1", col: 2, row: 1, description: "Unified server handling routing, CSRF/session auth, and core business logic.", items: [...beItems, ...authItems] },
       { id: "database", title: "Database", subtitle: "RDBMS Storage", accent: "#10b981", col: 3, row: 1, description: "Relational tables managed through framework ORM migrations.", items: monoDb },
-      { id: "deploy-testing", title: "Testing & Deploy", subtitle: "Test & Go Live", accent: "#f43f5e", col: 4, row: 1, description: "Runs integration suites and deploys the monolith safely.", items: opsItems },
+      { id: "deploy-testing", title: "Testing & Deploy", subtitle: "CI, Containers & Host", accent: "#f43f5e", band: "foundation", col: 1, row: 1, description: "Runs integration suites and deploys the monolith safely.", items: opsItems },
     ];
     const connections = [
       { from: "frontend", to: "backend", label: "Form / Request", description: "Server routes handle form posts and page loads." },
       { from: "backend", to: "database", label: "ORM Query", description: "Monolith models read and commit relational rows." },
-      { from: "backend", to: "deploy-testing", label: "Test & Deploy", description: "CI tests and ships container/server release." },
     ];
     if (cacheItems.length || storageItems.length) {
       layers.push({ id: "cache", title: "Cache & Storage", subtitle: "Speed & Media", accent: "#ef4444", col: 3, row: 2, description: "Accelerates jobs/sessions and stores uploaded files cleanly.", items: [...cacheItems, ...storageItems] });
@@ -434,22 +444,45 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
   }
   if (finalFeItems.length === 0) addUnique(finalFeItems, { name: "HTML / JavaScript UI", icon: "javascript", role: "Application user interface" });
 
+  const hasIngress = ingressItems.length > 0;
+  const colBase = hasIngress ? 3 : 2;
+
   const layers = [
     { id: "frontend", title: "Frontend", subtitle: splitMobile ? "Web PWA & Screens" : "User Screens", accent: "#38bdf8", col: 1, row: 1, description: "Renders responsive screens, interactive forms, and client state for end users.", items: finalFeItems },
-    { id: "api", title: "API Layer", subtitle: "Data Bridge", accent: "#a855f7", col: 2, row: 1, description: "Connects Frontend and Backend with typed request/response contracts.", items: apiItems },
-    { id: "auth", title: "Auth & Security Layer", subtitle: "Security Gate", accent: "#f59e0b", col: 2, row: 2, description: "Verifies user sessions, hashes credentials, and blocks invalid inputs.", items: authItems },
-    { id: "backend", title: "Backend", subtitle: "Server Brain", accent: "#6366f1", col: 3, row: 1, description: "Executes core business rules, role authorization, and database transactions.", items: beItems },
-    { id: "database", title: "Database", subtitle: "RDBMS Storage", accent: "#10b981", col: 4, row: 1, description: "Stores permanent relational data with strict foreign-key integrity.", items: dbItems },
-    { id: "deploy-testing", title: "Testing & Deploy", subtitle: "Test & Go Live", accent: "#f43f5e", col: 4, row: 2, description: "Automates QA suites, build verification, and production server deployment.", items: opsItems },
   ];
-  const connections = [
-    { from: "frontend", to: "api", label: "Send Request", description: "Frontend requests and sends data through the API contract." },
-    { from: "frontend", to: "auth", label: "Carry Session", description: "Sensitive actions pass session and schema checks." },
-    { from: "api", to: "backend", label: "Enter Server", description: "API forwards validated requests to server handlers." },
-    { from: "auth", to: "backend", label: "Pass Permission", description: "Authorized requests enter backend business logic." },
-    { from: "backend", to: "database", label: "Query SQL", description: "Backend reads and writes transactional database records." },
-    { from: "backend", to: "deploy-testing", label: "Test & Release", description: "Automated tests verify builds before deployment." },
-  ];
+  if (hasIngress) {
+    layers.push({
+      id: "ingress",
+      title: "Edge & Ingress",
+      subtitle: "Tunnel & TLS",
+      accent: "#06b6d4",
+      col: 2,
+      row: 1,
+      description: "Terminates HTTPS traffic and exposes services securely before requests reach the API.",
+      items: ingressItems,
+    });
+  }
+  layers.push(
+    { id: "api", title: "API Layer", subtitle: "Data Bridge", accent: "#a855f7", col: colBase, row: 1, description: "Connects clients to backend handlers with typed request/response contracts.", items: apiItems },
+    { id: "auth", title: "Auth & Security Gate", subtitle: "Session & RBAC", accent: "#f59e0b", col: colBase + 1, row: 1, description: "Verifies user sessions, enforces RBAC permissions, and validates incoming inputs before business logic.", items: authItems },
+    { id: "backend", title: "Backend", subtitle: "Server Brain", accent: "#6366f1", col: colBase + 2, row: 1, description: "Executes core business rules, role authorization, and database transactions.", items: beItems },
+    { id: "database", title: "Database", subtitle: "RDBMS Storage", accent: "#10b981", col: colBase + 3, row: 1, description: "Stores permanent relational data with strict foreign-key integrity.", items: dbItems },
+    { id: "deploy-testing", title: "Testing & Deploy", subtitle: "CI, Containers & Host", accent: "#f43f5e", band: "foundation", col: 1, row: 1, description: "Cross-cutting foundation for automated tests, containers, backups, and production hosting.", items: opsItems },
+  );
+
+  const connections = hasIngress
+    ? [
+        { from: "frontend", to: "ingress", label: "HTTPS Request", description: "Client sends encrypted traffic through the edge tunnel or reverse proxy." },
+        { from: "ingress", to: "api", label: "Forward API", description: "Ingress forwards verified traffic to the API contract." },
+      ]
+    : [
+        { from: "frontend", to: "api", label: "HTTP / API", description: "Frontend requests and sends data through the API contract." },
+      ];
+  connections.push(
+    { from: "api", to: "auth", label: "Verify Auth", description: "API passes request context through session, RBAC, and input guards." },
+    { from: "auth", to: "backend", label: "Authorized", description: "Validated and authorized requests execute backend business logic." },
+    { from: "backend", to: "database", label: "SQL Query", description: "Backend reads and writes transactional database records." },
+  );
 
   if (splitMobile) {
     layers.push({
@@ -487,7 +520,7 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
       title: "External Services",
       subtitle: "3rd-Party APIs",
       accent: "#f97316",
-      col: 3,
+      col: colBase + 2,
       row: 2,
       description: "Provides external schedule, payment, map, or AI endpoints with local offline fallbacks when unavailable.",
       items: externalItems,
@@ -495,11 +528,11 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
     connections.push({ from: "api", to: "external-api", label: "External API", description: "Client data layer syncs external public feeds alongside offline fallbacks." });
   }
   if (cacheItems.length) {
-    layers.push({ id: "cache", title: "Cache & Queue", subtitle: "In-Memory Speed", accent: "#ef4444", col: 3, row: externalItems.length ? 3 : 2, description: "Accelerates hot reads, rate limits, and asynchronous worker queues.", items: cacheItems });
+    layers.push({ id: "cache", title: "Cache & Queue", subtitle: "In-Memory Speed", accent: "#ef4444", col: colBase + 3, row: 2, description: "Accelerates hot reads, rate limits, and asynchronous worker queues.", items: cacheItems });
     connections.push({ from: "backend", to: "cache", label: "Cache / Job", description: "Backend offloads queues and caches frequent queries." });
   }
   if (storageItems.length) {
-    layers.push({ id: "storage", title: "Object Storage", subtitle: "Media Buckets", accent: "#ea580c", col: 4, row: 3, description: "Stores uploaded files, documents, and images outside app servers.", items: storageItems });
+    layers.push({ id: "storage", title: "Object Storage", subtitle: "Media Buckets", accent: "#ea580c", col: colBase + 3, row: cacheItems.length ? 3 : 2, description: "Stores uploaded files, documents, and images outside app servers.", items: storageItems });
     connections.push({ from: "backend", to: "storage", label: "Presigned URL", description: "Backend issues signed links for media uploads and downloads." });
   }
 
@@ -510,8 +543,8 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
     topology,
     summary:
       topology === "fullstack-monorepo"
-        ? `Multi-client monorepo (${layers.length} nodes) connecting Web, Mobile/Extension clients, External APIs, Backend, Database, and Deploy.`
-        : `Client-server ${layers.length}-node architecture mapping how Frontend, API, Auth, Backend, Storage, and Deploy interact.`,
+        ? `Multi-client C4 runtime flow (${layers.length} nodes) separating request pipelines from the CI, container, and hosting foundation band.`
+        : `Client-server C4 runtime flow (${layers.length} nodes) with sequential API -> Auth Gate -> Backend pipeline and a dedicated foundation band.`,
     layers,
     connections,
   };
@@ -534,7 +567,7 @@ export function cmdTechStack(paths, flags, helpers = {}) {
   }
 
   if (flags.json) {
-    console.log(JSON.stringify(result, null, 2));
+    console.log(formatJsonOutput(result));
     return;
   }
 

@@ -1,6 +1,6 @@
 {
   "updatedAt": "2026-01-01T00:00:00.000Z",
-  "summary": "An interactive Tech Stack architecture flow that explains the role and relationships between Frontend, API Layer, Auth, Backend, Database, and Testing and Deploy.",
+  "summary": "An interactive C4-style Tech Stack architecture flow separating the sequential left-to-right runtime pipeline (Frontend -> API -> Auth Gate -> Backend -> Database) from the cross-cutting Testing & Deploy foundation band.",
   "layers": [
     {
       "id": "frontend",
@@ -31,12 +31,12 @@
     },
     {
       "id": "auth",
-      "title": "Auth Layer",
-      "subtitle": "Security Gate",
+      "title": "Auth & Security Gate",
+      "subtitle": "Session & RBAC",
       "accent": "#f59e0b",
-      "col": 2,
-      "row": 2,
-      "description": "Verifies user identity, hashes passwords, and locks protected pages so only authorized parties can change data.",
+      "col": 3,
+      "row": 1,
+      "description": "Verifies user identity, hashes passwords, and validates incoming inputs before requests reach core business logic.",
       "items": [
         { "name": "Session & Cookie", "icon": "auth", "role": "Protects the user's login session" },
         { "name": "Zod Validation", "icon": "zod", "role": "Filters input so malformed data is rejected" }
@@ -47,7 +47,7 @@
       "title": "Backend",
       "subtitle": "Server Brain",
       "accent": "#6366f1",
-      "col": 3,
+      "col": 4,
       "row": 1,
       "description": "Processes all application business logic, evaluates system rules, and manages reading and writing data to the database.",
       "items": [
@@ -60,7 +60,7 @@
       "title": "Database",
       "subtitle": "RDBMS Storage",
       "accent": "#10b981",
-      "col": 4,
+      "col": 5,
       "row": 1,
       "description": "Stores permanent data in interconnected tables so transaction and account history is not lost or corrupted.",
       "items": [
@@ -70,11 +70,12 @@
     {
       "id": "deploy-testing",
       "title": "Testing & Deploy",
-      "subtitle": "Test & Go Live",
+      "subtitle": "CI, Containers & Host",
       "accent": "#f43f5e",
-      "col": 4,
-      "row": 2,
-      "description": "Automatically tests feature resilience, then packages the app to a production server so real users can access it safely.",
+      "band": "foundation",
+      "col": 1,
+      "row": 1,
+      "description": "Cross-cutting foundation for automated tests, containers, backups, and production hosting.",
       "items": [
         { "name": "Vitest", "icon": "vitest", "role": "Automated unit and logic tests" },
         { "name": "Docker", "icon": "docker", "role": "Release-ready server container" }
@@ -85,38 +86,26 @@
     {
       "from": "frontend",
       "to": "api",
-      "label": "Send Request",
-      "description": "The user screen requests or sends data through the API route."
-    },
-    {
-      "from": "frontend",
-      "to": "auth",
-      "label": "Carry Session",
-      "description": "The request includes a session identifier for permission verification."
+      "label": "HTTP / API",
+      "description": "The user screen requests or sends data through the API contract."
     },
     {
       "from": "api",
-      "to": "backend",
-      "label": "Forward Data",
-      "description": "Valid requests enter the server logic."
+      "to": "auth",
+      "label": "Verify Auth",
+      "description": "The API passes request context through session, RBAC, and input validation guards."
     },
     {
       "from": "auth",
       "to": "backend",
-      "label": "Access Granted",
-      "description": "The security gate allows access to backend functions."
+      "label": "Authorized",
+      "description": "Validated and authorized requests enter backend business logic."
     },
     {
       "from": "backend",
       "to": "database",
       "label": "SQL Query",
       "description": "The server reads and writes permanent records to database tables."
-    },
-    {
-      "from": "backend",
-      "to": "deploy-testing",
-      "label": "Test & Release",
-      "description": "The app is verified automatically, then packaged to the production server."
     }
   ]
 }

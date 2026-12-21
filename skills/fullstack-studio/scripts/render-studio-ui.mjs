@@ -150,7 +150,8 @@ ${renderStudioStyles()}
         <div class="canvas-viewport" id="techStackViewport" tabindex="0" aria-label="Tech Stack canvas. Use arrow keys to pan, plus and minus to zoom, 0 to fit.">
           <div class="canvas-stage" id="techStackStage">
             <svg class="canvas-svg" id="techStackSvg" aria-hidden="true"></svg>
-            <div class="wf-cols" id="techStackCols"></div>
+            <div class="ts-arch-layout" id="techStackCols"></div>
+            <svg class="canvas-svg canvas-svg-labels" id="techStackLabelsSvg" aria-hidden="true"></svg>
           </div>
           ${renderZoomControls("techStack", "Tech Stack canvas controls")}
         </div>
@@ -1650,6 +1651,7 @@ ${renderStudioStyles()}
     function getTechLayerColorVar(layerId) {
       const map = {
         frontend: "var(--role-frontend)",
+        ingress: "var(--role-devops)",
         mobile: "var(--role-mobile)",
         extension: "var(--role-qa)",
         api: "var(--role-ai-ml)",
@@ -1667,13 +1669,23 @@ ${renderStudioStyles()}
       return map[layerId] || "var(--accent-fg)";
     }
 
+    function isFoundationLayer(layer) {
+      if (!layer) return false;
+      if (layer.band === "foundation") return true;
+      const id = String(layer.id || "").toLowerCase();
+      return id === "deploy-testing" || id === "deploy" || id === "ci-cd" || id === "infrastructure" || id === "foundation";
+    }
+
     function drawTechStackWires() {
       const svg = document.getElementById("techStackSvg");
+      const labelsSvg = document.getElementById("techStackLabelsSvg");
       const stage = document.getElementById("techStackStage");
-      const ts = DATA.techStack || { connections: [] };
+      const ts = DATA.techStack || { layers: [], connections: [] };
       const st = canvasStates.techstack;
       const z = st ? st.zoom : 1;
       if (!svg || !stage) return;
+      const layerMap = {};
+      for (const l of ts.layers || []) layerMap[l.id] = l;
       const stageRect = stage.getBoundingClientRect();
       const inv = 1 / z;
       const portRect = (id) => {
@@ -1692,8 +1704,10 @@ ${renderStudioStyles()}
         };
       };
 
-      let html = "<defs>" + ensureSvgMarker("tsArrow", false) + ensureSvgMarker("tsArrowActive", true) + "</defs>";
+      let wireHtml = "<defs>" + ensureSvgMarker("tsArrow", false) + ensureSvgMarker("tsArrowActive", true) + "</defs>";
+      let labelHtml = "";
       for (const c of ts.connections || []) {
+        if (isFoundationLayer(layerMap[c.from]) || isFoundationLayer(layerMap[c.to])) continue;
         const a = portRect(c.from);
         const b = portRect(c.to);
         if (!a || !b) continue;
@@ -1704,20 +1718,24 @@ ${renderStudioStyles()}
         const y1 = a.outY;
         const x2 = b.inX - 3;
         const y2 = b.inY;
-        const dx = Math.max(42, Math.abs(x2 - x1) * 0.48);
+        const dx = Math.max(48, Math.abs(x2 - x1) * 0.46);
         const d = "M " + x1 + " " + y1 + " C " + (x1 + dx) + " " + y1 + ", " + (x2 - dx) + " " + y2 + ", " + x2 + " " + y2;
         const marker = active ? "url(#tsArrowActive)" : "url(#tsArrow)";
-        html += '<path class="ts-wire-base' + (active ? " active" : "") + (dim ? " dim" : "") + '" d="' + d + '" />';
-        html += '<path class="ts-wire-flow' + (active ? " active" : "") + (dim ? " dim" : "") + '" marker-end="' + marker + '" d="' + d + '" />';
+        wireHtml += '<path class="ts-wire-base' + (active ? " active" : "") + (dim ? " dim" : "") + '" d="' + d + '" />';
+        wireHtml += '<path class="ts-wire-flow' + (active ? " active" : "") + (dim ? " dim" : "") + '" marker-end="' + marker + '" d="' + d + '" />';
         if (c.label) {
+          const fullLabel = String(c.label);
+          const dispLabel = fullLabel.length > 22 ? fullLabel.slice(0, 21) + "\u2026" : fullLabel;
           const lx = (x1 + x2) / 2;
-          const ly = (y1 + y2) / 2 - 11;
-          const w = Math.max(60, c.label.length * 7.2 + 16);
-          html += '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 10) + '" width="' + w + '" height="20"></rect>';
-          html += '<text class="wire-label-txt' + (active ? " active" : "") + '" x="' + lx + '" y="' + ly + '">' + esc(c.label) + '</text>';
+          const ly = (y1 + y2) / 2 - 12;
+          const w = Math.max(64, dispLabel.length * 7.1 + 18);
+          labelHtml += '<g class="wire-label-group' + (dim ? " dim" : "") + '"><title>' + esc(fullLabel) + '</title>' +
+            '<rect class="wire-label-bg" x="' + (lx - w / 2) + '" y="' + (ly - 10) + '" width="' + w + '" height="20"></rect>' +
+            '<text class="wire-label-txt' + (active ? " active" : "") + '" x="' + lx + '" y="' + ly + '">' + esc(dispLabel) + '</text></g>';
         }
       }
-      svg.innerHTML = html;
+      svg.innerHTML = labelsSvg ? wireHtml : (wireHtml + labelHtml);
+      if (labelsSvg) labelsSvg.innerHTML = labelHtml;
     }
 
     function renderTechStackView() {
@@ -1729,15 +1747,22 @@ ${renderStudioStyles()}
       const q = qRaw.toLowerCase();
       const notes = loadNotes();
 
+      const runtimeAll = layers.filter((l) => !isFoundationLayer(l));
+      const foundationAll = layers.filter((l) => isFoundationLayer(l));
+      const runtimeAllIds = new Set(runtimeAll.map((l) => l.id));
+      const runtimeConns = (ts.connections || []).filter((c) => runtimeAllIds.has(c.from) && runtimeAllIds.has(c.to));
+
       const filtered = layers.filter((l) => {
         if (!q) return true;
         if ((l.title + " " + (l.subtitle || "") + " " + (l.description || "")).toLowerCase().includes(q)) return true;
         return (l.items || []).some((it) => (it.name + " " + (it.role || "")).toLowerCase().includes(q));
       });
+      const runtimeLayers = filtered.filter((l) => !isFoundationLayer(l));
+      const foundationLayers = filtered.filter((l) => isFoundationLayer(l));
 
       bar.innerHTML = searchBannerHtml(qRaw, filtered.length) +
       '<div class="pill-row">' +
-        '<span class="gate-tag done">' + layers.length + ' layers · ' + (ts.connections || []).length + ' connections</span>' +
+        '<span class="gate-tag done">' + runtimeAll.length + ' runtime' + (foundationAll.length ? ' · ' + foundationAll.length + ' foundation' : '') + ' · ' + runtimeConns.length + ' flows</span>' +
       '</div>' +
       '<div class="pill-row">' +
         (selectedTechLayerId ? '<button type="button" class="btn-sm" id="tsResetSel">Show All</button>' : '') +
@@ -1750,15 +1775,13 @@ ${renderStudioStyles()}
       const connected = new Set();
       if (selectedTechLayerId) {
         connected.add(selectedTechLayerId);
-        for (const c of ts.connections || []) {
+        for (const c of runtimeConns) {
           if (c.from === selectedTechLayerId) connected.add(c.to);
           if (c.to === selectedTechLayerId) connected.add(c.from);
         }
       }
-
-      const colNums = [...new Set(filtered.map((l) => l.col || 1))].sort((a, b) => a - b);
-      const minCol = colNums.length ? colNums[0] : 1;
-      const maxCol = colNums.length ? colNums[colNums.length - 1] : 1;
+      const hasIn = new Set(runtimeConns.map((c) => c.to));
+      const hasOut = new Set(runtimeConns.map((c) => c.from));
 
       const emptyTsHtml = layers.length
         ? '<div class="node-card">No tech stack layers match the current search.</div>'
@@ -1768,37 +1791,77 @@ ${renderStudioStyles()}
             "Please inspect my project requirements and sync the architecture tech stack using node studio.mjs techstack --sync."
           );
 
-      colsEl.innerHTML = colNums.map((cNum) => {
-        const colLayers = filtered.filter((l) => (l.col || 1) === cNum).sort((a, b) => (a.row || 1) - (b.row || 1));
-        return '<div class="wf-col">' + colLayers.map((l) => {
-          const isSel = selectedTechLayerId === l.id;
-          const isDim = Boolean(selectedTechLayerId && !connected.has(l.id));
-          const noteTxt = notes["techstack:" + l.id] ? notes["techstack:" + l.id].text : "";
-          const nc = getTechLayerColorVar(l.id);
-          const leadIcon = (l.items && l.items[0] && l.items[0].icon) ? l.items[0].icon : "default";
-          const stackRowsHtml = (l.items || []).map((it) =>
-            '<div class="wf-stack-row">' +
-              '<div class="wf-stack-icon">' + techIcon(it.icon) + '</div>' +
-              '<div class="wf-stack-info">' +
-                '<div class="wf-stack-name">' + esc(it.name) + '</div>' +
-                (it.role ? '<div class="wf-stack-role">' + esc(it.role) + '</div>' : '') +
-              '</div>' +
-            '</div>'
-          ).join("");
-
-          return '<article class="wf-node' + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '" style="--nc:' + esc(nc) + ';" data-drag-id="ts:' + esc(l.id) + '" data-ts-layer="' + esc(l.id) + '" aria-label="Architecture layer: ' + esc(l.title) + '. Press Enter for details">' +
-            (cNum > minCol ? '<span class="wf-port in" aria-hidden="true"></span>' : '') +
-            (cNum < maxCol ? '<span class="wf-port out" aria-hidden="true"></span>' : '') +
-            '<div class="wf-top">' +
-              '<div class="wf-icon-box">' + techIcon(leadIcon) + '</div>' +
-              '<div><div class="wf-sub">' + esc(l.subtitle || "Architecture Layer") + '</div><div class="wf-title">' + esc(l.title) + '</div></div>' +
+      const renderStackItems = (items, wide) => {
+        const cls = wide ? "wf-stack-list wf-stack-list-wide" : "wf-stack-list";
+        return '<div class="' + cls + '">' + (items || []).map((it) =>
+          '<div class="wf-stack-row">' +
+            '<div class="wf-stack-icon">' + techIcon(it.icon) + '</div>' +
+            '<div class="wf-stack-info">' +
+              '<div class="wf-stack-name">' + esc(it.name) + '</div>' +
+              (it.role ? '<div class="wf-stack-role">' + esc(it.role) + '</div>' : '') +
             '</div>' +
-            '<div class="wf-stack-list">' + stackRowsHtml + '</div>' +
-            (l.description ? '<div class="wf-explain">' + esc(l.description) + '</div>' : '') +
-            (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 44)) + '</div>' : '') +
-          '</article>';
-        }).join("") + '</div>';
-      }).join("") || emptyTsHtml;
+          '</div>'
+        ).join("") + '</div>';
+      };
+
+      const colNums = [...new Set(runtimeLayers.map((l) => l.col || 1))].sort((a, b) => a - b);
+      const minCol = colNums.length ? colNums[0] : 1;
+      const maxCol = colNums.length ? colNums[colNums.length - 1] : 1;
+
+      const runtimeHtml = runtimeLayers.length
+        ? '<section class="ts-runtime-zone" aria-label="Runtime Request Flow">' +
+            '<div class="ts-zone-label">Runtime Request Flow (Left &rarr; Right)</div>' +
+            '<div class="wf-cols">' + colNums.map((cNum) => {
+              const colLayers = runtimeLayers.filter((l) => (l.col || 1) === cNum).sort((a, b) => (a.row || 1) - (b.row || 1));
+              return '<div class="wf-col">' + colLayers.map((l) => {
+                const isSel = selectedTechLayerId === l.id;
+                const isDim = Boolean(selectedTechLayerId && !connected.has(l.id));
+                const noteTxt = notes["techstack:" + l.id] ? notes["techstack:" + l.id].text : "";
+                const nc = getTechLayerColorVar(l.id);
+                const leadIcon = (l.items && l.items[0] && l.items[0].icon) ? l.items[0].icon : "default";
+                const showInPort = hasIn.has(l.id) || (runtimeConns.length === 0 && cNum > minCol);
+                const showOutPort = hasOut.has(l.id) || (runtimeConns.length === 0 && cNum < maxCol);
+
+                return '<article class="wf-node' + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '" style="--nc:' + esc(nc) + ';" data-drag-id="ts:' + esc(l.id) + '" data-ts-layer="' + esc(l.id) + '" aria-label="Architecture layer: ' + esc(l.title) + '. Press Enter for details">' +
+                  (showInPort ? '<span class="wf-port in" aria-hidden="true"></span>' : '') +
+                  (showOutPort ? '<span class="wf-port out" aria-hidden="true"></span>' : '') +
+                  '<div class="wf-top">' +
+                    '<div class="wf-icon-box">' + techIcon(leadIcon) + '</div>' +
+                    '<div><div class="wf-sub">' + esc(l.subtitle || "Architecture Layer") + '</div><div class="wf-title">' + esc(l.title) + '</div></div>' +
+                  '</div>' +
+                  renderStackItems(l.items, false) +
+                  (l.description ? '<div class="wf-explain">' + esc(l.description) + '</div>' : '') +
+                  (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 44)) + '</div>' : '') +
+                '</article>';
+              }).join("") + '</div>';
+            }).join("") + '</div>' +
+          '</section>'
+        : '';
+
+      const foundationHtml = foundationLayers.length
+        ? '<section class="ts-foundation-band" aria-label="Infrastructure, Testing and Deployment Foundation">' +
+            '<div class="ts-zone-label ts-zone-label-foundation">Infrastructure, Testing &amp; Deployment Foundation</div>' +
+            '<div class="ts-foundation-grid">' + foundationLayers.map((l) => {
+              const isSel = selectedTechLayerId === l.id;
+              const isDim = Boolean(selectedTechLayerId && !connected.has(l.id));
+              const noteTxt = notes["techstack:" + l.id] ? notes["techstack:" + l.id].text : "";
+              const nc = getTechLayerColorVar(l.id);
+              const leadIcon = (l.items && l.items[0] && l.items[0].icon) ? l.items[0].icon : "default";
+
+              return '<article class="wf-node wf-node-foundation' + (isSel ? " selected" : "") + (isDim ? " dim" : "") + '" style="--nc:' + esc(nc) + ';" data-ts-layer="' + esc(l.id) + '" aria-label="Foundation layer: ' + esc(l.title) + '. Press Enter for details">' +
+                '<div class="wf-top">' +
+                  '<div class="wf-icon-box">' + techIcon(leadIcon) + '</div>' +
+                  '<div><div class="wf-sub">' + esc(l.subtitle || "Foundation") + '</div><div class="wf-title">' + esc(l.title) + '</div></div>' +
+                '</div>' +
+                renderStackItems(l.items, true) +
+                (l.description ? '<div class="wf-explain">' + esc(l.description) + '</div>' : '') +
+                (noteTxt ? '<div class="user-note-pill">Note: ' + esc(noteTxt.slice(0, 44)) + '</div>' : '') +
+              '</article>';
+            }).join("") + '</div>' +
+          '</section>'
+        : '';
+
+      colsEl.innerHTML = filtered.length ? (runtimeHtml + foundationHtml) : emptyTsHtml;
 
       setupDraggableNodes("techStackStage", TECHSTACK_POS_KEY, "techstack", drawTechStackWires);
       bindKeyboardActivation(colsEl, "[data-ts-layer]");
@@ -1820,9 +1883,13 @@ ${renderStudioStyles()}
 
     function openTechLayerDrawer(layer) {
       if (!layer) return;
-      const ts = DATA.techStack || { connections: [] };
+      const ts = DATA.techStack || { layers: [], connections: [] };
       const lid = layer.id;
-      const rels = (ts.connections || []).filter((c) => c.from === lid || c.to === lid);
+      const foundation = isFoundationLayer(layer);
+      const runtimeAllIds = new Set((ts.layers || []).filter((l) => !isFoundationLayer(l)).map((l) => l.id));
+      const rels = foundation
+        ? []
+        : (ts.connections || []).filter((c) => runtimeAllIds.has(c.from) && runtimeAllIds.has(c.to) && (c.from === lid || c.to === lid));
       openGenericDrawer({
         ref: "TECH STACK · " + (layer.subtitle || layer.id).toUpperCase(),
         title: layer.title,
@@ -1836,10 +1903,12 @@ ${renderStudioStyles()}
             '</div>' +
           '</div>' +
           '<div class="drawer-box"><strong>Layer Relationships (' + rels.length + '):</strong>' +
-            (rels.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + rels.map((c) =>
-              '<li><strong>' + esc(c.from) + ' &rarr; ' + esc(c.to) + '</strong> (' + esc(c.label) + ')' +
-              (c.description ? '<div style="font-size:12px;color:var(--muted)">' + esc(c.description) + '</div>' : '') + '</li>'
-            ).join("") + '</ul>' : '<p style="margin:6px 0 0">No connections recorded.</p>') +
+            (foundation
+              ? '<p style="margin:6px 0 0">Cross-cutting foundation layer supporting automated testing, build verification, containers, and deployment across the runtime stack.</p>'
+              : (rels.length ? '<ul style="margin:6px 0 0;padding-left:18px">' + rels.map((c) =>
+                  '<li><strong>' + esc(c.from) + ' &rarr; ' + esc(c.to) + '</strong> (' + esc(c.label) + ')' +
+                  (c.description ? '<div style="font-size:12px;color:var(--muted)">' + esc(c.description) + '</div>' : '') + '</li>'
+                ).join("") + '</ul>' : '<p style="margin:6px 0 0">No connections recorded.</p>')) +
           '</div>'
       });
     }

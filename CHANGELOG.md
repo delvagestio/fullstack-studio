@@ -2,6 +2,14 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.8] - 2026-12-21
+
+### Improved (C4 Architecture View & Foundation Band)
+- **Sequential C4 Runtime Pipeline & Foundation Separation (`lib/techstack.mjs`, `resources/techstack-schema.json`):** Refactored `fullstack-server`/`fullstack-monorepo` topology from parallel `frontend -> api` + `frontend -> auth` wires into a clean sequential request pipeline (`frontend -> [ingress] -> api -> auth -> backend -> database`). Marked `deploy-testing` with `band: "foundation"` and removed downstream runtime arrows to `deploy-testing` across all 5 topologies (`local-first`, `static-site`, `baas-serverless`, `monolith-ssr`, `fullstack-server`).
+- **Automatic Edge & Ingress Placement (`lib/techstack.mjs`):** Detected `Cloudflare Tunnel`, `Caddy`, and `Nginx` now appear in a dedicated `ingress` node positioned at the entry point (col 2, before API) instead of behind the backend in `deploy-testing`, avoiding duplicate entries.
+- **2-Zone Architecture Canvas & Non-Clipping Wire Labels (`render-studio-ui.mjs`, `render-studio-styles.mjs`):** Split the Architecture canvas into a **Runtime Request Flow** zone (with connection-accurate `.wf-port` rendering and wider `148px` column spacing) and a dashed **Infrastructure, Testing & Deployment Foundation** band at the bottom. Added an elevated `#techStackLabelsSvg` overlay (`z-index: 5`) with 22-char truncation + full `<title>` tooltips so edge labels never clip behind cards, plus runtime-only wire filtering for legacy `.studio/techstack.json` files.
+- **Compact JSON on `techstack` CLI (`lib/techstack.mjs`):** Wired `formatJsonOutput()` so `techstack --detect --compact --json` emits minified single-line JSON.
+
 ## [2.0.7] - 2026-12-21
 
 ### Performance & Token Optimization

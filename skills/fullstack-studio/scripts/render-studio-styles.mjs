@@ -311,6 +311,8 @@ export function renderStudioStyles() {
       position: absolute; top: 0; left: 0; width: 100%; height: 100%;
       pointer-events: none; overflow: visible; z-index: 1;
     }
+    .canvas-svg-labels { z-index: 5; pointer-events: none; }
+    .wire-label-group.dim { opacity: 0.22; }
     .wire { fill: none; stroke: var(--wire); stroke-width: 1.8; transition: stroke 0.15s ease, opacity 0.15s ease, stroke-width 0.15s ease; }
     .wire.active { stroke: var(--wire-active); stroke-width: 2.5; }
     .wire.dim { opacity: 0.22; }
@@ -465,7 +467,7 @@ export function renderStudioStyles() {
     .ts-wire-base.active, .ts-wire-flow.active { opacity: 1; stroke-width: 3; }
     .ts-wire-base.dim, .ts-wire-flow.dim { opacity: 0.16; }
 
-    .wf-cols { position: relative; z-index: 2; display: flex; align-items: center; gap: 112px; }
+    .wf-cols { position: relative; z-index: 2; display: flex; align-items: center; gap: 148px; }
     .wf-col { display: flex; flex-direction: column; gap: 36px; min-width: 270px; max-width: 310px; }
     .wf-node {
       --nc: var(--accent-fg);
@@ -522,6 +524,22 @@ export function renderStudioStyles() {
       font-size: 12px; line-height: 1.45; color: var(--muted);
       border-top: 1px solid var(--border); padding: 8px 0 0; margin-top: 2px;
     }
+    .ts-arch-layout { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 36px; align-items: stretch; }
+    .ts-runtime-zone { display: flex; flex-direction: column; gap: 16px; }
+    .ts-zone-label {
+      font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--muted); display: inline-flex; align-items: center; gap: 8px;
+    }
+    .ts-zone-label-foundation { color: var(--role-deploy); }
+    .ts-foundation-band {
+      position: relative; z-index: 2; padding: 16px 18px 18px; border-radius: var(--r-lg);
+      border: 1.5px dashed color-mix(in srgb, var(--role-deploy) 42%, var(--border-strong));
+      background: color-mix(in srgb, var(--surface) 78%, var(--bg));
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .ts-foundation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .wf-node-foundation { cursor: pointer; max-width: none; width: 100%; }
+    .wf-stack-list-wide { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; margin-bottom: 10px; }
 
     /* Node-Graph Application Workflow Flowchart Canvas */
     .flow-cols { position: relative; z-index: 2; display: flex; align-items: flex-start; gap: 96px; }
