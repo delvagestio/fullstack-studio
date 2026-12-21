@@ -60,8 +60,10 @@ export function extractRequirementsCatalog(paths, extras = {}) {
     const prdPath = resolvePrdPath(paths);
     if (prdPath && existsSync(prdPath)) sources.push(readFileSync(prdPath, "utf8"));
   }
-  const srsPath = paths?.specsDir ? join(paths.specsDir, "02-srs.md") : "";
-  if (srsPath && existsSync(srsPath)) sources.push(readFileSync(srsPath, "utf8"));
+  for (const specName of ["01-requirements.md", "02-srs.md", "01-brd.md"]) {
+    const specPath = paths?.specsDir ? join(paths.specsDir, specName) : "";
+    if (specPath && existsSync(specPath)) sources.push(readFileSync(specPath, "utf8"));
+  }
 
   const idRe = /\b(F\d+-AC\d+|NFR-\d+|FR-\d+|BR-\d+)\b/gi;
   const criticalLineRe = /\[CRITICAL\]|\bcritical\b|\bP0\b/i;

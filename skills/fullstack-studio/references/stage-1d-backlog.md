@@ -13,10 +13,10 @@ Now that PRD (all 7 chapters), tech stack, ERD, ADRs, and `DESIGN.md` are finali
    - **Foundation vs. Feature Sub-tasks:** Separate repository bootstrap, CI/CD, and base schema setup into `kind: "foundation"` Sub-tasks instead of mixing bootstrap work into user-facing Stories. Declare exact `files[]` on every code-layer Sub-task (`prototype`, `frontend`, `backend`, `integration`, `testing`) for parallel locking, `layer`, concrete PRD `ac` IDs, and `deps`.
    - **Milestone & Revision Discipline:** Preserve existing `done` Sub-tasks; attach revisions/bug fixes to their existing Epic Milestone via `kind: "revision"` and advance Milestones only for new Epics.
 2. **Optional Vibe Pack (`standard` advisory / `enterprise` required):**
-   - On `--profile standard` (default), Vibe Pack (`docs/feature-map.md`, `docs/prompt-guide.md`, root `AGENTS.md`/`GEMINI.md`) is **optional (advisory)** so lean fullstack builds avoid extra boilerplate.
-   - On `--profile enterprise` (or if the user wants Vibe Pack), run `node $STUDIO vibepack --init --compact` (respecting any already-locked root `GEMINI.md` without creating `AGENTS.md`/`CLAUDE.md`), fill [resources/feature-map-template.md](../resources/feature-map-template.md), [resources/prompt-guide-template.md](../resources/prompt-guide-template.md), and [resources/agents-template.md](../resources/agents-template.md), and verify with `node $STUDIO vibepack --check --strict --compact`.
+   - On `--profile standard` (default), Vibe Pack is **optional (advisory)** so lean fullstack builds avoid extra boilerplate.
+   - On `--profile enterprise` (or if requested), run `node $STUDIO vibepack --init --compact`, which scaffolds a single root AI contract (`AGENTS.md` from [resources/agents-template.md](../resources/agents-template.md)) while respecting any already-locked root `GEMINI.md` without creating `AGENTS.md`/`CLAUDE.md` or duplicate `docs/feature-map.md` / `docs/prompt-guide.md` files. Verify with `node $STUDIO vibepack --check --strict --compact`.
 3. **Single-Command Stage 1 Check & Board Sync:**
-   Replace 9 sequential validation calls with one combined command that validates PRD, ERD, DESIGN, Consistency, tasks, Enterprise Specs/Vibe Pack (when enterprise), and Gate 2A while syncing `ROADMAP.md` and `board.html`:
+   Replace sequential validation calls with one command that validates PRD, ERD, DESIGN, Consistency, tasks, Enterprise Specs/Vibe Pack (when enterprise), and Gate 2A while syncing `.studio/board.html`:
    ```bash
    node $STUDIO check --stage 1 --strict --compact
    ```

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { printVisualCard, readTasksSafe, RESOURCES_DIR, writeFileAtomic } from "./common.mjs";
+import { formatJsonOutput, printVisualCard, readTasksSafe, RESOURCES_DIR, writeFileAtomic } from "./common.mjs";
 
 const VIBE_PLACEHOLDER_PATTERNS = [
   /<Project Name>/i,
@@ -44,18 +44,11 @@ function findUnresolvedVibePlaceholders(raw) {
 }
 
 /**
- * Audits docs/feature-map.md, docs/prompt-guide.md, and root contract (GEMINI.md or AGENTS.md).
+ * Audits the single active root AI contract (GEMINI.md if present, otherwise AGENTS.md).
  */
 export function auditVibePack(paths) {
-  const featureMapPath = join(paths.root, "docs", "feature-map.md");
-  const promptGuidePath = join(paths.root, "docs", "prompt-guide.md");
   const contract = detectContractFile(paths);
-
-  const files = [
-    { rel: "docs/feature-map.md", fullPath: featureMapPath },
-    { rel: "docs/prompt-guide.md", fullPath: promptGuidePath },
-    { rel: contract.rel, fullPath: contract.fullPath },
-  ];
+  const files = [{ rel: contract.rel, fullPath: contract.fullPath }];
 
   const missingFiles = [];
   const placeholderFiles = [];
@@ -65,7 +58,7 @@ export function auditVibePack(paths) {
   for (const f of files) {
     if (!existsSync(f.fullPath)) {
       missingFiles.push(f.rel);
-      errors.push(`Missing Vibe Pack file: ${f.rel}`);
+      errors.push(`Missing root AI contract: ${f.rel}`);
       continue;
     }
     const raw = readFileSync(f.fullPath, "utf8").replace(/^\uFEFF/, "");
@@ -93,7 +86,7 @@ export function auditVibePack(paths) {
 }
 
 /**
- * CLI handler for `studio.mjs vibepack [--init [--force] [--name "..."]] [--check [--strict]] [--json]`.
+ * CLI handler for `studio.mjs vibepack [--init [--force] [--name "..."]] [--check [--strict]] [--compact] [--json]`.
  */
 export function cmdVibePack(paths, flags, helpers = {}) {
   if (flags.init) {
@@ -101,42 +94,31 @@ export function cmdVibePack(paths, flags, helpers = {}) {
     const projectName = (typeof flags.name === "string" && flags.name.trim())
       ? flags.name.trim()
       : (tasksData?.project || basename(paths.root));
-    const docsDir = join(paths.root, "docs");
-    if (!existsSync(docsDir)) mkdirSync(docsDir, { recursive: true });
 
     const contract = detectContractFile(paths);
-    const targets = [
-      { rel: "docs/feature-map.md", fullPath: join(docsDir, "feature-map.md"), tpl: "feature-map-template.md" },
-      { rel: "docs/prompt-guide.md", fullPath: join(docsDir, "prompt-guide.md"), tpl: "prompt-guide-template.md" },
-      ...(contract.kind === "GEMINI.md"
-        ? []
-        : [{ rel: "AGENTS.md", fullPath: join(paths.root, "AGENTS.md"), tpl: "agents-template.md" }]),
-    ];
-
     const created = [];
     const skipped = [];
+
     if (contract.kind === "GEMINI.md") {
       skipped.push("GEMINI.md (respected existing contract)");
-    }
-
-    for (const t of targets) {
-      if (existsSync(t.fullPath) && !flags.force) {
-        skipped.push(t.rel);
-        continue;
+    } else {
+      const targetPath = join(paths.root, "AGENTS.md");
+      if (existsSync(targetPath) && !flags.force) {
+        skipped.push("AGENTS.md");
+      } else {
+        const tplPath = join(RESOURCES_DIR, "agents-template.md");
+        const raw = existsSync(tplPath)
+          ? readFileSync(tplPath, "utf8").replace(/^\uFEFF/, "")
+          : `# AGENTS.md — <Project Name>\n`;
+        writeFileAtomic(targetPath, raw.replace(/<Project Name>/g, projectName));
+        created.push("AGENTS.md");
       }
-      const tplPath = join(RESOURCES_DIR, t.tpl);
-      const raw = existsSync(tplPath)
-        ? readFileSync(tplPath, "utf8").replace(/^\uFEFF/, "")
-        : `# ${t.rel} — <Project Name>\n`;
-      const rendered = raw.replace(/<Project Name>/g, projectName);
-      writeFileAtomic(t.fullPath, rendered);
-      created.push(t.rel);
     }
 
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     const report = auditVibePack(paths);
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, created, skipped, report }, null, 2));
+      console.log(formatJsonOutput({ ok: true, created, skipped, report }));
       return;
     }
     printVisualCard("VIBE PACK INITIALIZED", `${projectName} (${report.contractFile})`, [
@@ -150,7 +132,7 @@ export function cmdVibePack(paths, flags, helpers = {}) {
 
   const report = auditVibePack(paths);
   if (flags.json) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(formatJsonOutput(report));
   } else {
     printVisualCard(
       report.ready ? "VIBE PACK READY" : "VIBE PACK INCOMPLETE",

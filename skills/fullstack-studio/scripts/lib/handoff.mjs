@@ -48,7 +48,7 @@ export function renderHandoffMarkdown(paths, store) {
 }
 
 /**
- * Persists handoff.json atomically and renders HANDOFF.md.
+ * Persists handoff.json atomically (HANDOFF.md exported on demand via board --export-md).
  */
 export function saveHandoff(paths, store) {
   const next = {
@@ -57,7 +57,6 @@ export function saveHandoff(paths, store) {
     entries: Array.isArray(store?.entries) ? store.entries : [],
   };
   writeFileAtomic(paths.handoffJson, JSON.stringify(next, null, 2) + "\n");
-  writeFileAtomic(paths.handoffMd, renderHandoffMarkdown(paths, next));
   return next;
 }
 
@@ -138,7 +137,7 @@ export function cmdHandoff(paths, subcmd, flags, helpers = {}) {
     printVisualCard("SESSION HANDOFF SAVED", `${result.entry.id} (${result.entry.stage})`, [
       `Summary : ${result.entry.summary}`,
       `Next    : ${result.entry.next}`,
-      `File    : ${paths.dirName}/HANDOFF.md`,
+      `File    : ${paths.dirName}/handoff.json`,
     ]);
     return;
   }

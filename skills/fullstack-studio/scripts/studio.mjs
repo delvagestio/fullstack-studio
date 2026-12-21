@@ -40,7 +40,7 @@ import {
   withTasksLock,
   writeFileAtomic,
 } from "./lib/common.mjs";
-import { cmdAdr, loadAdrDocs } from "./lib/adr.mjs";
+import { cmdAdr, loadAdrDocs, renderAdrIndexMarkdown } from "./lib/adr.mjs";
 import { auditConsistency, auditConverge, cmdAudit } from "./lib/audit.mjs";
 import { cmdContext } from "./lib/context-pack.mjs";
 import { cmdBacklog, cmdEpic, cmdFeature, cmdLink, cmdStory, cmdSubtask, cmdTask, cmdErdMutate } from "./lib/crud.mjs";
@@ -311,23 +311,15 @@ function loadWorkspaceExtras(paths, tasksData = null) {
   const vibePackCheck = auditVibePack(paths);
   const workflowData = loadBlueprintWorkflow(paths, prdMarkdown);
   const scopeData = loadScope(paths);
-  const scopeMd = scopeData
-    ? (existsSync(paths.scopeMd) ? readFileSync(paths.scopeMd, "utf8").replace(/^\uFEFF/, "") : renderScopeMarkdown(paths, scopeData))
-    : "";
+  const scopeMd = scopeData ? renderScopeMarkdown(paths, scopeData) : "";
   const governanceData = loadGovernance(paths);
-  const governanceMd = governanceData
-    ? (existsSync(paths.governanceMd) ? readFileSync(paths.governanceMd, "utf8").replace(/^\uFEFF/, "") : renderGovernanceMarkdown(paths, governanceData))
-    : "";
+  const governanceMd = governanceData ? renderGovernanceMarkdown(paths, governanceData) : "";
   const handoffData = loadHandoff(paths);
-  const handoffMd = handoffData.entries.length > 0
-    ? (existsSync(paths.handoffMd) ? readFileSync(paths.handoffMd, "utf8").replace(/^\uFEFF/, "") : renderHandoffMarkdown(paths, handoffData))
-    : "";
+  const handoffMd = handoffData.entries.length > 0 ? renderHandoffMarkdown(paths, handoffData) : "";
   const enterpriseSpecs = loadEnterpriseSpecs(paths);
   const specsAudit = auditEnterpriseSpecs(paths);
   const reviewsData = loadReviews(paths);
-  const reviewsMd = reviewsData
-    ? (existsSync(paths.reviewsMd) ? readFileSync(paths.reviewsMd, "utf8").replace(/^\uFEFF/, "") : renderReviewsMarkdown(paths, reviewsData))
-    : "";
+  const reviewsMd = reviewsData ? renderReviewsMarkdown(paths, reviewsData) : "";
   const reqCatalog = extractRequirementsCatalog(paths, { prdMarkdown });
   const behavioralReviewSummary = summarizeBehavioralReviews(reviewsData, reqCatalog.ids, reqCatalog.criticalIds);
   const traceabilityReport = evaluateTraceability(paths, resolvedTasks, { prdMarkdown, reviewsData });
@@ -516,12 +508,21 @@ function buildLivePayload(paths, data, extras) {
   };
 }
 
-function writeAllOutputs(paths, data) {
-  writeBoard(paths, data);
-  writeRoadmap(paths, data);
-  const extras = loadWorkspaceExtras(paths, data);
-  writeErdMd(paths, extras.erdData);
-  writeLessonsMd(paths, extras.lessonsData);
+function writeAllOutputs(paths, data, options = {}) {
+  const preloaded = options.extras || null;
+  const extras = preloaded || loadWorkspaceExtras(paths, data);
+  if (options.exportMd) {
+    writeBoard(paths, data);
+    writeRoadmap(paths, data);
+    writeErdMd(paths, extras.erdData);
+    writeLessonsMd(paths, extras.lessonsData);
+    if (extras.scopeMd) writeFileAtomic(paths.scopeMd, extras.scopeMd);
+    if (extras.governanceMd) writeFileAtomic(paths.governanceMd, extras.governanceMd);
+    if (extras.handoffMd) writeFileAtomic(paths.handoffMd, extras.handoffMd);
+    if (extras.reviewsMd) writeFileAtomic(paths.reviewsMd, extras.reviewsMd);
+    const adrRecords = extras.adrDocs?.records || [];
+    if (adrRecords.length > 0) writeFileAtomic(paths.adrMd, renderAdrIndexMarkdown(paths, adrRecords));
+  }
   writeFileAtomic(paths.boardHtml, renderStudioHtml(paths, data, extras));
   return extras;
 }
@@ -1005,10 +1006,9 @@ function cmdInit(paths, flags) {
     `Mode      : ${profile.projectType} (${profile.projectType === "existing" ? "reverse-planning" : "greenfield"}) | Profile: ${profile.docProfile} | UI: ${profile.hasUi ? "enabled" : "disabled (API/CLI)"}`,
     `PRD       : ${paths.dirName}/${PRD_FILE}`,
     `TechStack : ${paths.dirName}/${TECHSTACK_JSON_FILE}`,
-    `ERD       : ${paths.dirName}/${ERD_JSON_FILE} & ${ERD_MD_FILE}`,
+    `ERD       : ${paths.dirName}/${ERD_JSON_FILE}`,
     `Tasks     : ${paths.dirName}/${TASKS_FILE}`,
-    `Roadmap   : ${paths.dirName}/${ROADMAP_FILE}`,
-    `Boards    : ${paths.dirName}/${BOARD_FILE} & ${BOARD_HTML_FILE}`,
+    `Board UI  : ${paths.dirName}/${BOARD_HTML_FILE}`,
     `Wiki      : ${paths.dirName}/${WIKI_DIR}/`,
   ]);
 }
@@ -1145,8 +1145,7 @@ function cmdValidate(paths, flags = {}) {
   const cardLines = [
     `Created: ${todoCount} | In Progress: ${doingCount} | Done: ${doneCount} | Failed: ${failedCount}`,
     `PRD Check: ${prdSummary}`,
-    `Roadmap  : ${paths.dirName}/${ROADMAP_FILE}`,
-    `Kanban   : ${paths.dirName}/${BOARD_FILE}`,
+    `State    : ${paths.dirName}/${TASKS_FILE}`,
     `Visual   : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ];
   if (revisionOnlyPhases.length > 0) {
@@ -2165,15 +2164,22 @@ function cmdReadiness(paths, flags) {
   ]);
 }
 
-function cmdBoard(paths) {
+function cmdBoard(paths, flags = {}) {
+  const exportMd = Boolean(flags["export-md"]);
   withTasksLock(paths, () => {
     const data = readTasks(paths);
-    writeAllOutputs(paths, data);
+    writeAllOutputs(paths, data, { exportMd });
   });
-  printVisualCard("BOARD & ROADMAP UPDATED", `${paths.dirName}/${BOARD_FILE}`, [
-    `Roadmap Markdown : ${paths.dirName}/${ROADMAP_FILE}`,
-    `ERD Markdown     : ${paths.dirName}/${ERD_MD_FILE}`,
-    `Interactive UI   : ${paths.dirName}/${BOARD_HTML_FILE}`,
+  if (exportMd) {
+    printVisualCard("BOARD & MARKDOWN EXPORTED", `${paths.dirName}/${BOARD_HTML_FILE}`, [
+      `Exported : BOARD.md, ROADMAP.md, ERD.md, LESSONS.md + active store mirrors`,
+      `Visual   : ${paths.dirName}/${BOARD_HTML_FILE}`,
+    ]);
+    return;
+  }
+  printVisualCard("BOARD UPDATED", `${paths.dirName}/${BOARD_HTML_FILE}`, [
+    `Sources  : ${paths.dirName}/tasks.json, erd.json, techstack.json, PRD.md`,
+    `Export   : node studio.mjs board --export-md (optional static Markdown mirrors)`,
   ]);
 }
 
@@ -2220,7 +2226,7 @@ function cmdLesson(paths, subcmd, flags) {
   }
   printVisualCard("LESSONS & AI SELF-IMPROVE", `${current.entries.length} notes saved`, [
     `File JSON : ${paths.dirName}/${LESSONS_JSON_FILE}`,
-    `Markdown  : ${paths.dirName}/${LESSONS_MD_FILE}`,
+    `Board UI  : ${paths.dirName}/${BOARD_HTML_FILE}`,
   ]);
   for (const e of current.entries) {
     console.log(`- [Phase ${e.phase} · ${e.category}] ${e.summary} -> ${e.action}`);
@@ -2424,15 +2430,16 @@ Verification & Governance:
 
 Dashboard & Utilities:
   status [--json]                   Show visual progress status & the next Sub-task
-  roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
-  board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
+  roadmap [--json]                  Sync & show the Roadmap tree (board.html)
+  board [--export-md]               Re-render board.html (add --export-md for static Markdown mirrors)
+  export-md                         Alias for: board --export-md
   watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]
                                     Start/inspect/stop live localhost SSE watch server
   handoff [add|list] [--summary "..."] [--next "..."] [--stage "..."] [--decisions "..."] [--risks "..."] [--latest] [--json]
-                                    Record or inspect offline cross-session baton passes (.studio/handoff.json & HANDOFF.md)
+                                    Record or inspect offline cross-session baton passes (.studio/handoff.json)
   notes [--clear <key> | --clear-all] [--json]
                                     Inspect or clear feedback notes synced from board.html (.studio/notes.json)
-  lesson add|list [options]         Log reusable AI preferences/guardrails to lessons.json + LESSONS.md
+  lesson add|list [options]         Log reusable AI preferences/guardrails to .studio/lessons.json
   doctor [--json]                   Check Node.js, Google Stitch MCP, anti-slop skills, and duplicate skill installs
   setup [--hook-target antigravity|cursor|claude|codex] [--with-stitch]
         [--stitch-target antigravity|cursor|claude|codex] [--use-env-ref]
@@ -2466,7 +2473,7 @@ function cmdCheck(paths, flags) {
     skipUi: Boolean(flags["skip-ui"]),
   });
   if (!flags["no-sync"]) {
-    writeAllOutputs(paths, data, extras);
+    writeAllOutputs(paths, data, { extras });
   }
   const gate2a = gateSummary.gates.find((g) => g.id === "2a") || { ready: false, passedCount: 0, totalCount: 0, blockers: [], advisory: [] };
   const checks = {
@@ -2686,7 +2693,10 @@ async function main() {
       cmdReset(paths, positional[0], positional.slice(1).join(" "), flags);
       break;
     case "board":
-      cmdBoard(paths);
+      cmdBoard(paths, flags);
+      break;
+    case "export-md":
+      cmdBoard(paths, { ...flags, "export-md": true });
       break;
     case "watch":
       if (flags.stop) {

@@ -76,25 +76,25 @@ test("v2.0.5 Token budget guardrails for always-loaded rules, SKILL.md, and spli
   const skillText = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
   const refDir = join(SKILL_DIR, "references");
   const stageFiles = [
-    "stage-1-planning.md",
     "stage-1a-discovery.md",
     "stage-1b-architecture.md",
     "stage-1c-design.md",
     "stage-1d-backlog.md",
+    "stage-build.md",
+    "stage-verify-release.md",
   ];
 
   assert.ok(!rulesText.startsWith("---"), "rules/AGENTS.md must not start with YAML frontmatter");
   assert.ok(rulesText.length <= 1400, `rules/AGENTS.md too large (${rulesText.length} chars > 1400)`);
-  assert.ok(skillText.length <= 9500, `SKILL.md too large (${skillText.length} chars > 9500)`);
+  assert.ok(skillText.length <= 5800, `SKILL.md too large (${skillText.length} chars > 5800)`);
 
   for (const name of stageFiles) {
     const p = join(refDir, name);
-    assert.ok(existsSync(p), `Missing split reference file: ${name}`);
+    assert.ok(existsSync(p), `Missing consolidated reference file: ${name}`);
     const content = readFileSync(p, "utf8");
     assert.ok(content.length <= 10000, `${name} exceeds 10,000 chars (${content.length})`);
   }
 
-  assert.ok(existsSync(join(refDir, "cli-reference.md")), "cli-reference.md must exist");
   assert.ok(existsSync(join(refDir, "enterprise-governance.md")), "enterprise-governance.md must exist");
 });
 
@@ -252,7 +252,7 @@ test("v2.0.5 Single-call check --stage 1 and standard vs enterprise Vibe Pack Ga
     assert.equal(checkStd.ok, true, "Standard profile must pass Stage 1 without Vibe Pack files");
     assert.equal(checkStd.checks.vibepack.skipped, true);
     assert.ok(checkStd.gate2a.advisory.some((a) => a.includes("Vibe Pack")));
-    assert.ok(existsSync(join(stdDir, ".studio", "ROADMAP.md")));
+    assert.equal(existsSync(join(stdDir, ".studio", "ROADMAP.md")), false);
     assert.ok(existsSync(join(stdDir, ".studio", "board.html")));
 
     // Enterprise profile: missing Vibe Pack MUST still block Gate 2A

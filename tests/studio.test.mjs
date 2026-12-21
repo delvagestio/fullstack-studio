@@ -75,8 +75,11 @@ test("Fullstack Studio core CLI lifecycle, board.html hardening, and security ch
     runStudio(testDir, ["init", "--name", "Demo Store"]);
     const studioOut = join(testDir, ".studio");
 
-    for (const f of ["PRD.md", "tasks.json", "techstack.json", "erd.json", "ERD.md", "lessons.json", "LESSONS.md", "ROADMAP.md", "BOARD.md", "board.html"]) {
+    for (const f of ["PRD.md", "tasks.json", "techstack.json", "erd.json", "lessons.json", "board.html"]) {
       assert.ok(existsSync(join(studioOut, f)), `Missing initialized file: ${f}`);
+    }
+    for (const mirror of ["ERD.md", "LESSONS.md", "ROADMAP.md", "BOARD.md"]) {
+      assert.equal(existsSync(join(studioOut, mirror)), false, `Auto-generated mirror should not exist by default: ${mirror}`);
     }
     // Clean new-project init must NOT seed sample techstack layers or ERD tables unless --with-samples is passed
     const cleanTs = JSON.parse(readFileSync(join(studioOut, "techstack.json"), "utf8"));
@@ -623,6 +626,7 @@ test("Dynamic Tech Stack topologies, real versions, techstack CLI, and Feature x
     ];
     writeFileSync(tasksPath, JSON.stringify(tData, null, 2) + "\n", "utf8");
     runStudio(srvDir, ["roadmap"]);
+    runStudio(srvDir, ["board", "--export-md"]);
     const roadmapMd = readFileSync(join(srvDir, ".studio", "ROADMAP.md"), "utf8");
     assert.ok(roadmapMd.includes("## Epic x Milestone Matrix"));
     assert.ok(roadmapMd.includes("| Feature A | 1/1 | 0/1 [Rev] | - |"));
@@ -729,7 +733,8 @@ test("7-chapter PRD audit, app-synced PRD versions, tracked revisions, and Stage
     const prdBoardJson = JSON.parse(/<script id="studio-data" type="application\/json">([\s\S]*?)<\/script>/.exec(readFileSync(join(testDir, ".studio", "board.html"), "utf8"))[1].replace(/<\\\//g, "</"));
     assert.equal(prdBoardJson.appVersion, "1.2.2");
     assert.equal(prdBoardJson.prdVersions.length, 9);
-    assert.equal(prdBoardJson.prdVersions[8].markdown, prdBoardJson.prdMarkdown);
+    assert.equal(prdBoardJson.prdVersions[8].markdown, undefined, "prd-versions.json must store metadata only (no duplicated markdown body)");
+    assert.ok(prdBoardJson.prdVersions[8].hash && prdBoardJson.prdVersions[8].chars > 0);
 
     // DESIGN.md scaffolding & anti-slop validation
     runStudio(testDir, ["design", "--init"]);
@@ -1365,6 +1370,8 @@ test("Industry-standard terminology (epic, story, subtask, adr, context), DoD te
       "--json",
     ]));
     assert.equal(adrAdd.adr.id, "ADR-002");
+    assert.equal(existsSync(join(dir, ".studio", "ADR.md")), false, "ADR.md mirror should be opt-in via board --export-md");
+    runStudio(dir, ["board", "--export-md"]);
     assert.ok(existsSync(join(dir, ".studio", "ADR.md")));
 
     // 3. Fresh-session Context Pack generation
@@ -1706,20 +1713,16 @@ test("v1.5.2 Stage 1 Planning overhaul: Phases 1A-1D docs alignment, DESIGN.md s
     const gateResolved = JSON.parse(runStudio(dir, ["gate", "--stage", "2a", "--strict", "--json"]));
     assert.equal(gateResolved.targetGate.ready, true);
 
-    // 5. Stage 1 Planning guide order & Prompt Guide alignment assertions (modular hub + phase files)
-    const stage1Hub = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
+    // 5. Stage 1 Planning guide order assertions (phase files directly linked from SKILL.md)
+    const skillDoc = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
     const stage1A = readFileSync(join(SKILL_DIR, "references", "stage-1a-discovery.md"), "utf8");
     const stage1B = readFileSync(join(SKILL_DIR, "references", "stage-1b-architecture.md"), "utf8");
     const stage1C = readFileSync(join(SKILL_DIR, "references", "stage-1c-design.md"), "utf8");
     const stage1D = readFileSync(join(SKILL_DIR, "references", "stage-1d-backlog.md"), "utf8");
-    assert.ok(stage1Hub.includes("Phase 1A") && stage1Hub.includes("Phase 1B") && stage1Hub.includes("Phase 1C") && stage1Hub.includes("Phase 1D"));
-    assert.ok(stage1A.includes("5 Mandatory Clusters") && stage1C.includes("4-Cluster Intensive Design Interview"));
+    assert.ok(skillDoc.includes("stage-1a-discovery.md") && skillDoc.includes("stage-1b-architecture.md") && skillDoc.includes("stage-1c-design.md") && skillDoc.includes("stage-1d-backlog.md"));
+    assert.ok(stage1A.includes("5 Mandatory Clusters") && stage1C.includes("4-Cluster Design Interview"));
     assert.ok(stage1B.includes("Auth & Validation"));
-    assert.ok(stage1D.includes("gate --stage 2a --strict"), "gate --stage 2a --strict must appear in Phase 1D after Phase 1C DESIGN.md creation");
-
-    const promptTpl = readFileSync(join(SKILL_DIR, "resources", "prompt-guide-template.md"), "utf8");
-    assert.equal(/write DESIGN\.md first/i.test(promptTpl), false, "Stage 2A prompt guide must not tell the agent to draft DESIGN.md from scratch");
-    assert.ok(promptTpl.includes("Stage 1 planning and DESIGN.md are approved"));
+    assert.ok(stage1D.includes("check --stage 1 --strict"), "check --stage 1 --strict must appear in Phase 1D after Phase 1C DESIGN.md creation");
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -1781,6 +1784,7 @@ test("v1.5.3 Phase 1B overhaul: strict ERD engine/empty/relation checks, FK auto
 
     const supersedeRes = JSON.parse(runStudio(dir, ["adr", "supersede", "--id", "ADR-001", "--by", "ADR-002", "--json"]));
     assert.equal(supersedeRes.status, "Superseded by ADR-002");
+    runStudio(dir, ["board", "--export-md"]);
     assert.ok(readFileSync(join(dir, ".studio", "ADR.md"), "utf8").includes("Superseded by ADR-002"));
 
     // 5. PRD-driven Tech Stack detection (zero package.json) + no MyQuran leak + per-stack board UI
@@ -1822,15 +1826,13 @@ test("v1.5.3 Phase 1B overhaul: strict ERD engine/empty/relation checks, FK auto
     const boardHtml = readFileSync(join(dir, ".studio", "board.html"), "utf8");
     assert.ok(boardHtml.includes("wf-stack-list") && boardHtml.includes("wf-stack-role"));
 
-    // 6. Phase 1B docs assert layer-by-layer consultation & Hosting options & Ch.6 before techstack --sync
+    // 6. Phase 1B docs assert layer-by-layer consultation, starter combos, hosting options & Ch.6 before techstack --sync
     const stage1BDoc = readFileSync(join(SKILL_DIR, "references", "stage-1b-architecture.md"), "utf8");
-    const presetsDoc = readFileSync(join(SKILL_DIR, "resources", "techstack-presets.md"), "utf8");
     assert.ok(stage1BDoc.includes("Architecture & Data Summary Confirmation"));
     assert.ok(stage1BDoc.includes("Homelab") && stage1BDoc.includes("VPS + Docker") && stage1BDoc.includes("Managed PaaS"));
     assert.ok(stage1BDoc.includes("2. **Sync PRD Chapter 6 First:**") && stage1BDoc.includes("3. **Per-Stack Architecture Map"));
     assert.ok(stage1BDoc.indexOf("2. **Sync PRD Chapter 6 First:**") < stage1BDoc.indexOf("3. **Per-Stack Architecture Map"));
-    assert.ok(presetsDoc.includes("Step-by-Step 7-Layer Interactive Consultation Guide"));
-    assert.equal(presetsDoc.includes("PRD Stage 1.3"), false);
+    assert.ok(stage1BDoc.includes("Starter Combo *(Only If Requested)*"));
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -1972,14 +1974,11 @@ test("Stage 1 comprehensive gaps fix: Non-Goals sub-block, --no-ui PRD Ch.5, OKL
 
     writeFileSync(join(dir, "DESIGN.md"), dualThemeDesign, "utf8");
 
-    // 4. Vibe Pack init respects GEMINI.md, checks placeholders, Context Pack carries DESIGN spec, and Gate 2A requires backlog quality + signoff
+    // 4. Vibe Pack init respects GEMINI.md without creating AGENTS.md or duplicate docs
     runStudio(dir, ["vibepack", "--init"]);
     assert.equal(existsSync(join(dir, "AGENTS.md")), false, "vibepack --init must NOT create AGENTS.md when GEMINI.md exists");
-    assert.ok(existsSync(join(dir, "docs", "feature-map.md")));
-    assert.ok(existsSync(join(dir, "docs", "prompt-guide.md")));
-    assert.throws(() => runStudio(dir, ["vibepack", "--check", "--strict"]), "Unfilled docs/feature-map.md must fail vibepack --check --strict");
-
-    writeFileSync(join(dir, "docs", "feature-map.md"), "# Feature Map — AuditStack\n- Evidence Vault -> evidence_files\n- External: None\n", "utf8");
+    assert.equal(existsSync(join(dir, "docs", "feature-map.md")), false);
+    assert.equal(existsSync(join(dir, "docs", "prompt-guide.md")), false);
     const vpReady = JSON.parse(runStudio(dir, ["vibepack", "--check", "--strict", "--json"]));
     assert.equal(vpReady.ready, true);
     assert.equal(vpReady.contractFile, "GEMINI.md");
@@ -2030,14 +2029,13 @@ test("Stage 1 comprehensive gaps fix: Non-Goals sub-block, --no-ui PRD Ch.5, OKL
     const stage1DDoc = readFileSync(join(SKILL_DIR, "references", "stage-1d-backlog.md"), "utf8");
     assert.ok(stage1ADoc.includes("English") && !stage1ADoc.includes("in the user's language"));
     assert.ok(stage1DDoc.includes("vibepack --init") && stage1DDoc.includes("signoff --stage 1"));
-    assert.ok(stage1CDoc.includes("local image or screenshot") && stage1CDoc.includes("public website URL"));
-    assert.ok(stage1CDoc.includes("Theme Mode (Optional)") && stage1CDoc.includes("Light + Dark + System"));
-    assert.ok(stage1CDoc.includes("design-consultation-guide.md") && stage1CDoc.includes("UI Component Library & Icon Set"));
+    assert.ok(stage1CDoc.includes("local image/screenshot") && stage1CDoc.includes("public website URL"));
+    assert.ok(stage1CDoc.includes("Theme Mode") && stage1CDoc.includes("Light + Dark + System"));
+    assert.ok(stage1CDoc.includes("UI Component Libraries & Icon Sets"));
     const designTplDoc = readFileSync(join(SKILL_DIR, "resources", "design-md-template.md"), "utf8");
     assert.ok(designTplDoc.includes("Theme Mode (Optional)") && designTplDoc.includes("never copied 1:1") && designTplDoc.includes("UI Library & Icon Set"));
-    const designConsultDoc = readFileSync(join(SKILL_DIR, "resources", "design-consultation-guide.md"), "utf8");
-    assert.ok(designConsultDoc.includes("Plain-Language Taste Dials") && designConsultDoc.includes("Warm Editorial Stone") && designConsultDoc.includes("Midnight Console"));
-    assert.ok(designConsultDoc.includes("shadcn/ui") && designConsultDoc.includes("Lucide") && designConsultDoc.includes("Phosphor") && designConsultDoc.includes("Tabler"));
+    assert.ok(stage1CDoc.includes("Plain-Language Taste Dials") && stage1CDoc.includes("Warm Editorial Stone") && stage1CDoc.includes("Midnight Console"));
+    assert.ok(stage1CDoc.includes("shadcn/ui") && stage1CDoc.includes("Lucide") && stage1CDoc.includes("Phosphor") && stage1CDoc.includes("Tabler"));
 
     // 6. board.html includes live theme preview specimen grid & dark mood starter passes strict contrast check
     runStudio(dir, ["board"]);
@@ -2307,31 +2305,27 @@ test("v2.0 Phase 3: Enterprise init profile, docs/specs/ validation, and board.h
     assert.ok(existsSync(join(studioDir, "scope.json")));
     assert.ok(existsSync(join(studioDir, "governance.json")));
     assert.ok(existsSync(join(studioDir, "handoff.json")));
-    assert.ok(existsSync(join(dir, "docs", "specs", "00-index.md")));
-    assert.ok(existsSync(join(dir, "docs", "specs", "01-brd.md")));
-    assert.ok(existsSync(join(dir, "docs", "specs", "08-drp.md")));
+    assert.ok(existsSync(join(dir, "docs", "specs", "01-requirements.md")));
+    assert.ok(existsSync(join(dir, "docs", "specs", "02-architecture-api.md")));
+    assert.ok(existsSync(join(dir, "docs", "specs", "03-ops-release.md")));
+    assert.equal(existsSync(join(dir, "docs", "specs", "00-index.md")), false);
 
     // Unfilled templates must fail specs --check --strict
     runStudioExpectFail(dir, ["specs", "--check", "--strict"]);
 
-    // Customize all 8 specs cleanly (including SAD & DRP required domain anchors)
+    // Customize all 3 canonical enterprise specs cleanly (including domain anchors)
     const specBodies = {
-      "01-brd.md": "# 01-brd.md — Enterprise FinTech\n\n## Overview\nVerified BRD goals with measurable ROI targets and executive ownership.\n",
-      "02-srs.md": "# 02-srs.md — Enterprise FinTech\n\n## Overview\nVerified SRS functional and non-functional targets with RBAC boundaries.\n",
-      "03-sad.md": "# 03-sad.md — Enterprise FinTech\n\n## Security & Architecture\nVerified STRIDE threat model, MFA enforcement, and 3-2-1-1-0 immutable backup architecture.\n",
-      "04-api-spec.md": "# 04-api-spec.md — Enterprise FinTech\n\n## API Contract\nVerified REST OpenAPI contract, RBAC matrix, and uniform error envelope.\n",
-      "05-test-plan.md": "# 05-test-plan.md — Enterprise FinTech\n\n## Test Plan\nVerified unit, integration, browser E2E, and security regression scope.\n",
-      "06-deployment-plan.md": "# 06-deployment-plan.md — Enterprise FinTech\n\n## Deployment Plan\nVerified CI/CD build, secret scanning, rollout, and zero-downtime rollback steps.\n",
-      "07-operations-runbook.md": "# 07-operations-runbook.md — Enterprise FinTech\n\n## Runbook\nVerified health probes, alert thresholds, and incident response playbooks.\n",
-      "08-drp.md": "# 08-drp.md — Enterprise FinTech\n\n## Recovery Objectives\nVerified RTO <= 1 hour, RPO <= 15 minutes, and separated immutable backup restore steps.\n",
+      "01-requirements.md": "# Requirements & Business Specification — Enterprise FinTech\n\n## Overview\nVerified BRD goals (BR-01) and SRS functional/non-functional targets (FR-01, NFR-01) with RBAC boundaries.\n",
+      "02-architecture-api.md": "# Architecture, Security & API Specification — Enterprise FinTech\n\n## Security & API\nVerified STRIDE threat model, MFA enforcement, 3-2-1-1-0 immutable backup architecture, OpenAPI contract, and uniform error envelope.\n",
+      "03-ops-release.md": "# Operations, Testing & Disaster Recovery — Enterprise FinTech\n\n## Ops & Continuity\nVerified test suite, CI/CD rollback, health alerts, RTO <= 1 hour, RPO <= 15 minutes, and separated immutable backup restore drill.\n",
     };
     for (const [f, body] of Object.entries(specBodies)) {
       writeFileSync(join(dir, "docs", "specs", f), body, "utf8");
     }
 
-    const specsRes = JSON.parse(runStudio(dir, ["specs", "--sync-index", "--check", "--strict", "--json"]));
+    const specsRes = JSON.parse(runStudio(dir, ["specs", "--check", "--strict", "--json"]));
     assert.equal(specsRes.ready, true);
-    assert.equal(specsRes.completedDocs, 8);
+    assert.equal(specsRes.completedDocs, 3);
 
     runStudio(dir, ["board"]);
     const html = readFileSync(join(studioDir, "board.html"), "utf8");
@@ -2347,7 +2341,7 @@ test("v2.0 Phase 3: Enterprise init profile, docs/specs/ validation, and board.h
     assert.ok(payload.scopeMd.includes("Scope Contract"));
     assert.ok(payload.governanceMd.includes("WL-01"));
     assert.ok(payload.handoffMd.includes("H-001"));
-    assert.equal(payload.enterpriseSpecs.docs.length, 9);
+    assert.equal(payload.enterpriseSpecs.docs.length, 3);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -2398,16 +2392,11 @@ test("v2.0.1: Fence/git-env/anchor audits, reviewer-owned RQ-01..RQ-06 enforceme
   try {
     runStudio(dir, ["init", "--name", "V201 Governance App", "--profile", "enterprise", "--no-ui"]);
 
-    // 1. Enterprise specs domain anchors (03-sad.md & 08-drp.md)
+    // 1. Enterprise specs domain anchors (02-architecture-api.md & 03-ops-release.md)
     const baseCleanDocs = {
-      "01-brd.md": "# BRD — V201 App\n\n## Goals\nClear business objectives, executive sponsor, budget constraints, and measurable ROI metrics verified.",
-      "02-srs.md": "# SRS — V201 App\n\n## Requirements\nDetailed functional rules, RBAC permissions, and non-functional p95 latency criteria verified.",
-      "03-sad.md": "# SAD — V201 App\n\n## Overview\nService boundaries, trust zones, and data isolation policies documented clearly without security anchor keywords yet.",
-      "04-api-spec.md": "# API Spec — V201 App\n\n## Endpoints\nJSON contract, bearer token rules, error envelope, and rate limiting matrix defined cleanly.",
-      "05-test-plan.md": "# Test Plan — V201 App\n\n## Coverage\nAutomated unit, integration, and regression verification suite with strict test-proof rules.",
-      "06-deployment-plan.md": "# Deploy Plan — V201 App\n\n## Rollout\nContainer deployment, CI/CD checks, secret scan, and staged rollback procedures.",
-      "07-operations-runbook.md": "# Runbook — V201 App\n\n## Monitoring\nHealth checks, alert escalation thresholds, key rotation, and log triage procedures.",
-      "08-drp.md": "# DRP — V201 App\n\n## Continuity\nOffsite encrypted database snapshots and restore verification drill without recovery objective metrics yet.",
+      "01-requirements.md": "# Requirements — V201 App\n\n## Goals & Rules\nClear business objectives, executive sponsor, budget constraints, FR/NFR rules, and RBAC permissions verified.",
+      "02-architecture-api.md": "# Architecture & API — V201 App\n\n## Overview\nService boundaries, trust zones, data isolation policies, and JSON API contract documented without security anchor keywords yet.",
+      "03-ops-release.md": "# Ops & Release — V201 App\n\n## Continuity\nAutomated test suite, container deployment, alerts, and offsite encrypted database snapshots without recovery objective metrics yet.",
     };
     for (const [file, content] of Object.entries(baseCleanDocs)) {
       writeFileSync(join(dir, "docs", "specs", file), `${content}\n`, "utf8");
@@ -2419,8 +2408,8 @@ test("v2.0.1: Fence/git-env/anchor audits, reviewer-owned RQ-01..RQ-06 enforceme
     assert.ok(anchorFail.errors.some((e) => e.includes("STRIDE") && e.includes("3-2-1-1-0") && e.includes("MFA")));
     assert.ok(anchorFail.errors.some((e) => e.includes("RTO") && e.includes("RPO")));
 
-    writeFileSync(join(dir, "docs", "specs", "03-sad.md"), "# SAD — V201 App\n\n## Security\nUses STRIDE threat model, MFA enforcement on admin sessions, and 3-2-1-1-0 immutable offsite backups.\n", "utf8");
-    writeFileSync(join(dir, "docs", "specs", "08-drp.md"), "# DRP — V201 App\n\n## Continuity\nRecovery target RTO <= 1 hour and RPO <= 15 minutes with verified zero-error restore drills.\n", "utf8");
+    writeFileSync(join(dir, "docs", "specs", "02-architecture-api.md"), "# Architecture & API — V201 App\n\n## Security\nUses STRIDE threat model, MFA enforcement on admin sessions, and 3-2-1-1-0 immutable offsite backups.\n", "utf8");
+    writeFileSync(join(dir, "docs", "specs", "03-ops-release.md"), "# Ops & Release — V201 App\n\n## Continuity\nRecovery target RTO <= 1 hour and RPO <= 15 minutes with verified zero-error restore drills.\n", "utf8");
     const anchorPass = JSON.parse(runStudio(dir, ["specs", "--check", "--strict", "--json"]));
     assert.equal(anchorPass.ready, true);
     assert.equal(anchorPass.missingAnchors.length, 0);
@@ -2479,15 +2468,16 @@ test("v2.0.1: Fence/git-env/anchor audits, reviewer-owned RQ-01..RQ-06 enforceme
     assert.equal(humanPass.summary.requirementsQuality.passed, 6);
     assert.equal(humanPass.summary.requirementsQuality.ready, true);
     assert.equal(humanPass.governance.requirementsQuality[0].reviewedBy, "Budi Santoso");
+    runStudio(dir, ["board", "--export-md"]);
     const govMd = readFileSync(join(dir, ".studio", "GOVERNANCE.md"), "utf8");
     assert.ok(govMd.includes("Owner: human-reviewer") && govMd.includes("Reviewer: Budi Santoso"));
 
-    // 5. Stage 1 Discovery compliance, web conversion, multi-harness fallback & quick-default shortcut
-    const stage1HubDoc = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
+    // 5. Stage 1 Discovery compliance & quick-default shortcut in SKILL.md
+    const skillCoreDoc = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
     const stage1DiscDoc = readFileSync(join(SKILL_DIR, "references", "stage-1a-discovery.md"), "utf8");
     assert.ok(!stage1DiscDoc.includes("in the user's language"));
     assert.ok(stage1DiscDoc.includes("UU PDP") && stage1DiscDoc.includes("GDPR") && stage1DiscDoc.includes("PCI-DSS"));
-    assert.ok(stage1HubDoc.includes("default untuk sisanya") && stage1HubDoc.includes("AskUserQuestion"));
+    assert.ok(skillCoreDoc.includes("default untuk sisanya"));
 
     // 6. Audit fix checks: 7 specialist roles help text, watch governance/specs coverage, and Antigravity plugin Supermemory detection
     const cliHelp = runStudio(dir, ["--help"]);

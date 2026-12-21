@@ -35,18 +35,18 @@ export const SECURITY_DESIGN_ITEMS = [
 ];
 
 export const SECURITY_DESIGN_SPEC_RULES = [
-  { id: "SD-01", fileName: "03-sad.md", patterns: [/\b(?:public|internal|confidential|restricted)\b/i, /classif/i] },
-  { id: "SD-02", fileName: "03-sad.md", patterns: [/\bSTRIDE\b/i] },
-  { id: "SD-03", fileName: "03-sad.md", patterns: [/\b(?:MFA|multi-factor|multi factor|2FA)\b/i, /\b(?:RBAC|auth|session)\b/i] },
-  { id: "SD-04", fileName: "03-sad.md", patterns: [/service\s+account|non-human|least[- ]privilege/i] },
-  { id: "SD-05", fileName: "03-sad.md", patterns: [/secret\s*(?:manager|management|rotation|scanning|strategy|store)/i] },
-  { id: "SD-06", fileName: "03-sad.md", patterns: [/\b3-2-1-1-0\b/i] },
-  { id: "SD-07", fileName: "08-drp.md", patterns: [/\bRTO\b/i, /\bRPO\b/i] },
+  { id: "SD-01", fileNames: ["02-architecture-api.md", "03-sad.md"], patterns: [/\b(?:public|internal|confidential|restricted)\b/i, /classif/i] },
+  { id: "SD-02", fileNames: ["02-architecture-api.md", "03-sad.md"], patterns: [/\bSTRIDE\b/i] },
+  { id: "SD-03", fileNames: ["02-architecture-api.md", "03-sad.md"], patterns: [/\b(?:MFA|multi-factor|multi factor|2FA)\b/i, /\b(?:RBAC|auth|session)\b/i] },
+  { id: "SD-04", fileNames: ["02-architecture-api.md", "03-sad.md"], patterns: [/service\s+account|non-human|least[- ]privilege/i] },
+  { id: "SD-05", fileNames: ["02-architecture-api.md", "03-sad.md"], patterns: [/secret\s*(?:manager|management|rotation|scanning|strategy|store)/i] },
+  { id: "SD-06", fileNames: ["02-architecture-api.md", "03-sad.md"], patterns: [/\b3-2-1-1-0\b/i] },
+  { id: "SD-07", fileNames: ["03-ops-release.md", "08-drp.md"], patterns: [/\bRTO\b/i, /\bRPO\b/i] },
 ];
 
 /**
- * Deterministically syncs SD-01..SD-07 from finalized docs/specs/03-sad.md and 08-drp.md.
- * Never touches human-reviewer-owned RQ-01..RQ-06.
+ * Deterministically syncs SD-01..SD-07 from finalized docs/specs/02-architecture-api.md & 03-ops-release.md
+ * (with automatic fallback to legacy 03-sad.md & 08-drp.md). Never touches human-reviewer-owned RQ-01..RQ-06.
  */
 export function syncSecurityDesignFromSpecs(paths, govData, options = {}) {
   const force = Boolean(options.force);
@@ -54,28 +54,31 @@ export function syncSecurityDesignFromSpecs(paths, govData, options = {}) {
   const skipped = [];
   const fileCache = new Map();
 
-  const inspectSpec = (fileName) => {
-    if (fileCache.has(fileName)) return fileCache.get(fileName);
-    const fullPath = paths?.specsDir ? join(paths.specsDir, fileName) : "";
-    if (!fullPath || !existsSync(fullPath)) {
-      const info = { ok: false, reason: `docs/specs/${fileName} missing` };
-      fileCache.set(fileName, info);
+  const inspectSpec = (fileNames) => {
+    const candidates = Array.isArray(fileNames) ? fileNames : [fileNames];
+    const cacheKey = candidates.join("|");
+    if (fileCache.has(cacheKey)) return fileCache.get(cacheKey);
+    const chosen = candidates.find((name) => paths?.specsDir && existsSync(join(paths.specsDir, name)));
+    if (!chosen) {
+      const info = { ok: false, fileName: candidates[0], reason: `docs/specs/${candidates[0]} missing` };
+      fileCache.set(cacheKey, info);
       return info;
     }
+    const fullPath = join(paths.specsDir, chosen);
     const content = readFileSync(fullPath, "utf8").replace(/^\uFEFF/, "");
     if (/\[Fill\s*:/i.test(content) || /\[NEEDS\s+CLARIFICATION/i.test(content)) {
-      const info = { ok: false, reason: `docs/specs/${fileName} still contains unfilled placeholders` };
-      fileCache.set(fileName, info);
+      const info = { ok: false, fileName: chosen, reason: `docs/specs/${chosen} still contains unfilled placeholders` };
+      fileCache.set(cacheKey, info);
       return info;
     }
     const isNa = /^\s*(?:status\s*:\s*)?N\/A\b/im.test(content);
     if (!isNa && content.trim().length < 80) {
-      const info = { ok: false, reason: `docs/specs/${fileName} is too short (< 80 chars)` };
-      fileCache.set(fileName, info);
+      const info = { ok: false, fileName: chosen, reason: `docs/specs/${chosen} is too short (< 80 chars)` };
+      fileCache.set(cacheKey, info);
       return info;
     }
-    const info = { ok: true, content, isNa };
-    fileCache.set(fileName, info);
+    const info = { ok: true, fileName: chosen, content, isNa };
+    fileCache.set(cacheKey, info);
     return info;
   };
 
@@ -83,22 +86,23 @@ export function syncSecurityDesignFromSpecs(paths, govData, options = {}) {
   for (const rule of SECURITY_DESIGN_SPEC_RULES) {
     const item = (govData.securityDesign || []).find((i) => i.id === rule.id);
     if (!item) continue;
+    const primaryFile = rule.fileNames[0];
     if (item.status === "pass" || item.status === "na" || (item.status === "fail" && !force)) {
-      skipped.push({ id: rule.id, file: rule.fileName, reason: `already ${item.status}` });
+      skipped.push({ id: rule.id, file: primaryFile, reason: `already ${item.status}` });
       continue;
     }
-    const spec = inspectSpec(rule.fileName);
+    const spec = inspectSpec(rule.fileNames);
     if (!spec.ok) {
-      skipped.push({ id: rule.id, file: rule.fileName, reason: spec.reason });
+      skipped.push({ id: rule.id, file: spec.fileName, reason: spec.reason });
       continue;
     }
     const matched = spec.isNa || rule.patterns.every((re) => re.test(spec.content));
     if (!matched) {
-      skipped.push({ id: rule.id, file: rule.fileName, reason: `missing required anchor in docs/specs/${rule.fileName}` });
+      skipped.push({ id: rule.id, file: spec.fileName, reason: `missing required anchor in docs/specs/${spec.fileName}` });
       continue;
     }
     item.status = "pass";
-    item.evidence = `Synced from docs/specs/${rule.fileName} (checklist --sync-from-specs)`;
+    item.evidence = `Synced from docs/specs/${spec.fileName} (checklist --sync-from-specs)`;
     item.updatedAt = ts;
     syncedIds.push(rule.id);
   }
@@ -276,7 +280,7 @@ export function renderGovernanceMarkdown(paths, govData) {
   lines.push(`> Auto-generated from \`${paths.dirName}/governance.json\` | Updated: ${govData.updatedAt || nowIso()}`);
   lines.push("");
   lines.push(...renderChecklistTable("1. Requirements Quality Review (Gate 2A — Reviewer-Owned)", govData.requirementsQuality || [], owners.requirementsQuality || "human-reviewer"));
-  lines.push(...renderChecklistTable("2. Security Design (SD-01..SD-07) — Stage 1B/2A Blueprint", govData.securityDesign, `${owners.securityDesign} · Canonical source: docs/specs/03-sad.md & 08-drp.md (supports checklist --sync-from-specs)`));
+  lines.push(...renderChecklistTable("2. Security Design (SD-01..SD-07) — Stage 1B/2A Blueprint", govData.securityDesign, `${owners.securityDesign} · Canonical source: docs/specs/02-architecture-api.md & 03-ops-release.md (supports checklist --sync-from-specs)`));
   lines.push(...renderChecklistTable("3. Web Launch Readiness (WL-01..WL-20)", govData.webLaunch, owners.webLaunch));
   lines.push(...renderChecklistTable("4. Pre-Deploy Security (SEC-01..SEC-05) — Stage 5/6 Staging & Release Readiness", govData.preDeploy, `${owners.preDeploy} · Before cutover`));
   lines.push(...renderChecklistTable("5. Post-Deploy Verification (PD-01..PD-05) — Stage 6B Live Production & 0-Error Restore Drill", govData.postDeploy, `${owners.postDeploy} · After cutover`));
@@ -296,7 +300,7 @@ export function renderGovernanceMarkdown(paths, govData) {
 }
 
 /**
- * Persists governance.json atomically and renders GOVERNANCE.md.
+ * Persists governance.json atomically (GOVERNANCE.md exported on demand via board --export-md).
  */
 export function saveGovernance(paths, govData) {
   const next = {
@@ -304,7 +308,6 @@ export function saveGovernance(paths, govData) {
     updatedAt: nowIso(),
   };
   writeFileAtomic(paths.governanceJson, JSON.stringify(next, null, 2) + "\n");
-  writeFileAtomic(paths.governanceMd, renderGovernanceMarkdown(paths, next));
   return next;
 }
 
@@ -500,7 +503,7 @@ export function cmdChecklist(paths, flags, helpers = {}) {
     `Pre-Deploy      : ${summary.preDeploy.passed + summary.preDeploy.na}/${summary.preDeploy.total} (${summary.preDeploy.ready ? "READY" : "WAIT"})`,
     `Post-Deploy     : ${summary.postDeploy.passed + summary.postDeploy.na}/${summary.postDeploy.total} (${summary.postDeploy.ready ? "READY" : "WAIT"})`,
     `Waivers         : ${summary.waiversCount}`,
-    `Markdown        : ${paths.dirName}/GOVERNANCE.md`,
+    `Store           : ${paths.dirName}/governance.json`,
   ];
   printVisualCard(changedIds.length > 0 ? "CHECKLIST UPDATED" : "GOVERNANCE CHECKLISTS", paths.dirName, lines);
 }

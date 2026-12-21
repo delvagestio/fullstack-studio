@@ -150,7 +150,7 @@ export function renderScopeMarkdown(paths, scopeData) {
 }
 
 /**
- * Persists scope.json atomically and renders SCOPE.md.
+ * Persists scope.json atomically (SCOPE.md exported on demand via board --export-md).
  */
 export function saveScope(paths, scopeData) {
   const next = {
@@ -159,7 +159,6 @@ export function saveScope(paths, scopeData) {
     updatedAt: nowIso(),
   };
   writeFileAtomic(paths.scopeJson, JSON.stringify(next, null, 2) + "\n");
-  writeFileAtomic(paths.scopeMd, renderScopeMarkdown(paths, next));
   return next;
 }
 
@@ -315,7 +314,7 @@ export function cmdScope(paths, subcmd, flags, helpers = {}) {
     `Allowed      : ${scopeData.allowedPaths.length ? scopeData.allowedPaths.join(", ") : "(any non-protected)"}`,
     `Forbidden    : ${scopeData.forbiddenActions.length} rule(s)`,
     `Change Reqs  : ${scopeData.changeRequests.length} (${scopeData.changeRequests.filter((c) => c.status === "approved").length} approved)`,
-    `Markdown     : ${paths.dirName}/SCOPE.md`,
+    `Store        : ${paths.dirName}/scope.json`,
   ]);
 }
 

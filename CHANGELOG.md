@@ -2,6 +2,16 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.9] - 2026-12-21
+
+### Consolidated & Cleaned Up (3-Layer Document Deduplication)
+- **Plugin Reference & Resource Consolidation:** Removed 12 redundant files (`stage-1-planning.md`, `cli-reference.md`, `techstack-presets.md`, `design-consultation-guide.md`, `hooks-template.json`, `feature-map-template.md`, `prompt-guide-template.md`, and the 5 small `stage-2..6` files). Added two focused guides (`stage-build.md` for Stages 2–4 and `stage-verify-release.md` for Stages 5–6), folded starter stack combos into `stage-1b-architecture.md`, folded taste/palette/library tables into `stage-1c-design.md`, and added the Knowledge Stores boundary table to `SKILL.md`.
+- **Single-Source `.studio/` (Zero Auto-Generated Markdown Mirrors):** Stopped auto-writing the 9 redundant `.md` mirror files (`BOARD.md`, `ROADMAP.md`, `ERD.md`, `LESSONS.md`, `ADR.md`, `SCOPE.md`, `GOVERNANCE.md`, `HANDOFF.md`, `REVIEWS.md`) on default commands. `board.html` renders all views directly from canonical JSON in memory; static Markdown mirrors remain opt-in via `node studio.mjs board --export-md` (or alias `export-md`).
+- **Metadata-Only `prd-versions.json` (`lib/prd.mjs`, `render-studio-ui.mjs`):** Stopped duplicating full `PRD.md` bodies on every edit. Revision entries now store `{ versionNumber, appVersion, label, createdAt, summary, source, hash, chars }` (capped at 30 entries) and automatically strip legacy `markdown` fields on the next dirty write.
+- **3-Document Enterprise Specs & Legacy Compatibility (`lib/specs.mjs`, `lib/governance.mjs`, `lib/traceability.mjs`):** Consolidated `00-index.md` + `01-brd.md`..`08-drp.md` into 3 canonical documents: `01-requirements.md` (BRD + SRS), `02-architecture-api.md` (SAD + API; `SD-01..SD-06`), and `03-ops-release.md` (Test + Deploy + Runbook + DRP; `SD-07`). Legacy 8-file workspaces remain readable, auditable, and syncable with `checklist --sync-from-specs`.
+- **Lean `vibepack` (`lib/vibepack.mjs`, `resources/agents-template.md`):** Removed `docs/feature-map.md` and `docs/prompt-guide.md`; `vibepack` now scaffolds and audits a single root AI contract (`AGENTS.md` or existing `GEMINI.md`).
+- **Professional GitHub `README.md` Overhaul:** Rewrote `README.md` from 32 KB down to ~10 KB with accurate v2.0.9 layouts, badges, and concise command tables.
+
 ## [2.0.8] - 2026-12-21
 
 ### Improved (C4 Architecture View & Foundation Band)

@@ -41,31 +41,9 @@ function parseAdrFile(fileName, content) {
 }
 
 /**
- * Loads ADR index and individual ADR records from `.studio/adr/*.md` and `.studio/ADR.md`.
+ * Renders the ADR index Markdown in memory from `.studio/adr/*.md` records.
  */
-export function loadAdrDocs(paths) {
-  const records = [];
-  if (paths?.adrDir && existsSync(paths.adrDir)) {
-    const entries = readdirSync(paths.adrDir, { withFileTypes: true })
-      .filter((d) => d.isFile() && d.name.toLowerCase().endsWith(".md"))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    for (const entry of entries) {
-      try {
-        const raw = readFileSync(join(paths.adrDir, entry.name), "utf8");
-        records.push(parseAdrFile(entry.name, raw));
-      } catch {}
-    }
-  }
-  let indexMarkdown = "";
-  if (paths?.adrMd && existsSync(paths.adrMd)) {
-    try {
-      indexMarkdown = readFileSync(paths.adrMd, "utf8").replace(/^\uFEFF/, "");
-    } catch {}
-  }
-  return { indexMarkdown, records };
-}
-
-function writeAdrIndex(paths, records) {
+export function renderAdrIndexMarkdown(paths, records) {
   const lines = [
     "# Architecture Decision Records (ADR)",
     "",
@@ -91,9 +69,27 @@ function writeAdrIndex(paths, records) {
       lines.push("");
     }
   }
-  const md = lines.join("\n");
-  writeFileAtomic(paths.adrMd, md);
-  return md;
+  return lines.join("\n");
+}
+
+/**
+ * Loads ADR records from `.studio/adr/*.md` and computes the index Markdown in memory.
+ */
+export function loadAdrDocs(paths) {
+  const records = [];
+  if (paths?.adrDir && existsSync(paths.adrDir)) {
+    const entries = readdirSync(paths.adrDir, { withFileTypes: true })
+      .filter((d) => d.isFile() && d.name.toLowerCase().endsWith(".md"))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      try {
+        const raw = readFileSync(join(paths.adrDir, entry.name), "utf8");
+        records.push(parseAdrFile(entry.name, raw));
+      } catch {}
+    }
+  }
+  const indexMarkdown = records.length > 0 ? renderAdrIndexMarkdown(paths, records) : "";
+  return { indexMarkdown, records };
 }
 
 /**
@@ -129,15 +125,14 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
       writeFileAtomic(join(paths.adrDir, "001-architecture-baseline.md"), baseline);
     }
     const updated = loadAdrDocs(paths).records;
-    writeAdrIndex(paths, updated);
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     if (flags.json) {
       console.log(JSON.stringify({ ok: true, count: updated.length, records: updated.map(({ content, ...rest }) => rest) }, null, 2));
       return;
     }
     printVisualCard("ADR INITIALIZED", `${updated.length} ADR record(s) in ${paths.dirName}/adr/`, [
-      `Index : ${paths.dirName}/ADR.md`,
-      `Next  : node studio.mjs adr add --title "Choose database" --decision "..."`,
+      `Directory : ${paths.dirName}/adr/`,
+      `Next      : node studio.mjs adr add --title "Choose database" --decision "..."`,
     ]);
     return;
   }
@@ -189,7 +184,6 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
     const filePath = join(paths.adrDir, fileName);
     writeFileAtomic(filePath, markdown);
     const updated = loadAdrDocs(paths).records;
-    writeAdrIndex(paths, updated);
     if (typeof helpers.onChanged === "function") helpers.onChanged();
 
     const created = updated.find((r) => r.file === fileName);
@@ -198,9 +192,9 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
       return;
     }
     printVisualCard("ADR RECORDED", `ADR-${padded}: ${title}`, [
-      `Status : ${status}`,
-      `File   : ${paths.dirName}/adr/${fileName}`,
-      `Index  : ${paths.dirName}/ADR.md`,
+      `Status    : ${status}`,
+      `File      : ${paths.dirName}/adr/${fileName}`,
+      `Directory : ${paths.dirName}/adr/`,
     ]);
     return;
   }
@@ -229,7 +223,6 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
       : `${match.content.trimEnd()}\n\n- **Status:** ${nextStatus}\n`;
     writeFileAtomic(join(paths.adrDir, match.file), nextContent);
     const updated = loadAdrDocs(paths).records;
-    writeAdrIndex(paths, updated);
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     const updatedRec = updated.find((r) => r.file === match.file);
     if (flags.json) {
@@ -237,9 +230,9 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
       return;
     }
     printVisualCard("ADR SUPERSEDED", `${match.id}: ${match.title}`, [
-      `Status : ${nextStatus}`,
-      `File   : ${paths.dirName}/adr/${match.file}`,
-      `Index  : ${paths.dirName}/ADR.md`,
+      `Status    : ${nextStatus}`,
+      `File      : ${paths.dirName}/adr/${match.file}`,
+      `Directory : ${paths.dirName}/adr/`,
     ]);
     return;
   }
@@ -248,12 +241,12 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
     failExit(`Unknown adr subcommand '${subcmd}'. Use --init, add, supersede, or list.`);
   }
 
-  const indexMd = writeAdrIndex(paths, existing);
+  const indexMd = existing.length > 0 ? renderAdrIndexMarkdown(paths, existing) : "";
   if (flags.json) {
     console.log(JSON.stringify({ count: existing.length, indexMarkdown: indexMd, records: existing.map(({ content, ...rest }) => rest) }, null, 2));
     return;
   }
-  printVisualCard("ARCHITECTURE DECISIONS", `${existing.length} ADR(s) in ${paths.dirName}/ADR.md`, [
+  printVisualCard("ARCHITECTURE DECISIONS", `${existing.length} ADR(s) in ${paths.dirName}/adr/`, [
     ...(existing.length === 0
       ? ["No ADRs recorded yet. Run: node studio.mjs adr --init"]
       : existing.map((r) => `${r.id} [${r.status}] ${r.title} (${r.file})`)),

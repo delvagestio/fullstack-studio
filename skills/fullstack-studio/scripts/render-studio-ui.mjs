@@ -3871,7 +3871,12 @@ ${renderStudioStyles()}
           ? (versions.find((v) => Number(v.versionNumber) === Number(selectedPrdVersionNumber)) || latestVer)
           : latestVer;
         const isViewingLatest = !activeVer || !latestVer || Number(activeVer.versionNumber) === Number(latestVer.versionNumber);
-        const activePrdMd = activeVer ? String(activeVer.markdown || "") : String(DATA.prdMarkdown || "");
+        const activeVerHasBody = Boolean(activeVer && typeof activeVer.markdown === "string" && activeVer.markdown.length > 0);
+        const activePrdMd = isViewingLatest
+          ? String(DATA.prdMarkdown || (activeVerHasBody ? activeVer.markdown : "") || "")
+          : (activeVerHasBody
+              ? String(activeVer.markdown)
+              : "");
 
         const formatVerDate = (iso) => {
           if (!iso) return "";
@@ -4008,6 +4013,14 @@ ${renderStudioStyles()}
         const emptySearchHtml = q && !sectionsHtml
           ? '<article class="doc-box"><p>No PRD chapters match &ldquo;' + esc(q) + '&rdquo;.</p></article>'
           : '';
+        const metaOnlyHtml = (!isViewingLatest && !activeVerHasBody && activeVer)
+          ? '<article class="doc-box"><strong>Historical Metadata Snapshot</strong><p style="margin:6px 0 0;color:var(--muted);">' +
+              esc(labelByNum.get(Number(activeVer.versionNumber)) || ("Version " + (activeVer.appVersion || DATA.appVersion || "1.0.0"))) +
+              ' · hash <code>' + esc(activeVer.hash || "-") + '</code>' +
+              (typeof activeVer.chars === "number" ? ' · ' + esc(activeVer.chars) + ' chars' : '') +
+              '. Full historical diffs are preserved in Git (<code>git log -p .studio/PRD.md</code>).</p>' +
+              '<button type="button" class="btn-sm primary" id="jumpLatestPrdBodyBtn" style="margin-top:8px;">Back to Latest</button></article>'
+          : '';
 
         const revs = Array.isArray(DATA.prdRevisions) ? DATA.prdRevisions : [];
         const revHtml = revs.length
@@ -4017,7 +4030,14 @@ ${renderStudioStyles()}
               '</ul></details>'
           : '';
 
-        bodyEl.innerHTML = versionBarHtml + searchBarHtml + '<div class="prd-layout">' + tocHtml + '<div class="prd-content">' + introHtml + sectionsHtml + emptySearchHtml + revHtml + '</div></div>';
+        bodyEl.innerHTML = versionBarHtml + searchBarHtml + '<div class="prd-layout">' + tocHtml + '<div class="prd-content">' + metaOnlyHtml + introHtml + sectionsHtml + emptySearchHtml + revHtml + '</div></div>';
+        const jumpBodyBtn = document.getElementById("jumpLatestPrdBodyBtn");
+        if (jumpBodyBtn) {
+          jumpBodyBtn.addEventListener("click", () => {
+            selectedPrdVersionNumber = null;
+            renderDocView("prd");
+          });
+        }
 
         const prdVerSelect = document.getElementById("prdVersionSelect");
         if (prdVerSelect) {

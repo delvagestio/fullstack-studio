@@ -7,7 +7,7 @@ After the Discovery Brief and core PRD Chapters 1–4 & 7 are confirmed, run a t
 
 ## 1B.1 Comprehensive Layer-by-Layer Tech Stack & Hosting Consultation
 
-**Never pitch a single pre-bundled end-to-end preset package up front** as a take-it-or-leave-it bundle (only inspect the optional Quick-Reference Combinations table in [resources/techstack-presets.md](../resources/techstack-presets.md) if the user explicitly asks for a fast starter combo). Instead, guide the user **one layer at a time** using `ask_question` or numbered choices (**2–4 tailored options per layer**), explaining in plain language **what each option does, why it fits their project, pros/cons, learning/maintenance curve, and compatibility with earlier choices**:
+**Never pitch a single pre-bundled end-to-end preset package up front** as a take-it-or-leave-it bundle (use the compact Optional Starter Combinations table below only if the user explicitly asks for a fast starter combo). Instead, guide the user **one layer at a time** using `ask_question` or numbered choices (**2–4 tailored options per layer**), explaining in plain language **what each option does, why it fits their project, pros/cons, learning/maintenance curve, and compatibility with earlier choices**:
 
 1. **Step 1 — Frontend (Client UI Layer):**
    Present 2–4 fitting UI frameworks (`Next.js`, `Vite + React`, `Vue / Nuxt`, `SvelteKit`, `Astro`, `Flutter`, `React Native Expo`, or `Chrome Extension MV3`, or skip cleanly when `--no-ui`), explaining SSR/SEO vs. SPA vs. native client behavior, pros/cons, and why one option is recommended. Let the user choose.
@@ -27,14 +27,16 @@ After the Discovery Brief and core PRD Chapters 1–4 & 7 are confirmed, run a t
 | **SQLite / LibSQL** | Local-first tools, personal dashboards, browser extensions, low-write MVPs. | Embedded single-file with Drizzle/Better-SQLite3, LibSQL, or Turso edge replicas. | Zero DB server overhead; avoid for heavy concurrent multi-server writes. |
 | **NoSQL (MongoDB / Firestore)** | Unstructured logs, ephemeral chat rooms, variable document shapes. | Rapid prototyping with Mongoose/Firebase SDKs when schemas stay fluid. | Avoid for accounting, stock, or order ledgers where orphan rows cause bugs. |
 
-6. **Step 6 — Testing & Hosting / Deployment Target (Layer 7):**
-   Explicitly ask where the user wants to host and deploy the app, presenting concrete options with plain explanations (cost, control, scaling, maintenance, and compatibility with Steps 1–5):
-   - **VPS + Docker (Coolify / Dokploy / Nginx / Caddy):** Full control, predictable monthly cost, great for running app + PostgreSQL + Redis together in containers.
-   - **Homelab / Local Server (Proxmox / Mini PC / Raspberry Pi + Docker + Cloudflare Tunnel or Tailscale):** Zero recurring cloud rent, ideal for private/internal tools or self-hosters; requires stable home power/network and safe tunnel exposure.
-   - **Managed PaaS / Serverless (Vercel, Cloudflare Pages/Workers, Railway, Fly.io, Render):** Minimal server maintenance and fast Git-push deploys; watch serverless cold starts, connection pooling, or usage billing at scale.
-   - **Shared Hosting / cPanel:** Economical for Laravel/PHP or static builds; limited for persistent WebSockets or custom Rust/Go binaries.
-   - **App Store / Play Store / Chrome Web Store / Local Desktop:** Direct store or signed installer distribution when targeting mobile (`Flutter`/`Expo`) or browser extensions (`MV3`).
-   Also confirm stack-aligned test suites (`Vitest`/`Pytest`/`Go Test`/`Cargo Test` + `Playwright`/`agent-browser` + optional `k6`).
+6. **Step 6 — Testing & Hosting Target (Layer 7):**
+   Ask where to host and deploy with cost/control/maintenance trade-offs: **VPS + Docker** (Coolify/Dokploy/Caddy — full control, predictable cost), **Homelab + Docker** (Proxmox/Mini PC + Cloudflare Tunnel/Tailscale — zero cloud rent for internal tools), **Managed PaaS / Serverless** (Vercel, Cloudflare, Railway, Fly.io, Render — minimal ops, watch cold starts/pooling), **Shared Hosting / cPanel** (economical for PHP/static), or **App/Web Stores / Local Desktop** (`Flutter`/`Expo`/`MV3`). Confirm test suites (`Vitest`/`Pytest`/`Go Test`/`Cargo Test` + `Playwright`/`agent-browser` + optional `k6`).
+
+| Starter Combo *(Only If Requested)* | Frontend + API | Backend + Auth | Database + Host |
+| --- | --- | --- | --- |
+| **TypeScript SaaS** | Next.js / React + REST/tRPC | Node/Hono + HttpOnly Session | PostgreSQL + Drizzle (Vercel / VPS Docker) |
+| **Fast Internal Ops** | React + Vite + GraphQL/REST | Rust Axum or Go Gin + Argon2id | MariaDB/PostgreSQL (Homelab + Cloudflare Tunnel) |
+| **Classic Backoffice** | Blade / Inertia + Tailwind | Laravel PHP + Sanctum | MySQL / MariaDB (VPS / cPanel) |
+| **Data / AI Service** | React / Next.js + OpenAPI | Python FastAPI + Pydantic | PostgreSQL + pgvector (VPS Docker / Fly.io) |
+| **Local-First / MVP** | Vite + React / Extension MV3 | Embedded / Local API | SQLite / LibSQL (Local / Cloudflare Pages) |
 
 ## 1B.2 Architecture & Data Summary Confirmation (Mandatory Checkpoint)
 
@@ -58,7 +60,7 @@ When revising an earlier architectural decision, record the new ADR and supersed
 
 Execute these 3 steps **in exact order** so PRD Chapter 6 populates `techstack --sync` cleanly on New Projects:
 
-1. **Commented ERD (`.studio/erd.json` -> `.studio/ERD.md`):**
+1. **Commented ERD (`.studio/erd.json` -> rendered in `board.html`):**
    Set the agreed engine via `node $STUDIO erd set-engine --engine "<Engine>" --reason "<Reason>" --compact` (for database-free apps, pass `--engine "None" --reason "..."`). Define tables, columns (`pk`/`fk`/`unique`), and relations (`1:1`/`1:N`/`M:N`) using `erd add-table` / `erd add-relation` following [resources/erd-schema.json](../resources/erd-schema.json). **A plain-language `comment` is required on every table, column, and relation** (`erd add-relation` mirrors `fk` onto child columns automatically). Verify with `node $STUDIO erd --check --strict --compact`.
 2. **Sync PRD Chapter 6 First:**
    Run `node $STUDIO prd --revise 6 --compact` **before** running `techstack --sync`, recording the finalized 7-layer stack, hosting target, Core API & RBAC Matrix, main data entities, auth guardrails, and measurable **Non-Functional Requirements (NFRs)** in `.studio/PRD.md`.

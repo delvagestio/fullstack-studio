@@ -78,34 +78,28 @@ test("v2.0.6 Single-source Enterprise Specs and lean Vibe Pack templates", () =>
   try {
     runStudio(dir, ["init", "--name", "LeanSpecApp", "--profile", "enterprise", "--no-ui", "--compact"]);
 
-    const indexMd = readFileSync(join(dir, "docs", "specs", "00-index.md"), "utf8");
-    const brdMd = readFileSync(join(dir, "docs", "specs", "01-brd.md"), "utf8");
-    const srsMd = readFileSync(join(dir, "docs", "specs", "02-srs.md"), "utf8");
-    const sadMd = readFileSync(join(dir, "docs", "specs", "03-sad.md"), "utf8");
+    const reqMd = readFileSync(join(dir, "docs", "specs", "01-requirements.md"), "utf8");
+    const archMd = readFileSync(join(dir, "docs", "specs", "02-architecture-api.md"), "utf8");
+    const opsMd = readFileSync(join(dir, "docs", "specs", "03-ops-release.md"), "utf8");
 
-    assert.ok(indexMd.includes("Single-Source Ownership Matrix"));
-    assert.ok(brdMd.includes(".studio/PRD.md"));
-    assert.ok(srsMd.includes(".studio/PRD.md"));
-    assert.ok(sadMd.includes("checklist --sync-from-specs"));
+    assert.equal(existsSync(join(dir, "docs", "specs", "00-index.md")), false);
+    assert.ok(reqMd.includes(".studio/PRD.md"));
+    assert.ok(archMd.includes("checklist --sync-from-specs"));
+    assert.ok(opsMd.includes("RTO") && opsMd.includes("RPO"));
 
     runStudio(dir, ["vibepack", "--init", "--compact"]);
-    const fmMd = readFileSync(join(dir, "docs", "feature-map.md"), "utf8");
-    const pgMd = readFileSync(join(dir, "docs", "prompt-guide.md"), "utf8");
-    assert.equal(fmMd.includes("### A. Feature Modules"), false);
-    assert.equal(fmMd.includes("### B. Data Entities"), false);
-    assert.ok(fmMd.includes("## 1. Main Application Flow (Mermaid)"));
-    assert.ok(fmMd.includes("## 2. External Integrations & Secrets"));
-    assert.ok(pgMd.includes("Stage 1 planning and DESIGN.md are approved"));
-    assert.equal(/write DESIGN\.md first/i.test(pgMd), false);
+    assert.ok(existsSync(join(dir, "AGENTS.md")));
+    assert.equal(existsSync(join(dir, "docs", "feature-map.md")), false);
+    assert.equal(existsSync(join(dir, "docs", "prompt-guide.md")), false);
 
-    // Unfilled lean templates must still fail strict check
+    // Unfilled AGENTS.md template must still fail strict check
     let failed = false;
     try {
       runStudio(dir, ["vibepack", "--check", "--strict", "--compact"]);
     } catch {
       failed = true;
     }
-    assert.equal(failed, true, "Unfilled lean Vibe Pack templates must fail vibepack --check --strict");
+    assert.equal(failed, true, "Unfilled lean Vibe Pack contract must fail vibepack --check --strict");
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -122,11 +116,11 @@ test("v2.0.6 checklist --sync-from-specs populates SD-01..SD-07 without auto-app
     assert.equal(skipRes.summary.securityDesign.passed, 0);
     assert.equal(skipRes.summary.requirementsQuality.passed, 0);
 
-    // Fill 03-sad.md and 08-drp.md with all required anchors and zero placeholders
+    // Fill 02-architecture-api.md and 03-ops-release.md with all required anchors and zero placeholders
     writeFileSync(
-      join(dir, "docs", "specs", "03-sad.md"),
+      join(dir, "docs", "specs", "02-architecture-api.md"),
       [
-        "# Software Architecture Document (SAD) — SyncGovApp",
+        "# Architecture, Security & API — SyncGovApp",
         "## Data Classification",
         "All stored records are classified as public, internal, confidential, or restricted.",
         "## STRIDE Threat Model",
@@ -141,9 +135,9 @@ test("v2.0.6 checklist --sync-from-specs populates SD-01..SD-07 without auto-app
       "utf8",
     );
     writeFileSync(
-      join(dir, "docs", "specs", "08-drp.md"),
+      join(dir, "docs", "specs", "03-ops-release.md"),
       [
-        "# Disaster Recovery Plan (DRP) — SyncGovApp",
+        "# Operations & DRP — SyncGovApp",
         "## Recovery Objectives",
         "Target RTO <= 1 hour and RPO <= 15 minutes with quarterly zero-error restore drills verified live.",
       ].join("\n") + "\n",
@@ -154,7 +148,9 @@ test("v2.0.6 checklist --sync-from-specs populates SD-01..SD-07 without auto-app
     assert.deepEqual(synced.syncReport.syncedIds, ["SD-01", "SD-02", "SD-03", "SD-04", "SD-05", "SD-06", "SD-07"]);
     assert.equal(synced.summary.securityDesign.ready, true);
     assert.equal(synced.summary.requirementsQuality.passed, 0, "RQ-01..RQ-06 must NEVER be auto-approved from specs");
+    assert.equal(existsSync(join(dir, ".studio", "GOVERNANCE.md")), false, "GOVERNANCE.md mirror is opt-in via board --export-md");
 
+    runStudio(dir, ["board", "--export-md"]);
     const govMd = readFileSync(join(dir, ".studio", "GOVERNANCE.md"), "utf8");
     assert.ok(govMd.includes("Stage 1B/2A Blueprint"));
     assert.ok(govMd.includes("Stage 5/6 Staging & Release Readiness"));
@@ -193,16 +189,18 @@ test("v2.0.6 Unified check CLI, grouped --help, compatibility aliases, and knowl
     assert.ok(helpText.includes("Dashboard & Utilities:"));
     assert.ok(helpText.includes("Compatibility aliases: feature (epic), task (subtask), trace (audit --traceability), stop (watch --stop)"));
 
-    // Handoff markdown includes ownership boundary note
+    // Handoff JSON is saved without auto-writing HANDOFF.md unless exported
     runStudio(dir, ["handoff", "add", "--summary", "Completed core setup", "--next", "Implement endpoints", "--compact"]);
+    assert.equal(existsSync(join(dir, ".studio", "HANDOFF.md")), false);
+    runStudio(dir, ["board", "--export-md"]);
     const handoffMd = readFileSync(join(dir, ".studio", "HANDOFF.md"), "utf8");
     assert.ok(handoffMd.includes("Cross-session baton pass only"));
 
-    // Knowledge store ownership table & token budgets preserved
-    const cliRef = readFileSync(join(SKILL_DIR, "references", "cli-reference.md"), "utf8");
-    assert.ok(cliRef.includes("## Studio Knowledge Stores (Single-Source Boundaries)"));
+    // Knowledge store ownership table & token budgets live in SKILL.md
+    const skillDoc = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
+    assert.ok(skillDoc.includes("## Studio Knowledge Stores (Single-Source Boundaries)"));
     assert.ok(readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8").length <= 1400);
-    assert.ok(readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8").length <= 9500);
+    assert.ok(skillDoc.length <= 5800);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

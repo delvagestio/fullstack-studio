@@ -29,23 +29,23 @@ test("v2.0.7 Tightened token budgets, broken link fix, and template hygiene", ()
   const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
   const cursorRule = readFileSync(join(REPO_ROOT, "cursor-rules", "fullstack-studio.mdc"), "utf8");
   const skillText = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
-  const presetsText = readFileSync(join(SKILL_DIR, "resources", "techstack-presets.md"), "utf8");
-  const stage1Hub = readFileSync(join(SKILL_DIR, "references", "stage-1-planning.md"), "utf8");
   const stage1C = readFileSync(join(SKILL_DIR, "references", "stage-1c-design.md"), "utf8");
-  const stage3 = readFileSync(join(SKILL_DIR, "references", "stage-3-backend.md"), "utf8");
-  const stage5 = readFileSync(join(SKILL_DIR, "references", "stage-5-testing.md"), "utf8");
+  const stageBuild = readFileSync(join(SKILL_DIR, "references", "stage-build.md"), "utf8");
+  const stageVerify = readFileSync(join(SKILL_DIR, "references", "stage-verify-release.md"), "utf8");
   const agentsTpl = readFileSync(join(SKILL_DIR, "resources", "agents-template.md"), "utf8");
+  const readmeText = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
 
   assert.ok(rulesText.length <= 1400, `rules/AGENTS.md too large (${rulesText.length} > 1400)`);
   assert.ok(cursorRule.length <= 1500, `cursor-rules/fullstack-studio.mdc too large (${cursorRule.length} > 1500)`);
-  assert.ok(skillText.length <= 7200, `SKILL.md too large (${skillText.length} > 7200)`);
-  assert.ok(presetsText.length <= 5000, `techstack-presets.md too large (${presetsText.length} > 5000)`);
-  assert.ok(stage1C.length <= 4200, `stage-1c-design.md too large (${stage1C.length} > 4200)`);
-  assert.ok(stage1Hub.length <= 1900, `stage-1-planning.md too large (${stage1Hub.length} > 1900)`);
+  assert.ok(skillText.length <= 5800, `SKILL.md too large (${skillText.length} > 5800)`);
+  assert.ok(stage1C.length <= 6800, `stage-1c-design.md too large (${stage1C.length} > 6800)`);
+  assert.ok(stageBuild.length <= 6000, `stage-build.md too large (${stageBuild.length} > 6000)`);
+  assert.ok(stageVerify.length <= 5500, `stage-verify-release.md too large (${stageVerify.length} > 5500)`);
+  assert.ok(readmeText.length <= 16000, `README.md too large (${readmeText.length} > 16000)`);
 
-  assert.ok(stage3.includes("#bounded-failed-task-recovery--ai-self-learning"));
-  assert.ok(stage5.includes("## Bounded Failed-Task Recovery & AI Self-Learning"));
-  assert.equal(agentsTpl.includes("data entities"), false, "agents-template.md must not claim feature-map.md stores data entities");
+  assert.ok(stageBuild.includes("#bounded-failed-task-recovery--ai-self-learning"));
+  assert.ok(stageVerify.includes("## Bounded Failed-Task Recovery & AI Self-Learning"));
+  assert.equal(agentsTpl.includes("feature-map.md"), false, "agents-template.md must not reference deleted feature-map.md");
 });
 
 test("v2.0.7 auto-watch-hook avoids duplicate verbose messages on Claude/Codex", () => {

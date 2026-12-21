@@ -195,20 +195,28 @@ export function readPrdVersions(paths) {
 }
 
 /**
- * Records initial and subsequent PRD snapshots in .studio/prd-versions.json whenever PRD content
- * changes or the application version advances.
+ * Records metadata-only PRD revision entries in .studio/prd-versions.json whenever PRD content
+ * changes or the application version advances (capped at 30 entries; full diffs live in Git).
  */
 export function syncPrdVersions(paths, prdMarkdown, options = {}) {
   const normalized = String(prdMarkdown || "").replace(/^\uFEFF/, "");
   const appVersion = cleanSemver(options.appVersion) || detectAppVersion(paths, options.tasksData || null);
   const store = readPrdVersions(paths);
-  const versions = [...store.versions];
+  let dirty = false;
+  const versions = store.versions.map((entry) => {
+    if (entry && Object.prototype.hasOwnProperty.call(entry, "markdown")) {
+      dirty = true;
+      const { markdown, ...meta } = entry;
+      return { ...meta, chars: typeof meta.chars === "number" ? meta.chars : String(markdown || "").length };
+    }
+    return { ...entry };
+  });
   if (!normalized.trim()) {
     return { appVersion, versions };
   }
 
   const hash = hashPrdMarkdown(normalized);
-  let dirty = false;
+  const chars = normalized.length;
 
   if (versions.length === 0) {
     versions.push({
@@ -219,7 +227,7 @@ export function syncPrdVersions(paths, prdMarkdown, options = {}) {
       summary: options.note || "Initial PRD",
       source: options.source || "init",
       hash,
-      markdown: normalized,
+      chars,
     });
     dirty = true;
   } else {
@@ -234,23 +242,32 @@ export function syncPrdVersions(paths, prdMarkdown, options = {}) {
         summary: options.note || "PRD updated",
         source: options.source || "edit",
         hash,
-        markdown: normalized,
+        chars,
       });
       dirty = true;
-    } else if (latest.appVersion !== appVersion || latest.label !== `Version ${appVersion}`) {
-      latest.appVersion = appVersion;
-      latest.label = `Version ${appVersion}`;
-      dirty = true;
+    } else {
+      if (latest.appVersion !== appVersion || latest.label !== `Version ${appVersion}`) {
+        latest.appVersion = appVersion;
+        latest.label = `Version ${appVersion}`;
+        dirty = true;
+      }
+      if (typeof latest.chars !== "number") {
+        latest.chars = chars;
+        dirty = true;
+      }
     }
   }
+
+  const trimmed = versions.length > 30 ? versions.slice(-30) : versions;
+  if (trimmed.length !== versions.length) dirty = true;
 
   if (dirty && existsSync(paths.dir)) {
     writeFileAtomic(
       paths.prdVersions,
-      JSON.stringify({ schemaVersion: 1, updatedAt: nowIso(), versions }, null, 2) + "\n",
+      JSON.stringify({ schemaVersion: 1, updatedAt: nowIso(), versions: trimmed }, null, 2) + "\n",
     );
   }
-  return { appVersion, versions };
+  return { appVersion, versions: trimmed };
 }
 
 export function slugify(text) {

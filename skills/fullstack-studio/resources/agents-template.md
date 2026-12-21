@@ -1,45 +1,29 @@
 # AGENTS.md — <Project Name>
 
-> A concise contract for AI coding agents. Read the documents in the *On-Demand Index* **only** when they are relevant to the active task, to save tokens.
+> Project contract for AI coding agents working in this repository. Keep instructions concrete and concise. If this repo already locks `GEMINI.md`, do not create `AGENTS.md` or `CLAUDE.md`.
 
-## 1. Project Summary & Tech Stack
-- **Application:** <1-sentence purpose of the application>
-- **Frontend:** <e.g. React + Vite / Next.js / SvelteKit / Flutter>
-- **Backend & API:** <e.g. Express / Hono / Laravel / Fastify>
-- **Database & ORM:** <e.g. PostgreSQL + Drizzle / SQLite>
-- **Testing & Deploy:** <e.g. Vitest + agent-browser / VPS Docker>
+## Tech Stack
+- **Frontend:** <e.g. React 19 + Vite + Tailwind CSS>
+- **Backend / API:** <e.g. Node/Hono REST API>
+- **Database:** <e.g. PostgreSQL + Drizzle ORM>
+- **Testing:** <e.g. Vitest + Playwright>
 
-## 2. Build, Test & Lint Commands
-```bash
-# Install dependencies
-<npm install>
+## Commands
+- Install: `<npm install>`
+- Dev: `<npm run dev>`
+- Typecheck / Lint: `<npm run check>`
+- Test: `<npm test>`
+- Build: `<npm run build>`
 
-# Run dev mode
-<npm run dev>
+## Canonical Sources of Truth (Single Source)
+- Product & Flows: `.studio/PRD.md`
+- Database Schema: `.studio/erd.json`
+- Stack Topology: `.studio/techstack.json`
+- Tasks & Board: `.studio/tasks.json` -> `.studio/board.html` (export static `.md` via `board --export-md`)
+- Decisions: `.studio/adr/*.md`
+- Enterprise Specs (if enabled): `docs/specs/01-requirements.md`, `02-architecture-api.md`, `03-ops-release.md`
 
-# Run type check / lint / test / build before marking a task done
-<npm run typecheck>
-<npm run lint>
-<npm run test>
-<npm run build>
-```
-
-## 3. Architecture Conventions
-- Keep UI code, API integration services, business logic/services, and database access separate.
-- Follow existing naming patterns and folder structure before introducing new ones.
-- Make the smallest possible change that fits the scope of the active task.
-
-## 4. Guardrails ("Do Not Do This")
-- Never hardcode API keys, passwords, or any secret (always use `.env` + `.env.example`).
-- Never change the tech stack, core libraries, or folder structure without user permission.
-- Never work on features outside `.studio/PRD.md` (respect the **Non-Goals** section).
-- Never mark a task as done before running the verification commands in section 2.
-
-## 5. On-Demand Knowledge Index
-Read the following files **only when needed** by the task you are working on:
-- `.studio/PRD.md` — Full specification (read it token-efficiently with `node $STUDIO prd --outline`, then `--section <n>`).
-- `.studio/wiki/` — Codebase summary and application flows (for existing projects).
-- `DESIGN.md` — Visual source of truth for Stitch MCP and the UI.
-- `docs/feature-map.md` — Mermaid application flow diagram and external integrations.
-- `docs/prompt-guide.md` — Step-by-step prompt guide for users.
-- `.studio/BOARD.md` & `.studio/board.html` — Current task progress status.
+## Core Guardrails
+- Follow active `.studio/tasks.json` subtasks (`start` -> verify -> `complete`) and respect `.studio/scope.json` read-only paths.
+- Never hardcode secrets, commit `.env*`, or alter live auth/account schemas without explicit user approval.
+- Work in small vertical slices, reuse existing patterns, and run verification checks before reporting done.

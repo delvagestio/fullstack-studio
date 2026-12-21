@@ -297,7 +297,6 @@ function saveReviews(paths, reviewsData) {
     items: Array.isArray(reviewsData?.items) ? reviewsData.items : [],
   };
   writeFileAtomic(paths.reviewsJson, JSON.stringify(next, null, 2) + "\n");
-  writeFileAtomic(paths.reviewsMd, renderReviewsMarkdown(paths, next));
   return next;
 }
 
