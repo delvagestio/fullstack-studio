@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/delvagestio/fullstack-studio/main/assets/banner.svg" alt="Fullstack Studio" width="100%" />
+<img src="./assets/logo.svg" alt="Fullstack Studio Logo" width="112" height="112" />
 
 # Fullstack Studio
 

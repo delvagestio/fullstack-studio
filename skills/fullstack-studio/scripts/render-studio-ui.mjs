@@ -3,7 +3,7 @@ import { COORDINATOR_ROLE, SPECIALIST_ROLES } from "./lib/agents.mjs";
 import { BRAND_ICONS } from "./lib/brand-icons.mjs";
 import { renderStudioStyles } from "./render-studio-styles.mjs";
 
-const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none"><defs><linearGradient id="a" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/></linearGradient><linearGradient id="b" x1="10" y1="8" x2="30" y2="18" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#60a5fa"/></linearGradient><linearGradient id="c" x1="9" y1="17" x2="31" y2="25" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#818cf8"/><stop offset="100%" stop-color="#6366f1"/></linearGradient><linearGradient id="d" x1="9" y1="24" x2="31" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#34d399"/><stop offset="100%" stop-color="#10b981"/></linearGradient></defs><rect x="2" y="2" width="36" height="36" rx="10" fill="url(#a)" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.6"/><path d="M20 9L30.5 14.5L20 20L9.5 14.5L20 9Z" fill="url(#b)"/><path d="M9.5 19.6L20 25.1L30.5 19.6" stroke="url(#c)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 25.4L20 30.9L30.5 25.4" stroke="url(#d)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none"><rect x="2" y="2" width="36" height="36" rx="9" fill="#FAF6F0" stroke="#1E293B" stroke-width="2.4"/><path d="M8.5 26L20 31.5L31.5 26V29.5L20 35L8.5 29.5V26Z" fill="#2563EB"/><path d="M8.5 19.5L20 25L31.5 19.5V23L20 28.5L8.5 23V19.5Z" fill="#F59E0B"/><path d="M20 8L31.5 13.5L20 19L8.5 13.5L20 8Z" fill="#0F7B6C"/><path d="M8.5 13.5L20 19L31.5 13.5V16.8L20 22.3L8.5 16.8V13.5Z" fill="#0B5D52"/></svg>`;
 const FAVICON_DATA_URI = `data:image/svg+xml;base64,${Buffer.from(FAVICON_SVG, "utf8").toString("base64")}`;
 
 function escapeHtml(str) {
@@ -92,15 +92,32 @@ ${renderStudioStyles()}
           <button type="button" class="brand-mark" id="brandLogoBtn" aria-label="Project info and summary" title="Fullstack Studio: Click for project info and summary">
             <svg class="brand-logo-svg" viewBox="0 0 40 40" fill="none" aria-hidden="true">
               <defs>
-                <linearGradient id="fsBg" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>
-                <linearGradient id="fsTop" x1="10" y1="8" x2="30" y2="18" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#60a5fa"/></linearGradient>
-                <linearGradient id="fsMid" x1="9" y1="17" x2="31" y2="25" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#818cf8"/><stop offset="100%" stop-color="#6366f1"/></linearGradient>
-                <linearGradient id="fsBot" x1="9" y1="24" x2="31" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#34d399"/><stop offset="100%" stop-color="#10b981"/></linearGradient>
+                <clipPath id="fsTileClip"><rect x="2.5" y="2.5" width="35" height="35" rx="9"/></clipPath>
               </defs>
-              <rect x="2" y="2" width="36" height="36" rx="10" fill="url(#fsBg)" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.4"/>
-              <path class="fs-layer-top" d="M20 9L30.5 14.5L20 20L9.5 14.5L20 9Z" fill="url(#fsTop)"/>
-              <path class="fs-layer-mid" d="M9.5 19.6L20 25.1L30.5 19.6" stroke="url(#fsMid)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path class="fs-layer-bot" d="M9.5 25.4L20 30.9L30.5 25.4" stroke="url(#fsBot)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <g clip-path="url(#fsTileClip)">
+                <rect x="2.5" y="2.5" width="35" height="35" fill="#FAF6F0"/>
+                <path d="M37.5 10.5V37.5H10.5C22.5 33.8 33.2 24.4 37.5 10.5Z" fill="#EFE7DC"/>
+              </g>
+              <rect x="2.5" y="2.5" width="35" height="35" rx="9" stroke="#1E293B" stroke-width="1.6" stroke-linejoin="round"/>
+              <g class="fs-layer-bot" stroke="#1E293B" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M7.5 25L19.4 30.6L31.2 25V28.4L19.4 34L7.5 28.4V25Z" fill="#2563EB"/>
+                <path d="M19.4 30.6L31.2 25V28.4L19.4 34V30.6Z" fill="#1D4ED8"/>
+                <path d="M7.5 25L19.4 19.4L31.2 25L19.4 30.6L7.5 25Z" fill="#60A5FA"/>
+              </g>
+              <g class="fs-layer-mid" stroke="#1E293B" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+                <path d="M7.5 19.1L19.4 24.7L31.2 19.1V22.5L19.4 28.1L7.5 22.5V19.1Z" fill="#F59E0B"/>
+                <path d="M19.4 24.7L31.2 19.1V22.5L19.4 28.1V24.7Z" fill="#D97706"/>
+                <path d="M7.5 19.1L19.4 13.5L31.2 19.1L19.4 24.7L7.5 19.1Z" fill="#FCD34D"/>
+              </g>
+              <g class="fs-layer-top">
+                <g stroke="#1E293B" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+                  <path d="M7.5 13.1L19.4 18.7L31.2 13.1V16.5L19.4 22.1L7.5 16.5V13.1Z" fill="#0F7B6C"/>
+                  <path d="M19.4 18.7L31.2 13.1V16.5L19.4 22.1V18.7Z" fill="#0B5D52"/>
+                  <path d="M7.5 13.1L19.4 7.5L31.2 13.1L19.4 18.7L7.5 13.1Z" fill="#149A87"/>
+                </g>
+                <path d="M11.3 12.8L17.5 9.8" stroke="#FAF6F0" stroke-width="1.15" stroke-linecap="round"/>
+              </g>
+              <path d="M30.3 6L31.3 8.4L33.7 9.4L31.3 10.4L30.3 12.8L29.3 10.4L26.9 9.4L29.3 8.4L30.3 6Z" fill="#F59E0B" stroke="#1E293B" stroke-width="1.1" stroke-linejoin="round"/>
             </svg>
           </button>
           <div style="min-width:0;">
