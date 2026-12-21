@@ -9,7 +9,7 @@ export const ENTERPRISE_SPEC_CATALOG = [
     title: "Business Requirements Document (BRD)",
     template: (name) => `# Business Requirements Document (BRD) — ${name}
 
-> Canonical business justification and ROI contract. Complements \`.studio/PRD.md\` without duplicating feature flows.
+> Executive business justification, ROI KPIs (\`BR-xx\`), sponsor ownership, and budget/contractual constraints only. Product narrative and problem overview live in \`.studio/PRD.md\` Ch. 1 (do not duplicate).
 
 ## 1. Business Problem & Opportunity
 - [Fill: Describe the business problem, current cost/friction, and target opportunity]
@@ -33,7 +33,7 @@ export const ENTERPRISE_SPEC_CATALOG = [
     title: "Software Requirements Specification (SRS)",
     template: (name) => `# Software Requirements Specification (SRS) — ${name}
 
-> Traceable functional (\`FR-xx\`), non-functional (\`NFR-xx\`), and security requirements aligned with \`.studio/PRD.md\`.
+> Formal traceable requirement catalog (\`FR-xx\`, \`NFR-xx\`, \`[CRITICAL]\`) and RBAC/compliance verification criteria only. User flows live in \`.studio/PRD.md\` Ch. 4 (link by ID instead of rewriting).
 
 ## 1. Functional Requirements (\`FR-xx\`)
 - \`FR-01\`: [Fill: Core verifiable system capability mapped to PRD F1-AC1]
@@ -54,7 +54,7 @@ export const ENTERPRISE_SPEC_CATALOG = [
     title: "Software Architecture Document (SAD)",
     template: (name) => `# Software Architecture Document (SAD) — ${name}
 
-> Single source of truth for stack topology and decisions lives in \`.studio/techstack.json\` and \`.studio/ADR.md\`.
+> Canonical source for Security Design \`SD-01..SD-06\` (syncable into \`.studio/governance.json\` via \`node studio.mjs checklist --sync-from-specs\`); \`08-drp.md\` owns \`SD-07\` (\`RTO\`/\`RPO\`). Stack topology and decisions live in \`.studio/techstack.json\` and \`.studio/ADR.md\`.
 
 ## 1. As-Is Baseline (Brownfield / Context)
 - [Fill: Current runtime/repo state or "Greenfield — no prior runtime"]
@@ -199,6 +199,21 @@ function renderSpecsIndexMarkdown(projectName, paths, docs) {
   lines.push(`- \`${paths.dirName}/ADR.md\` — Architecture Decision Records`);
   lines.push(`- \`${paths.dirName}/SCOPE.md\` — Scope Contract & Change Requests (CR-xx)`);
   lines.push(`- \`${paths.dirName}/GOVERNANCE.md\` — Security Design, Web Launch & Deploy Checklists`);
+  lines.push("");
+  lines.push("## Single-Source Ownership Matrix");
+  lines.push("");
+  lines.push("| Artifact | Owns Exclusively (Do Not Duplicate Elsewhere) |");
+  lines.push("| --- | --- |");
+  lines.push(`| \`${paths.dirName}/PRD.md\` | Product narrative, problem statement, user flows, MVP scope & Non-Goals |`);
+  lines.push(`| \`${paths.dirName}/erd.json\` / \`ERD.md\` | Tables, columns, PK/FK constraints, relations & SQL DDL |`);
+  lines.push(`| \`${paths.dirName}/techstack.json\` | 7-layer stack topology & tooling versions |`);
+  lines.push(`| \`${paths.dirName}/ADR.md\` | Architecture decisions & rationale (\`ADR-xxx\`) |`);
+  lines.push("| `docs/feature-map.md` | High-level Mermaid flow graph & external integration env vars |");
+  lines.push("| `docs/specs/01-brd.md` | Executive ROI KPIs (`BR-xx`), sponsors, budget & contractual limits |");
+  lines.push("| `docs/specs/02-srs.md` | Formal requirement catalog (`FR-xx`, `NFR-xx`, `[CRITICAL]`) & RBAC rules |");
+  lines.push("| `docs/specs/03-sad.md` | Security Design `SD-01..SD-06` (`STRIDE`, `MFA`, `3-2-1-1-0`, secrets) |");
+  lines.push("| `docs/specs/04..07` | API contract, test matrix, release plan & day-2 runbook |");
+  lines.push("| `docs/specs/08-drp.md` | Recovery targets `SD-07` (`RTO`/`RPO`), backup separation & restore drill |");
   lines.push("");
   lines.push("## Enterprise Specification Suite (\`docs/specs/\`)");
   lines.push("");

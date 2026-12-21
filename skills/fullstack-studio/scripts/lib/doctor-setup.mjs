@@ -120,6 +120,34 @@ export function inspectDependencies(options = {}) {
   }
   const envKeyPresent = Boolean((process.env.STITCH_API_KEY || "").trim());
 
+  const pluginSkillCandidates = [
+    join(home, ".gemini", "config", "plugins", "fullstack-studio", "skills", "fullstack-studio", "SKILL.md"),
+    join(home, ".codex", "plugins", "fullstack-studio", "skills", "fullstack-studio", "SKILL.md"),
+    join(home, ".claude", "plugins", "local", "fullstack-studio", "skills", "fullstack-studio", "SKILL.md"),
+    join(home, ".cursor", "plugins", "local", "fullstack-studio", "skills", "fullstack-studio", "SKILL.md"),
+  ];
+  const standaloneSkillCandidates = [
+    join(home, ".agents", "skills", "fullstack-studio", "SKILL.md"),
+    join(home, ".gemini", "config", "skills", "fullstack-studio", "SKILL.md"),
+    join(home, ".codex", "skills", "fullstack-studio", "SKILL.md"),
+    join(home, ".claude", "skills", "fullstack-studio", "SKILL.md"),
+  ];
+  const pluginPaths = pluginSkillCandidates.filter((p) => existsSync(p)).map((p) => resolve(dirname(p)));
+  const standalonePaths = standaloneSkillCandidates.filter((p) => existsSync(p)).map((p) => resolve(dirname(p)));
+  const redundantTargets = [
+    join(home, ".agents", "skills", "fullstack-studio", "SKILL.md"),
+    join(home, ".gemini", "config", "skills", "fullstack-studio", "SKILL.md"),
+  ];
+  const redundantStandalonePaths = pluginPaths.length > 0
+    ? redundantTargets.filter((p) => existsSync(p)).map((p) => resolve(dirname(p)))
+    : [];
+  const duplicateSkills = {
+    detected: redundantStandalonePaths.length > 0,
+    pluginPaths,
+    standalonePaths,
+    redundantStandalonePaths,
+  };
+
   const defaultSkillRoots = [
     join(home, ".gemini", "config", "skills"),
     join(home, ".agents", "skills"),
@@ -225,12 +253,21 @@ export function inspectDependencies(options = {}) {
       command: antiSlop.installCommand,
     });
   }
+  if (duplicateSkills.detected) {
+    recommendations.push({
+      id: "duplicate-skills",
+      priority: "recommended",
+      message: "Duplicate standalone fullstack-studio skill found alongside a plugin install (may load SKILL.md twice).",
+      command: "node scripts/install.mjs --dedupe-skills --no-antislop --no-stitch",
+    });
+  }
 
   return {
     nodeVersion: process.versions.node,
     catalogPath: join(RESOURCES_DIR, "dependencies.json"),
     stitchMcp,
     antiSlop,
+    duplicateSkills,
     optionalCompanions,
     recommendations,
   };
@@ -254,10 +291,14 @@ export function cmdDoctor(flags) {
     optList.push(`Supermemory (${report.optionalCompanions.supermemory.sources.join(", ")})`);
   }
   const optionalLabel = optList.length > 0 ? optList.join(", ") : "None detected (optional)";
+  const skillCopyLabel = report.duplicateSkills?.detected
+    ? `Duplicate detected (${report.duplicateSkills.redundantStandalonePaths.length} redundant standalone copy)`
+    : "Clean (no duplicate standalone copy)";
   const lines = [
     `Node.js     : v${report.nodeVersion} (OK)`,
     `Stitch MCP  : ${stitchLabel}`,
     `anti-slop   : ${report.antiSlop.installedCount}/${report.antiSlop.totalCount} skills installed${report.antiSlop.configured ? " (OK)" : " (Recommended for Stage 1.6+)"}`,
+    `Skill Copy  : ${skillCopyLabel}`,
     `Optional    : ${optionalLabel}`,
     `Catalog     : ${report.catalogPath}`,
   ];

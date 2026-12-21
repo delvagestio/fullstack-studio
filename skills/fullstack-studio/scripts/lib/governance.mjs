@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { failExit, nowIso, printVisualCard, readOptionalJson, writeFileAtomic } from "./common.mjs";
 
 export const REQUIREMENTS_QUALITY_ITEMS = [
@@ -33,6 +33,78 @@ export const SECURITY_DESIGN_ITEMS = [
   { id: "SD-06", title: "3-2-1-1-0 backup architecture mapped (3 copies, 2 media, 1 offsite, 1 immutable)" },
   { id: "SD-07", title: "RTO and RPO recovery targets defined" },
 ];
+
+export const SECURITY_DESIGN_SPEC_RULES = [
+  { id: "SD-01", fileName: "03-sad.md", patterns: [/\b(?:public|internal|confidential|restricted)\b/i, /classif/i] },
+  { id: "SD-02", fileName: "03-sad.md", patterns: [/\bSTRIDE\b/i] },
+  { id: "SD-03", fileName: "03-sad.md", patterns: [/\b(?:MFA|multi-factor|multi factor|2FA)\b/i, /\b(?:RBAC|auth|session)\b/i] },
+  { id: "SD-04", fileName: "03-sad.md", patterns: [/service\s+account|non-human|least[- ]privilege/i] },
+  { id: "SD-05", fileName: "03-sad.md", patterns: [/secret\s*(?:manager|management|rotation|scanning|strategy|store)/i] },
+  { id: "SD-06", fileName: "03-sad.md", patterns: [/\b3-2-1-1-0\b/i] },
+  { id: "SD-07", fileName: "08-drp.md", patterns: [/\bRTO\b/i, /\bRPO\b/i] },
+];
+
+/**
+ * Deterministically syncs SD-01..SD-07 from finalized docs/specs/03-sad.md and 08-drp.md.
+ * Never touches human-reviewer-owned RQ-01..RQ-06.
+ */
+export function syncSecurityDesignFromSpecs(paths, govData, options = {}) {
+  const force = Boolean(options.force);
+  const syncedIds = [];
+  const skipped = [];
+  const fileCache = new Map();
+
+  const inspectSpec = (fileName) => {
+    if (fileCache.has(fileName)) return fileCache.get(fileName);
+    const fullPath = paths?.specsDir ? join(paths.specsDir, fileName) : "";
+    if (!fullPath || !existsSync(fullPath)) {
+      const info = { ok: false, reason: `docs/specs/${fileName} missing` };
+      fileCache.set(fileName, info);
+      return info;
+    }
+    const content = readFileSync(fullPath, "utf8").replace(/^\uFEFF/, "");
+    if (/\[Fill\s*:/i.test(content) || /\[NEEDS\s+CLARIFICATION/i.test(content)) {
+      const info = { ok: false, reason: `docs/specs/${fileName} still contains unfilled placeholders` };
+      fileCache.set(fileName, info);
+      return info;
+    }
+    const isNa = /^\s*(?:status\s*:\s*)?N\/A\b/im.test(content);
+    if (!isNa && content.trim().length < 80) {
+      const info = { ok: false, reason: `docs/specs/${fileName} is too short (< 80 chars)` };
+      fileCache.set(fileName, info);
+      return info;
+    }
+    const info = { ok: true, content, isNa };
+    fileCache.set(fileName, info);
+    return info;
+  };
+
+  const ts = nowIso();
+  for (const rule of SECURITY_DESIGN_SPEC_RULES) {
+    const item = (govData.securityDesign || []).find((i) => i.id === rule.id);
+    if (!item) continue;
+    if (item.status === "pass" || item.status === "na" || (item.status === "fail" && !force)) {
+      skipped.push({ id: rule.id, file: rule.fileName, reason: `already ${item.status}` });
+      continue;
+    }
+    const spec = inspectSpec(rule.fileName);
+    if (!spec.ok) {
+      skipped.push({ id: rule.id, file: rule.fileName, reason: spec.reason });
+      continue;
+    }
+    const matched = spec.isNa || rule.patterns.every((re) => re.test(spec.content));
+    if (!matched) {
+      skipped.push({ id: rule.id, file: rule.fileName, reason: `missing required anchor in docs/specs/${rule.fileName}` });
+      continue;
+    }
+    item.status = "pass";
+    item.evidence = `Synced from docs/specs/${rule.fileName} (checklist --sync-from-specs)`;
+    item.updatedAt = ts;
+    syncedIds.push(rule.id);
+  }
+
+  return { syncedIds, skipped };
+}
 
 export const WEB_LAUNCH_ITEMS = [
   { id: "WL-01", title: "Responsive mobile viewport & zero horizontal overflow at 375px" },
@@ -204,10 +276,10 @@ export function renderGovernanceMarkdown(paths, govData) {
   lines.push(`> Auto-generated from \`${paths.dirName}/governance.json\` | Updated: ${govData.updatedAt || nowIso()}`);
   lines.push("");
   lines.push(...renderChecklistTable("1. Requirements Quality Review (Gate 2A — Reviewer-Owned)", govData.requirementsQuality || [], owners.requirementsQuality || "human-reviewer"));
-  lines.push(...renderChecklistTable("2. Security Design Baseline (Gate 2A)", govData.securityDesign, owners.securityDesign));
+  lines.push(...renderChecklistTable("2. Security Design (SD-01..SD-07) — Stage 1B/2A Blueprint", govData.securityDesign, `${owners.securityDesign} · Canonical source: docs/specs/03-sad.md & 08-drp.md (supports checklist --sync-from-specs)`));
   lines.push(...renderChecklistTable("3. Web Launch Readiness (WL-01..WL-20)", govData.webLaunch, owners.webLaunch));
-  lines.push(...renderChecklistTable("4. Pre-Deploy Security Gate (Gate 6)", govData.preDeploy, owners.preDeploy));
-  lines.push(...renderChecklistTable("5. Post-Deploy & Restore Drill Gate (Gate 6B)", govData.postDeploy, owners.postDeploy));
+  lines.push(...renderChecklistTable("4. Pre-Deploy Security (SEC-01..SEC-05) — Stage 5/6 Staging & Release Readiness", govData.preDeploy, `${owners.preDeploy} · Before cutover`));
+  lines.push(...renderChecklistTable("5. Post-Deploy Verification (PD-01..PD-05) — Stage 6B Live Production & 0-Error Restore Drill", govData.postDeploy, `${owners.postDeploy} · After cutover`));
   lines.push("## 6. Formal Clarification Waivers");
   lines.push("");
   if (!govData.waivers || govData.waivers.length === 0) {
@@ -339,7 +411,9 @@ export function cmdChecklist(paths, flags, helpers = {}) {
   }
 
   let govData = loadGovernance(paths);
-  const hasMutation = Boolean(flags.pass || flags.na || flags.fail || flags.waive);
+  const govExisted = Boolean(govData);
+  const syncFromSpecs = Boolean(flags["sync-from-specs"]);
+  const hasMutation = Boolean(flags.pass || flags.na || flags.fail || flags.waive || syncFromSpecs);
   if (!govData && !hasMutation) {
     if (flags.json) {
       console.log(JSON.stringify({ exists: false, summary: null, governance: null }, null, 2));
@@ -356,6 +430,11 @@ export function cmdChecklist(paths, flags, helpers = {}) {
 
   const reviewer = typeof flags.reviewer === "string" ? flags.reviewer.trim() : "";
   let changedIds = [];
+  let syncReport = null;
+  if (syncFromSpecs) {
+    syncReport = syncSecurityDesignFromSpecs(paths, govData, { force: Boolean(flags.force) });
+    changedIds.push(...syncReport.syncedIds);
+  }
   if (typeof flags.pass === "string" && flags.pass.trim()) {
     const evidence = typeof flags.evidence === "string" && flags.evidence.trim() ? flags.evidence.trim() : "";
     if (!evidence) failExit('Passing a checklist item requires --evidence "<proof>".');
@@ -390,7 +469,7 @@ export function cmdChecklist(paths, flags, helpers = {}) {
     govData.waivers.push(addedWaiver);
   }
 
-  if (changedIds.length > 0 || addedWaiver) {
+  if (changedIds.length > 0 || addedWaiver || (syncFromSpecs && !govExisted)) {
     govData = saveGovernance(paths, govData);
     if (typeof helpers.onChanged === "function") helpers.onChanged();
   }
@@ -400,7 +479,7 @@ export function cmdChecklist(paths, flags, helpers = {}) {
 
   if (flags.json) {
     const subset = kindKey ? { [kindKey]: govData[kindKey] } : govData;
-    console.log(JSON.stringify({ ok: true, exists: true, changedIds, addedWaiver, summary, governance: subset }, null, 2));
+    console.log(JSON.stringify({ ok: true, exists: true, changedIds, syncReport, addedWaiver, summary, governance: subset }, null, 2));
     return;
   }
 
@@ -413,6 +492,7 @@ export function cmdChecklist(paths, flags, helpers = {}) {
   }
 
   const lines = [
+    ...(syncReport ? [`Synced (Specs)  : ${syncReport.syncedIds.length > 0 ? syncReport.syncedIds.join(", ") : "none"} (${syncReport.skipped.length} skipped)`] : []),
     ...(changedIds.length > 0 ? [`Updated         : ${changedIds.join(", ")}`] : []),
     `Requirements Q. : ${summary.requirementsQuality.passed + summary.requirementsQuality.na}/${summary.requirementsQuality.total} (${summary.requirementsQuality.ready ? "READY" : "WAIT"}) [reviewer-owned]`,
     `Security Design : ${summary.securityDesign.passed + summary.securityDesign.na}/${summary.securityDesign.total} (${summary.securityDesign.ready ? "READY" : "WAIT"})`,

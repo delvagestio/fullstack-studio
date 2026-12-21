@@ -36,6 +36,7 @@ Options:
   --home <dir>       Override home directory (useful for isolated or CI installs)
   --no-antislop      Skip automatic miqdadbadjuber/anti-slop companion installation
   --no-stitch        Skip automatic Google Stitch MCP configuration even if STITCH_API_KEY is set
+  --dedupe-skills    Remove redundant standalone skill copies when a plugin install is active
   --use-env-ref      For OpenAI Codex, write env_http_headers referencing STITCH_API_KEY
   --dry-run          Preview installation and skip running external npx anti-slop command
   --json             Output structured JSON summary
@@ -160,7 +161,7 @@ function upsertCodexMarketplace(home, pluginDest) {
   return { status: existed ? "updated" : "registered", marketplaceFile, sourcePath: relativeSourcePath };
 }
 
-function installForAgent(agent, home, dryRun) {
+function installForAgent(agent, home, dryRun, dedupeSkills = false) {
   const skillSrc = join(REPO_ROOT, "skills", "fullstack-studio");
   if (agent === "antigravity") {
     const pluginDest = join(home, ".gemini", "config", "plugins", "fullstack-studio");
@@ -196,7 +197,7 @@ function installForAgent(agent, home, dryRun) {
       };
     }
     const copyRes = copyTree(REPO_ROOT, pluginDest, true);
-    const skillCopy = copyTree(skillSrc, skillDest, false);
+    const skillCopy = dedupeSkills ? { status: "skipped_dedupe", path: skillDest } : copyTree(skillSrc, skillDest, false);
     const marketplaceRes = upsertCodexMarketplace(home, pluginDest);
     const hookRes = setupAutoWatchHook(
       { "hook-target": "codex" },
@@ -256,17 +257,38 @@ function main() {
 
   const home = typeof flags.home === "string" && flags.home.trim() ? resolve(flags.home) : homedir();
   const dryRun = Boolean(flags["dry-run"] || process.env.FULLSTACK_STUDIO_DRY_RUN === "1");
+  const dedupeSkills = Boolean(flags["dedupe-skills"]);
   const useEnvRef = Boolean(flags["use-env-ref"]);
   const { targets, fallbackUsed } = resolveTargetAgents(flags.agent, home);
 
-  const installedAgents = targets.map((agent) => installForAgent(agent, home, dryRun));
+  const installedAgents = targets.map((agent) => installForAgent(agent, home, dryRun, dedupeSkills));
   let universalSkillFallback = null;
   const universalDest = join(home, ".agents", "skills", "fullstack-studio");
-  if (!targets.includes("codex") && (fallbackUsed || existsSync(universalDest))) {
+  if (!dedupeSkills && !targets.includes("codex") && (fallbackUsed || existsSync(universalDest))) {
     const skillSrc = join(REPO_ROOT, "skills", "fullstack-studio");
     universalSkillFallback = dryRun
       ? { status: "dry_run", path: universalDest }
       : copyTree(skillSrc, universalDest, false);
+  }
+
+  const dedupedSkills = [];
+  if (dedupeSkills) {
+    const hasPluginInstall = installedAgents.some((a) => ["antigravity", "codex", "claude", "cursor"].includes(a.agent)) ||
+      existsSync(join(home, ".gemini", "config", "plugins", "fullstack-studio")) ||
+      existsSync(join(home, ".codex", "plugins", "fullstack-studio"));
+    if (hasPluginInstall) {
+      const redundantDirs = [
+        join(home, ".agents", "skills", "fullstack-studio"),
+        join(home, ".gemini", "config", "skills", "fullstack-studio"),
+      ];
+      for (const dir of redundantDirs) {
+        if (!existsSync(dir)) continue;
+        if (!dryRun) {
+          rmSync(dir, { recursive: true, force: true });
+        }
+        dedupedSkills.push({ path: dir, status: dryRun ? "dry_run_remove" : "removed" });
+      }
+    }
   }
 
   const preDeps = inspectDependencies({ home, cwd: home });
@@ -324,6 +346,7 @@ function main() {
     targets,
     installedAgents,
     universalSkillFallback,
+    dedupedSkills,
     antiSlop: antiSlopResult,
     stitchMcp: stitchResults,
     optionalCompanions: postDeps.optionalCompanions,
@@ -338,6 +361,7 @@ function main() {
     `Agents     : ${installedAgents.map((a) => `${a.agent} (${a.status})`).join(", ")}`,
     `anti-slop  : ${antiSlopResult.status}${antiSlopResult.installedCount ? ` (${antiSlopResult.installedCount}/${antiSlopResult.totalCount})` : ""}`,
     `Stitch MCP : ${stitchResults.map((s) => s.target ? `${s.target}:${s.status}` : s.status).join(", ")}`,
+    ...(dedupedSkills.length > 0 ? [`Deduped    : ${dedupedSkills.map((d) => `${d.status} ${d.path}`).join(", ")}`] : []),
     `Optional   : impeccable=${postDeps.optionalCompanions.impeccable.installed ? "OK" : "optional"}, Supermemory=${postDeps.optionalCompanions.supermemory.configured ? "OK" : "optional"}`,
   ];
   printVisualCard("FULLSTACK STUDIO INSTALLED", `v${PKG_VERSION} -> ${home}`, cardLines);

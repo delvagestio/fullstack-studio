@@ -2304,61 +2304,37 @@ function printHelp() {
 
 Usage: node studio.mjs <command> [args] [options]
 
-Commands:
+Setup & Planning:
   init [--name "App"] [--mode new|existing] [--profile standard|enterprise] [--protect-existing] [--no-ui | --api-only] [--with-samples] [--force]
-                                    Create .studio/ (7-chapter PRD, Tasks, Roadmap, Board, Wiki; --profile enterprise adds Scope, Checklists, Handoffs & docs/specs/)
+                                    Create .studio/ (PRD, Tasks, Roadmap, Board, Wiki; enterprise adds Scope, Checklists, Handoffs & docs/specs/)
   index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
   prd [--outline | --section <id> | --check [--strict] | --revise <id> [--app-version <ver>] | --add-section <title> | --history | --versions]
-                                    Read, audit, version, or revise the 7-chapter PRD to match user requirements
+                                    Read, audit, version, or revise the 7-chapter PRD
   design [--detect | --init [--studio] | --outline | --section <id> | --revise <id> | --check [--strict] | --history] [--json]
                                     Detect CSS/Tailwind/OKLCH tokens, or generate/read/revise/audit DESIGN.md
-  vibepack [--init [--force] | --check [--strict]] [--json]
-                                    Scaffold or verify docs/feature-map.md, docs/prompt-guide.md & root AGENTS/GEMINI.md
-  specs [--init [--force] [--subset brd,srs,...]] [--list] [--check [--strict]] [--sync-index] [--json]
-                                    Scaffold, inspect, or audit Enterprise Specs in docs/specs/ (BRD, SRS, SAD, API, Test, Deploy, Runbook, DRP)
-  scope [--init [--protect-existing] [--force]] [--show] [--add-in-scope|--add-readonly|--remove-readonly|--add-allowed|--remove-allowed|--add-forbidden ...] [--json]
-                                    Manage Scope Contract boundaries and read-only path protection (.studio/scope.json)
-  cr [add|approve|reject|list] [--title "..."] [--reason "..."] [--paths "a,b"] [--approve] [--id CR-01] [--json]
-                                    Manage formal Change Requests (CR-xx) to unlock protected paths or expand scope
-  checklist [--init] [--kind requirements-quality|security-design|web-launch|pre-deploy|post-deploy] [--pass|--na|--fail <IDs> --evidence|--reason "..."] [--reviewer "<human-name>"] [--waive --marker "..." --reason "..."] [--json]
-                                    Manage reviewer-owned Requirements Quality (RQ-01..RQ-06), Security Design, Web Launch, Pre/Post-Deploy checklists & waivers
-  audit [--consistency | --converge | --traceability | --security | --all] [--create-tasks] [--strict] [--json]
-                                    Audit doc markers/links/traceability, artifact convergence (appends CT-xx), and secret leaks
-  review [add|exception|list] [--req <ID>] [--status satisfied|partial|missing|contradicts|unverifiable] [--impl "..."] [--test-refs "..."] [--notes "..."] [--reviewer "..."] [--critical] [--by "<approver>"] (--expires "YYYY-MM-DD" | --no-expiry) [--json]
-                                    Record behavioral convergence attestations and policy-checked exceptions (.studio/reviews.json)
-  scope-check <ref> [--json]        Inspect actual Git file changes vs declared task.files and Scope Contract
-  readiness [--json]                Evaluate lightweight Definition of Ready across active tasks
-  handoff [add|list] [--summary "..."] [--next "..."] [--stage "..."] [--decisions "..."] [--risks "..."] [--latest] [--json]
-                                    Record or inspect offline append-only session handoffs (.studio/handoff.json & HANDOFF.md)
-  signoff [--stage 1|2a-manual] [--by "<name>"] [--note "..."] [--status | --reset] [--json]
-                                    Record explicit Stage 1 sign-off or manual Stage 2A local prototype approval before Gate 2A/2B
   techstack [--detect | --sync] [--json]
-                                    Show, detect from code/PRD, or sync dynamic Tech Stack topology into techstack.json
+                                    Show, detect from code/PRD, or sync dynamic 7-layer Tech Stack topology
   erd [--detect | --sync | --check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
   erd set-engine|add-table|add-relation ...
                                     Detect Prisma/Drizzle/SQL, validate/export DDL, or mutate erd.json safely
+  adr [--init | add --title "<Title>" --decision "..." | supersede --id <ADR-id> [--by <new-id>] | list] [--json]
+                                    Create, supersede, or list Architecture Decision Records (.studio/adr/)
+  vibepack [--init [--force] | --check [--strict]] [--json]
+                                    Scaffold or verify lean docs/feature-map.md, docs/prompt-guide.md & root AGENTS/GEMINI.md
+  specs [--init [--force] [--subset brd,srs,...]] [--list] [--check [--strict]] [--sync-index] [--json]
+                                    Scaffold, inspect, or audit Enterprise Specs in docs/specs/ (00-index + 01..08)
+
+Backlog & Execution:
   backlog import (--file <path.json> | --stdin) [--skip-existing] [--compact] [--json]
                                     Atomically import multiple Epics, Stories, and Sub-tasks in 1 call
-  check [--stage 1] [--strict] [--no-sync] [--skip-ui] [--compact] [--json]
-                                    Run all Stage 1 artifact checks + Gate 2A and sync Roadmap/board in 1 call
   epic add --id <id> --name "<Name>" [--milestone <n>] [--stories "a,b"]
   story add --epic <id> --title "<Title>" [--as "<role>"] [--want "<action>"] [--so "<benefit>"] [--ac "c1|c2"] [--reqs "FR-1"]
   subtask add --ref <epic/slug> --title "<Title>" [--layer <layer>] [--kind feature|revision|foundation] [--files "a,b"] [--reqs "FR-1"] [--test-refs "..."] [--verification-plan "..."] [--technical-only]
-                                    Add Epics, User Stories, or Sub-tasks atomically (aliases: feature, task)
+                                    Add Epics, User Stories, or Sub-tasks atomically
   link <ref> [--reqs "..."] [--test-refs "..."] [--evidence-refs "..."] [--files "..."] [--verification-plan "..."] [--technical-only] [--json]
                                     Link requirement IDs, testRefs, and evidenceRefs to an existing Sub-task
-  adr [--init | add --title "<Title>" --decision "..." | supersede --id <ADR-id> [--by <new-id>] | list] [--json]
-                                    Create, supersede, or list Architecture Decision Records (.studio/adr/)
   context <subtask-ref|epic-id> [--out <file>] [--json]
                                     Generate a fresh-session Context Pack (.studio/context/<ref>.md)
-  roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
-  gate [--stage 2a|2b|3|4|5|6|post-deploy|6b] [--skip-ui] [--strict] [--json]
-                                    Check readiness across all workflow Quality Gates (including Post-Deploy 6B)
-  notes [--clear <key> | --clear-all] [--json]
-                                    Inspect or clear feedback notes synced from board.html (.studio/notes.json)
-  lesson add|list [options]         Log AI Self-Improve lessons to lessons.json + LESSONS.md
-  validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html
-  status [--json]                   Show visual progress status & the next Sub-task
   next [--parallel] [--max 4] [--allow-unspecified-files]
                                     Get next Sub-task or specialist parallel batch with file-lock checks
   workers [--roles] [--stale-minutes 20] [--json]
@@ -2368,18 +2344,49 @@ Commands:
                                     Mark Sub-task 'doing' with specialist role & file-lock verification
   retry <ref> [--note "..."]        Turn a 'failed' Sub-task back to 'doing' & log the fix
   complete <ref> [--test-proof "..."] [--test-cmd "..."] [--skip-tests --skip-reason "..."] [--override-scope --override-reason "..."] [--strict-scope] [--note "..."]
-                                    Execute --test-cmd (exit 0) or record --test-proof / skipped exception, verify actual scope diff, then mark Sub-task 'done'
+                                    Execute --test-cmd (exit 0) or record proof/skipped exception, verify scope diff, then mark 'done'
   fail <ref> "<reason>"             Mark task 'failed' & update Roadmap + Board
   reset <ref> ["reason"] [--yes]    Return task to 'todo' (--yes required if done)
+
+Verification & Governance:
+  check [--stage 1|2a|2b|3|4|5|6|post-deploy|6b | --readiness] [--strict] [--no-sync] [--skip-ui] [--compact] [--json]
+                                    Unified check entry: Stage 1 artifact checks+sync, stage gates, or --readiness
+  gate [--stage 2a|2b|3|4|5|6|post-deploy|6b] [--skip-ui] [--strict] [--json]
+                                    Check readiness across workflow Quality Gates (including Post-Deploy 6B)
+  validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html
+  readiness [--json]                Evaluate lightweight Definition of Ready across active tasks
+  audit [--consistency | --converge | --traceability | --security | --all] [--create-tasks] [--strict] [--json]
+                                    Audit doc markers/links/traceability, artifact convergence (appends CT-xx), and secret leaks
+  review [add|exception|list] [--req <ID>] [--status satisfied|partial|missing|contradicts|unverifiable] [--impl "..."] [--test-refs "..."] [--notes "..."] [--reviewer "..."] [--critical] [--by "<approver>"] (--expires "YYYY-MM-DD" | --no-expiry) [--json]
+                                    Record behavioral convergence attestations and policy-checked exceptions (.studio/reviews.json)
+  scope [--init [--protect-existing] [--force]] [--show] [--add-in-scope|--add-readonly|--remove-readonly|--add-allowed|--remove-allowed|--add-forbidden ...] [--json]
+                                    Manage Scope Contract boundaries and read-only path protection (.studio/scope.json)
+  scope-check <ref> [--json]        Inspect actual Git file changes vs declared task.files and Scope Contract
+  cr [add|approve|reject|list] [--title "..."] [--reason "..."] [--paths "a,b"] [--approve] [--id CR-01] [--json]
+                                    Manage formal Change Requests (CR-xx) to unlock protected paths or expand scope
+  checklist [--init] [--sync-from-specs [--force]] [--kind requirements-quality|security-design|web-launch|pre-deploy|post-deploy] [--pass|--na|--fail <IDs> --evidence|--reason "..."] [--reviewer "<human-name>"] [--waive --marker "..." --reason "..."] [--json]
+                                    Manage RQ-01..RQ-06 (human-owned), SD-01..SD-07 (syncable from specs), WL-*, SEC-*, PD-* & waivers
+  signoff [--stage 1|2a-manual] [--by "<name>"] [--note "..."] [--status | --reset] [--json]
+                                    Record explicit Stage 1 sign-off or manual Stage 2A local prototype approval
+
+Dashboard & Utilities:
+  status [--json]                   Show visual progress status & the next Sub-task
+  roadmap [--json]                  Sync & show the Roadmap tree (ROADMAP.md + board.html)
   board                             Re-render ROADMAP.md, ERD.md, LESSONS.md, BOARD.md, board.html
   watch [--port 4173] [--open] [--status] [--stop] [--idle-minutes 120]
                                     Start/inspect/stop live localhost SSE watch server
-  stop [--json]                     Stop the active watch server cleanly and clean up .watch.json
-  doctor [--json]                   Check Node.js, Google Stitch MCP, and anti-slop skills
+  handoff [add|list] [--summary "..."] [--next "..."] [--stage "..."] [--decisions "..."] [--risks "..."] [--latest] [--json]
+                                    Record or inspect offline cross-session baton passes (.studio/handoff.json & HANDOFF.md)
+  notes [--clear <key> | --clear-all] [--json]
+                                    Inspect or clear feedback notes synced from board.html (.studio/notes.json)
+  lesson add|list [options]         Log reusable AI preferences/guardrails to lessons.json + LESSONS.md
+  doctor [--json]                   Check Node.js, Google Stitch MCP, anti-slop skills, and duplicate skill installs
   setup [--hook-target antigravity|cursor|claude|codex] [--with-stitch]
         [--stitch-target antigravity|cursor|claude|codex] [--use-env-ref]
         [--with-antislop] [--remove] [--hooks-file <path>] [--json]
                                     Configure SessionStart hook, Stitch MCP, or anti-slop skills
+
+Compatibility aliases: feature (epic), task (subtask), trace (audit --traceability), stop (watch --stop)
 
 Global Options:
   --compact                         Print compact 1-line CLI output without ASCII borders (or FULLSTACK_STUDIO_COMPACT=1)
@@ -2387,9 +2394,17 @@ Global Options:
 }
 
 function cmdCheck(paths, flags) {
+  if (flags.readiness) {
+    cmdReadiness(paths, flags);
+    return;
+  }
   const stage = String(flags.stage || "1").trim().toLowerCase();
+  if (["2b", "3", "4", "5", "6", "post-deploy", "6b"].includes(stage)) {
+    cmdGate(paths, { ...flags, stage }, { readTasks, validateData, loadWorkspaceExtras, failExit });
+    return;
+  }
   if (stage !== "1" && stage !== "2a") {
-    failExit(`Unsupported --stage '${stage}' for check. Use --stage 1 (or use: studio.mjs gate --stage <id>).`);
+    failExit(`Unsupported --stage '${stage}' for check. Use --stage 1|2a|2b|3|4|5|6|post-deploy (6b) or --readiness.`);
   }
   const data = readTasks(paths);
   const validateErrors = validateData(data);

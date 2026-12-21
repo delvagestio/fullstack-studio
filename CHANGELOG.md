@@ -2,6 +2,15 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.0.6] - 2026-12-21
+
+### Cleaned Up & Improved (Internal Overlap Cleanup)
+- **Duplicate Skill Detection & Installer Deduplication (`lib/doctor-setup.mjs`, `scripts/install.mjs`):** `inspectDependencies()` and `doctor` now detect redundant standalone copies (`~/.agents/skills/fullstack-studio`, `~/.gemini/config/skills/fullstack-studio`) sitting alongside plugin installs. Added `--dedupe-skills` to `scripts/install.mjs` to skip creating duplicate standalone copies and remove existing redundant ones when a plugin install is active (default behavior preserved for backward compatibility).
+- **Single-Source Enterprise Specs & Lean Vibe Pack Templates (`lib/specs.mjs`, `resources/feature-map-template.md`, `resources/prompt-guide-template.md`):** Added a **Single-Source Ownership Matrix** to `docs/specs/00-index.md`, narrowed `01-brd.md` (ROI KPIs, sponsors, budget), `02-srs.md` (formal traceable catalog & RBAC criteria), and `03-sad.md` (canonical `SD-01..SD-06`) away from duplicating `.studio/PRD.md`, trimmed `feature-map-template.md` to Mermaid flow + external integrations, and trimmed `prompt-guide-template.md` to project-specific verification commands and boundaries.
+- **Canonical Spec-to-Checklist Sync (`lib/governance.mjs`):** Added `checklist --sync-from-specs [--force]` to deterministically mark `SD-01..SD-07` `pass` from finalized `docs/specs/03-sad.md` (`SD-01..SD-06`) and `08-drp.md` (`SD-07`) when required anchors exist and zero placeholders remain, while never self-approving human-reviewer-owned `RQ-01..RQ-06`. Clarified the 3-moment lifecycle (`SD-*` Blueprint -> `SEC-*` Pre-Deploy -> `PD-*` Live Post-Deploy) in `GOVERNANCE.md`.
+- **Unified `check` CLI & Grouped Help Surface (`studio.mjs`, `references/cli-reference.md`):** Extended `check` to handle `--stage 1|2a|2b|3|4|5|6|post-deploy|6b` and `--readiness` alongside existing Stage 1 checks+sync, grouped `--help` into 4 canonical sections (`Setup & Planning`, `Backlog & Execution`, `Verification & Governance`, `Dashboard & Utilities`), and documented legacy aliases (`feature`, `task`, `trace`, `stop`) on a single compatibility line without breaking them.
+- **Knowledge Store Boundaries (`lib/handoff.mjs`, `references/cli-reference.md`, `references/enterprise-governance.md`, `SKILL.md`):** Added a crisp 5-store ownership boundary table (`adr`, `handoff`, `lesson`, `notes`, `wiki`) and scope note in `HANDOFF.md` while keeping `SKILL.md` and `rules/AGENTS.md` inside v2.0.5 token budgets.
+
 ## [2.0.5] - 2026-12-18
 
 ### Performance & Token Optimization

@@ -71,10 +71,11 @@ Resolve `$STUDIO` for your host (Antigravity: `~/.gemini/config/plugins/fullstac
 - `node $STUDIO erd [set-engine | add-table | add-relation | --sync | --check --strict]`
 - `node $STUDIO techstack [--detect | --sync]` and `node $STUDIO adr [add --title "..." --decision "..." | list]`
 - `node $STUDIO backlog import --file <path.json> [--skip-existing] --compact` (batch epics/stories/subtasks in 1 call; single-item commands: `epic add`, `story add`, `subtask add`)
-- `node $STUDIO check --stage 1 [--strict] [--compact] [--json]` (runs all Stage 1 checks + syncs Roadmap/board in 1 call)
+- `node $STUDIO check --stage 1|2a|2b|3|4|5|6|post-deploy [--strict] [--compact] [--json]` / `check --readiness` (single-call Stage 1 checks+sync, stage gates, or readiness)
+- `node $STUDIO checklist [--init] [--sync-from-specs [--force]] [--kind <group>] [--pass|--na|--fail <IDs>] [--reviewer "<human-name>"]`
 - `node $STUDIO signoff --stage 1|2a-manual [--by "<name>"] [--note "..."]` and `node $STUDIO gate --stage 2a|2b|3|4|5|6 --strict --compact`
 - `node $STUDIO next` / `start <ref>` / `complete <ref> --test-cmd "<cmd>"` / `fail <ref> "<reason>"` / `retry <ref>`
 - `node $STUDIO context <ref>` and `node $STUDIO handoff add --summary "..." --next "..."`
 - `node $STUDIO watch --open` / `stop` / `board` / `status --compact`
 
-Full flag reference and enterprise commands (`specs`, `scope`, `cr`, `checklist`, `audit`, `link`, `review`, `vibepack`, `doctor`, `setup`): see [cli-reference.md](./references/cli-reference.md).
+Full flag reference, Knowledge Store boundaries, and enterprise commands (`specs`, `scope`, `cr`, `checklist`, `audit`, `link`, `review`, `vibepack`, `doctor`, `setup`): see [cli-reference.md](./references/cli-reference.md).

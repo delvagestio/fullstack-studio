@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/delvagestio/fullstack-studio/releases/tag/v2.0.5"><img src="https://img.shields.io/badge/version-2.0.5-ff6d5a" alt="Version 2.0.5"></a>
+  <a href="https://github.com/delvagestio/fullstack-studio/releases/tag/v2.0.6"><img src="https://img.shields.io/badge/version-2.0.6-ff6d5a" alt="Version 2.0.6"></a>
   <a href="https://github.com/delvagestio/fullstack-studio/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/CI-passing-brightgreen" alt="CI status"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A518-339933?logo=nodedotjs&logoColor=white" alt="Node.js 18 or newer">
   <img src="https://img.shields.io/badge/license-MIT-f0c000" alt="MIT license">
@@ -79,14 +79,14 @@ Supports both **new projects** (`--mode new`) and **existing repositories** (`--
 
 Fullstack Studio renders a self-contained `.studio/board.html` dashboard and streams live updates via `studio.mjs watch --open`.
 
-### Live Board Navigation (v2.0.5)
+### Live Board Navigation (v2.0.6)
 
 - **Top Bar Canvas Views:** `Roadmap`, `Workflow`, `Architecture`, `ERD`, `Kanban`
 - **Right `Project Contents` Sidebar:** `Plan` -> `Documents` (`PRD`, `ADR Decisions`, `Codebase Wiki`, `DESIGN.md`, `Governance & Scope`, `Enterprise Specs`), `Database ERD`, `Design Pages`, `Architecture`, `Workflow`, `Roadmap`, `Kanban Sub-tasks`, and `Deploy`
 - **Governance & Verification Tabs (`Governance & Scope`):** Switch between `Verification & Traceability` (6-card separation matrix + Requirement Traceability Matrix), `Behavioral Reviews`, `Scope Contract & CR-xx`, `Checklists & Gates`, and `Session Handoffs`
 - **Kanban Card & Drawer Badges:** Explicitly distinguish `Tests Executed`, `Proof Reported`, `Tests Skipped (Risk)`, `Legacy Proof`, `Scope Violation` / `Scope Overridden`, `Undeclared Files`, and `Scope Unverifiable`
 
-> All screenshots below were captured from a synthetic `PulseOps SaaS` enterprise workspace running **Fullstack Studio v2.0.5**.
+> All screenshots below were captured from a synthetic `PulseOps SaaS` enterprise workspace running **Fullstack Studio v2.0.6**.
 
 <table>
   <tr>
@@ -279,7 +279,7 @@ $env:STITCH_API_KEY="YOUR_STITCH_API_KEY"; npx --yes github:delvagestio/fullstac
 STITCH_API_KEY="YOUR_STITCH_API_KEY" npx --yes github:delvagestio/fullstack-studio
 ```
 
-Installer flags: `--agent antigravity,claude,codex,cursor|all`, `--home <dir>`, `--no-antislop`, `--no-stitch`, `--use-env-ref`, `--dry-run`, `--json`.
+Installer flags: `--agent antigravity,claude,codex,cursor|all`, `--home <dir>`, `--no-antislop`, `--no-stitch`, `--dedupe-skills`, `--use-env-ref`, `--dry-run`, `--json`.
 
 <details>
 <summary>Manual install per agent</summary>
@@ -350,11 +350,11 @@ Run from the target project root: `node <plugin>/skills/fullstack-studio/scripts
 | --- | --- |
 | `init --name "App" [--profile standard\|enterprise]` | Create `.studio/` (`--profile enterprise` adds `docs/specs/`, Scope Contract & checklists; add `--protect-existing` on existing repos) |
 | `prd` / `design` / `techstack` / `erd` / `adr` | Inspect, auto-detect, mutate, check, or export PRD, `DESIGN.md`, 7-layer stack, ERD/SQL DDL, and ADRs |
-| `backlog import --file <json>` / `check --stage 1` | Atomically import Epics/Stories/Sub-tasks in 1 call; run all Stage 1 checks + Gate 2A + board sync in 1 call (add `--compact` on any command to save tokens) |
+| `backlog import --file <json>` / `check --stage 1\|2b..6\|post-deploy \| --readiness` | Atomically import Epics/Stories/Sub-tasks in 1 call; unified check entry for Stage 1 checks+sync, stage gates, or readiness (`--compact` saves tokens) |
 | `epic add` / `story add` / `subtask add` | Create Epics, User Stories, and Sub-tasks atomically with optional `--reqs`, `--test-refs`, `--verification-plan`, and `--technical-only` |
 | `link <ref> [--reqs ...] [--test-refs ...]` | Attach explicit requirement IDs, test references, evidence references, or files to an existing Sub-task |
 | `scope` / `cr [add\|approve\|reject\|list]` | Protect read-only paths and manage non-destructive Change Requests (`CR-xx`) |
-| `checklist [--init] [--pass\|--na\|--fail ...]` | Manage reviewer-owned `RQ-01..RQ-06` (`--reviewer "<human-name>"`), Security Design, Web Launch, Pre-Deploy & Post-Deploy checklists |
+| `checklist [--init] [--sync-from-specs] [--pass\|--na\|--fail ...]` | Manage human-owned `RQ-01..RQ-06`, sync `SD-01..SD-07` from `03-sad.md`/`08-drp.md`, and track Web Launch, Pre-Deploy & Post-Deploy checklists |
 | `audit [--consistency] [--converge] [--traceability] [--security]` | Audit markers, fences, Git `.env` hygiene, requirement traceability, and artifact/metadata convergence (`--create-tasks` is idempotent) |
 | `review [add\|exception\|list]` | Record behavioral convergence attestations and policy-checked exceptions (`--owner`, `--by`, `--expires` or `--no-expiry`) in `.studio/reviews.json` |
 | `scope-check <ref>` / `readiness` | Inspect actual Git changes against task declarations/Scope Contract and evaluate active task readiness |
@@ -363,8 +363,8 @@ Run from the target project root: `node <plugin>/skills/fullstack-studio/scripts
 | `next [--parallel]` / `start <ref>` / `retry <ref>` / `workers` | Dispatch parallel specialist tasks with `.tasks.lock` protection and Git baseline capture |
 | `complete <ref> --test-cmd "<cmd>"` | Run a real CLI test command (or record `--test-proof` / `--skip-tests --skip-reason`, plus `--override-scope --override-reason`) |
 | `gate --stage 2a..6\|post-deploy --strict` | Evaluate stage transition gates (`2a`, `2b`, `3`, `4`, `5`, `6`, `post-deploy` / `6b`) |
-| `watch [--open] [--status] [--stop]` / `stop` / `board` | Start/inspect/stop the live SSE board server or re-render `board.html` |
-| `doctor` / `setup` / `lesson` / `notes` | Inspect dependencies, wire hooks/companions, log AI lessons, and sync board notes |
+| `watch [--open] [--status] [--stop]` / `board` | Start/inspect/stop the live SSE board server or re-render `board.html` (compatibility alias: `stop`) |
+| `doctor` / `setup` / `lesson` / `notes` | Inspect dependencies & duplicate skill installs, wire hooks/companions, log AI lessons, and sync board notes |
 
 Run `node <plugin>/skills/fullstack-studio/scripts/studio.mjs --help` for full option details.
 

@@ -332,19 +332,20 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
     const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---/.exec(skillMd);
     assert.ok(fmMatch && fmMatch[1].includes("name: fullstack-studio") && fmMatch[1].includes("[Fullstack Studio]") && fmMatch[1].includes("Do not use for"));
 
+    const pkgJson = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
+    assert.equal(pkgJson.bin?.["fullstack-studio"], "./scripts/install.mjs");
+
     const agManifest = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
     assert.equal(agManifest.name, "fullstack-studio");
-    assert.equal(agManifest.version, "2.0.5");
+    assert.equal(agManifest.version, pkgJson.version);
     assert.equal(agManifest.logo, "assets/logo.svg");
 
     const rulesText = readFileSync(join(REPO_ROOT, "rules", "AGENTS.md"), "utf8");
     assert.ok(!rulesText.startsWith("---"), "Antigravity rules/AGENTS.md must not start with YAML frontmatter");
 
-    const pkgJson = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
-    assert.equal(pkgJson.bin?.["fullstack-studio"], "./scripts/install.mjs");
-
     const claudeManifest = JSON.parse(readFileSync(join(REPO_ROOT, ".claude-plugin", "plugin.json"), "utf8"));
     assert.equal(claudeManifest.name, "fullstack-studio");
+    assert.equal(claudeManifest.version, pkgJson.version);
     assert.equal(claudeManifest.hooks, "./hooks/claude-hooks.json");
     assert.ok(!existsSync(join(REPO_ROOT, "hooks", "hooks.json")), "hooks/hooks.json must not coexist with Antigravity root hooks.json");
 
@@ -352,7 +353,11 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
     assert.ok(claudeHooks.hooks.SessionStart[0].hooks[0].command.includes("${CLAUDE_PLUGIN_ROOT}"));
 
     const codexManifest = JSON.parse(readFileSync(join(REPO_ROOT, ".codex-plugin", "plugin.json"), "utf8"));
+    assert.equal(codexManifest.version, pkgJson.version);
     assert.equal(codexManifest.extensions?.["com.openai"]?.hooks, "./hooks/codex-hooks.json");
+
+    const cursorManifest = JSON.parse(readFileSync(join(REPO_ROOT, ".cursor-plugin", "plugin.json"), "utf8"));
+    assert.equal(cursorManifest.version, pkgJson.version);
 
     const codexMarketplace = JSON.parse(readFileSync(join(REPO_ROOT, ".agents", "plugins", "marketplace.json"), "utf8"));
     assert.equal(codexMarketplace.plugins?.[0]?.name, "fullstack-studio");

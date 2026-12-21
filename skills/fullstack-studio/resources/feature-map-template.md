@@ -1,8 +1,8 @@
-# Feature Map & Flow Diagram — <Project Name>
+# Feature Map & External Flow — <Project Name>
 
-> A visual map of 3 elements before coding starts: **Feature Modules**, **Data Entities**, and **External Integrations**.
+> Single-source boundary: keep high-level Mermaid flow and external integrations here only. Detailed features live in `.studio/PRD.md` / `.studio/ROADMAP.md`, and database tables live in `.studio/erd.json` / `.studio/ERD.md`.
 
-## 1. Main Application Flow (Feature Modules)
+## 1. Main Application Flow (Mermaid)
 
 ```mermaid
 flowchart TD
@@ -12,19 +12,8 @@ flowchart TD
     M3 -.-> EXT["External Integration: ..."]
 ```
 
-## 2. The 3 Core Elements
+## 2. External Integrations & Secrets
 
-### A. Feature Modules
-| Module | Main Task (Plain Language) | Priority |
-| :--- | :--- | :--- |
-| `<Module Name>` | ... | MVP |
-
-### B. Data Entities (Stored Data)
-| Entity / Table | What It Stores | Key Column Examples |
-| :--- | :--- | :--- |
-| `<table_name>` | ... | `id`, `name`, `created_at` |
-
-### C. External Integrations
 | Service | Used For | Secret Key (`.env`) |
 | :--- | :--- | :--- |
 | `<e.g. Stripe / Resend / None>` | ... | `<ENV_VAR_NAME>` |

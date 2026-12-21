@@ -26,6 +26,7 @@ export function renderHandoffMarkdown(paths, store) {
   lines.push(`# Session Handoffs & Offline Project Memory — ${basename(paths.root)}`);
   lines.push("");
   lines.push(`> Auto-generated from \`${paths.dirName}/handoff.json\` | Total handoffs: ${entries.length} | Zero external dependencies`);
+  lines.push("> Cross-session baton pass only. Link architecture decisions by ID (ADR-xxx) and record reusable AI guardrails via `lesson add`.");
   lines.push("");
   if (entries.length === 0) {
     lines.push("_No session handoffs recorded yet. Run `node studio.mjs handoff add --summary \"...\" --next \"...\"` before ending a session._");
