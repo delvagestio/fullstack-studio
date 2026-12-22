@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import {
   ERD_JSON_FILE,
   failExit,
+  formatJsonOutput,
   LAYER_ORDER,
   nowIso,
   printVisualCard,
@@ -71,7 +72,7 @@ export function cmdFeature(paths, subcmd, flags, helpers) {
   });
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, epic: feature.entry, feature: feature.entry, totalEpics: feature.totalEpics, totalFeatures: feature.totalEpics }, null, 2));
+    console.log(formatJsonOutput({ ok: true, epic: feature.entry, feature: feature.entry, totalEpics: feature.totalEpics, totalFeatures: feature.totalEpics }));
     return;
   }
   printVisualCard("EPIC ADDED", `${feature.entry.id}: ${feature.entry.name}`, [
@@ -138,7 +139,7 @@ export function cmdStory(paths, subcmd, flags, helpers) {
   });
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, epicId: saved.epicId, story: saved.storyObj, totalStories: saved.totalStories }, null, 2));
+    console.log(formatJsonOutput({ ok: true, epicId: saved.epicId, story: saved.storyObj, totalStories: saved.totalStories }));
     return;
   }
   printVisualCard("USER STORY ADDED", `${saved.epicId} / ${saved.storyObj.title}`, [
@@ -236,7 +237,7 @@ export function cmdTask(paths, subcmd, flags, helpers) {
   });
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, subtask: saved.task, task: saved.task, totalSubtasks: saved.totalTasks, totalTasks: saved.totalTasks }, null, 2));
+    console.log(formatJsonOutput({ ok: true, subtask: saved.task, task: saved.task, totalSubtasks: saved.totalTasks, totalTasks: saved.totalTasks }));
     return;
   }
   printVisualCard("SUB-TASK ADDED", `${saved.task.ref}: ${saved.task.title}`, [
@@ -485,7 +486,7 @@ export function cmdBacklog(paths, subcmd, flags, helpers) {
   });
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, ...summary }, null, 2));
+    console.log(formatJsonOutput({ ok: true, ...summary }));
     return;
   }
   printVisualCard("BACKLOG IMPORTED", `+${summary.epicsAdded} epic(s), +${summary.storiesAdded} story(ies), +${summary.subtasksAdded} sub-task(s)`, [
@@ -549,7 +550,7 @@ export function cmdLink(paths, ref, flags, helpers) {
   });
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, task: updated }, null, 2));
+    console.log(formatJsonOutput({ ok: true, task: updated }));
     return;
   }
   printVisualCard("TRACEABILITY LINKED", `${updated.ref}: ${updated.title}`, [
@@ -605,7 +606,7 @@ export function cmdErdMutate(paths, subcmd, flags, helpers) {
     if (typeof helpers.onChanged === "function") helpers.onChanged();
 
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, engine: erdData.engine, engineReason: erdData.engineReason || "", totalTables: erdData.tables.length }, null, 2));
+      console.log(formatJsonOutput({ ok: true, engine: erdData.engine, engineReason: erdData.engineReason || "", totalTables: erdData.tables.length }));
       return;
     }
     printVisualCard("ERD ENGINE UPDATED", `${erdData.engine}`, [
@@ -649,7 +650,7 @@ export function cmdErdMutate(paths, subcmd, flags, helpers) {
     if (typeof helpers.onChanged === "function") helpers.onChanged();
 
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, table: nextTable, totalTables: erdData.tables.length }, null, 2));
+      console.log(formatJsonOutput({ ok: true, table: nextTable, totalTables: erdData.tables.length }));
       return;
     }
     printVisualCard("ERD TABLE SAVED", `${nextTable.name} (${nextTable.columns.length} columns)`, [
@@ -697,7 +698,7 @@ export function cmdErdMutate(paths, subcmd, flags, helpers) {
     if (typeof helpers.onChanged === "function") helpers.onChanged();
 
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, relation: rel, totalRelations: erdData.relations.length }, null, 2));
+      console.log(formatJsonOutput({ ok: true, relation: rel, totalRelations: erdData.relations.length }));
       return;
     }
     printVisualCard("ERD RELATION SAVED", `${from}.${fromCol} -> ${to}.${toCol} (${cardinality})`, [

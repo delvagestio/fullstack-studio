@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { failExit, nowIso, printVisualCard, writeFileAtomic } from "./common.mjs";
+import { failExit, formatJsonOutput, nowIso, printVisualCard, writeFileAtomic } from "./common.mjs";
 
 const VALID_ADR_STATUSES = new Set(["Proposed", "Accepted", "Superseded", "Deprecated"]);
 const DEFAULT_BASELINE_TEXT = "Adopt the documented stack in techstack.json and relational schema in erd.json as the agreed architecture baseline.";
@@ -127,7 +127,7 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
     const updated = loadAdrDocs(paths).records;
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, count: updated.length, records: updated.map(({ content, ...rest }) => rest) }, null, 2));
+      console.log(formatJsonOutput({ ok: true, count: updated.length, records: updated.map(({ content, ...rest }) => rest) }));
       return;
     }
     printVisualCard("ADR INITIALIZED", `${updated.length} ADR record(s) in ${paths.dirName}/adr/`, [
@@ -188,7 +188,7 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
 
     const created = updated.find((r) => r.file === fileName);
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, adr: created, totalAdrs: updated.length }, null, 2));
+      console.log(formatJsonOutput({ ok: true, adr: created, totalAdrs: updated.length }));
       return;
     }
     printVisualCard("ADR RECORDED", `ADR-${padded}: ${title}`, [
@@ -226,7 +226,7 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     const updatedRec = updated.find((r) => r.file === match.file);
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, adr: updatedRec, status: nextStatus, totalAdrs: updated.length }, null, 2));
+      console.log(formatJsonOutput({ ok: true, adr: updatedRec, status: nextStatus, totalAdrs: updated.length }));
       return;
     }
     printVisualCard("ADR SUPERSEDED", `${match.id}: ${match.title}`, [
@@ -243,7 +243,7 @@ export function cmdAdr(paths, subcmd, flags, helpers = {}) {
 
   const indexMd = existing.length > 0 ? renderAdrIndexMarkdown(paths, existing) : "";
   if (flags.json) {
-    console.log(JSON.stringify({ count: existing.length, indexMarkdown: indexMd, records: existing.map(({ content, ...rest }) => rest) }, null, 2));
+    console.log(formatJsonOutput({ count: existing.length, indexMarkdown: indexMd, records: existing.map(({ content, ...rest }) => rest) }));
     return;
   }
   printVisualCard("ARCHITECTURE DECISIONS", `${existing.length} ADR(s) in ${paths.dirName}/adr/`, [

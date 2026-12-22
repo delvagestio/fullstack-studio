@@ -393,10 +393,19 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
     const activeLock = JSON.parse(readFileSync(lockPath, "utf8"));
     assert.notEqual(activeLock.port, 59999);
 
-    // Second invocation on Claude/Codex/Cursor reuses healthy server without spawning duplicate
-    const claudeOut = JSON.parse(execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "claude"], {
+    // Second invocation while healthy stays quiet by default (no repeated banner injection)
+    const quietOut = JSON.parse(execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "claude"], {
       input: JSON.stringify({ cwd: testDir, hook_event_name: "SessionStart", session_id: "s1" }),
       env: hookEnv,
+      encoding: "utf8",
+    }));
+    assert.deepEqual(quietOut, {}, "Already-running watch server must stay quiet by default");
+
+    // Verbose opt-in reuses healthy server without spawning duplicate across Claude/Codex/Cursor
+    const verboseEnv = { ...hookEnv, FULLSTACK_STUDIO_HOOK_VERBOSE: "1" };
+    const claudeOut = JSON.parse(execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "claude"], {
+      input: JSON.stringify({ cwd: testDir, hook_event_name: "SessionStart", session_id: "s1" }),
+      env: verboseEnv,
       encoding: "utf8",
     }));
     assert.ok(claudeOut.systemMessage.includes("already running"));
@@ -406,14 +415,14 @@ test("Multi-platform plugins, hooks, stale lock recovery, and SKILL.md boundarie
     // CLAUDE_PROJECT_DIR env fallback when hook input JSON is empty
     const claudeEnvFallbackOut = JSON.parse(execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "claude"], {
       input: "{}",
-      env: { ...hookEnv, CLAUDE_PROJECT_DIR: testDir },
+      env: { ...verboseEnv, CLAUDE_PROJECT_DIR: testDir },
       encoding: "utf8",
     }));
     assert.ok(claudeEnvFallbackOut.hookSpecificOutput?.additionalContext?.includes("already running"));
 
     const cursorOut = JSON.parse(execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "cursor"], {
       input: JSON.stringify({ workspace_roots: [testDir], hook_event_name: "sessionStart" }),
-      env: hookEnv,
+      env: verboseEnv,
       encoding: "utf8",
     }));
     assert.ok(cursorOut.additional_context.includes("already running"));
@@ -993,11 +1002,12 @@ test("Universal 1-command installer (scripts/install.mjs) installs all detected 
     assert.equal(codexEntry.policy?.authentication, "ON_USE");
     assert.equal(codexEntry.category, "Productivity");
 
-    const claudeSettings = JSON.parse(readFileSync(join(fakeHome, ".claude", "settings.json"), "utf8"));
-    assert.ok(claudeSettings.hooks?.SessionStart?.some((e) => JSON.stringify(e).includes("auto-watch-hook.mjs")));
-
-    const codexHooks = JSON.parse(readFileSync(join(fakeHome, ".codex", "hooks.json"), "utf8"));
-    assert.ok(codexHooks.hooks?.SessionStart?.some((e) => JSON.stringify(e).includes("auto-watch-hook.mjs")));
+    const claudeInstall = livePayload.installedAgents.find((a) => a.agent === "claude");
+    const codexInstall = livePayload.installedAgents.find((a) => a.agent === "codex");
+    assert.ok(claudeInstall?.hookStatus?.includes("bundled (hooks/claude-hooks.json)"));
+    assert.ok(codexInstall?.hookStatus?.includes("bundled (hooks/codex-hooks.json)"));
+    assert.equal(existsSync(join(fakeHome, ".claude", "settings.json")), false, "Installer must not duplicate Claude plugin hook in global settings.json");
+    assert.equal(existsSync(join(fakeHome, ".codex", "hooks.json")), false, "Installer must not duplicate Codex plugin hook in global hooks.json");
 
     assert.ok(existsSync(join(fakeHome, ".gemini", "config", "mcp_config.json")));
     assert.ok(existsSync(join(fakeHome, ".cursor", "mcp.json")));

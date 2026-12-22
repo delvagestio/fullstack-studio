@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { failExit, printVisualCard, readJsonObjectSafe, RESOURCES_DIR, SCRIPT_DIR } from "./common.mjs";
+import { failExit, formatJsonOutput, printVisualCard, readJsonObjectSafe, RESOURCES_DIR, SCRIPT_DIR } from "./common.mjs";
 
 export const ANTI_SLOP_SKILLS = [
   "antislop",
@@ -334,7 +334,7 @@ export function cmdDoctor(flags) {
   const mcpFiles = typeof flags["mcp-file"] === "string" ? [flags["mcp-file"]] : undefined;
   const report = inspectDependencies({ mcpFiles });
   if (flags.json) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(formatJsonOutput(report));
     return;
   }
   const stitchLabel = report.stitchMcp.configured
@@ -749,7 +749,7 @@ export function cmdSetup(flags) {
 
   if (flags.remove && !flags["with-stitch"] && !flags["with-antislop"]) {
     if (flags.json) {
-      console.log(JSON.stringify(hookResult, null, 2));
+      console.log(formatJsonOutput(hookResult));
       return;
     }
     printVisualCard(
@@ -770,9 +770,9 @@ export function cmdSetup(flags) {
 
   if (flags.json) {
     if (hookResult && !stitchResult && !antiSlopResult) {
-      console.log(JSON.stringify({ ...hookResult, dependencies }, null, 2));
+      console.log(formatJsonOutput({ ...hookResult, dependencies }));
     } else {
-      console.log(JSON.stringify({ hookResult, stitchResult, antiSlopResult, dependencies }, null, 2));
+      console.log(formatJsonOutput({ hookResult, stitchResult, antiSlopResult, dependencies }));
     }
     return;
   }

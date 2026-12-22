@@ -2,6 +2,19 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.1.0] - 2026-12-22
+
+### Changed & Fixed (Quiet, Race-Free Hooks & Single-Instance Watch Startup)
+- **Quiet SessionStart Auto-Watch Hooks (`auto-watch-hook.mjs`, `hooks.json`):** Stopped popping browser tabs (`--open`) on every session restart and silenced repeated session-start banner injection when a watch server is already healthy (returns `{}` by default; opt in with `FULLSTACK_STUDIO_HOOK_VERBOSE=1`, `FULLSTACK_STUDIO_HOOK_OPEN=1`, or disable entirely with `FULLSTACK_STUDIO_NO_HOOK=1`). Added an explicit `--platform antigravity` flag in `hooks.json`.
+- **Single-Instance Startup Lock & Faster Watch Boot (`lib/watch.mjs`, `lib/common.mjs`):** Added `.watch.starting.lock` coordination in both `auto-watch-hook.mjs` and `studio.mjs watch`, raised `verifyWatchHealth` timeout from 400ms to 1200ms with timeout-reason retry so busy servers are not replaced on duplicate ports, moved the initial state/code scan after `server.listen` binds, exposed `pluginVersion` in `/api/health` and `.watch.json`, added `windowsHide: true` for Windows browser launch, and debounced source-code watch events at 600ms (`.studio/` stays 140ms).
+- **Removed Duplicate Global Hooks on Codex & Claude (`scripts/install.mjs`, `rules/AGENTS.md`, `cursor-rules/fullstack-studio.mdc`):** Stopped registering duplicate global hooks in `~/.codex/hooks.json` and `~/.claude/settings.json` when bundled plugin hooks (`hooks/codex-hooks.json`, `hooks/claude-hooks.json`) are already active, and automatically strips legacy Fullstack Studio duplicates while preserving user-managed hooks. Updated plugin rules to start `watch` quietly without `--open`.
+
+### Fixed & Polished (Code Scan, CLI Compact JSON & Stale Messages)
+- **Nested Page Detection (`lib/workflow.mjs`):** Updated the page-file matcher to detect nested screen paths (e.g. `frontend/src/pages/auth/LoginPage.tsx`) in `detectedPages`, and cleaned remaining internal `n8n` comments to `Flow Graph`.
+- **Windows Lock Retry & Pure Boolean Flags (`lib/common.mjs`):** Added bounded retries for transient Windows NTFS `EPERM`/`EACCES`/`EBUSY` errors inside `withFileLock`, and added `compact`, `skip-existing`, `no-sync`, `reset`, `export-md`, `readiness`, and `sync-from-specs` to `BOOLEAN_FLAGS` (leaving `--status` as a string flag for `adr`/`review`).
+- **Compact JSON & Stale Copy Cleanup (`lib/adr.mjs`, `lib/crud.mjs`, `lib/doctor-setup.mjs`, `lib/handoff.mjs`, `lib/reviews.mjs`, `lib/scope.mjs`, `lib/gate.mjs`, `studio.mjs`, `render-studio-ui.mjs`):** Wired `formatJsonOutput()` across the remaining 6 CLI modules plus `watch --status`/`stop`, removed stale `docs/feature-map.md` and `docs/prompt-guide.md` messages from Gate 2A and `--help`, updated `specs --help` to the 3 canonical enterprise docs, and updated the board Glossary for Dual-Track Workflow and FigCraft.
+- **Regression Tests:** Added `tests/v210-regressions.test.mjs` covering quiet hooks, concurrent single-instance startup, `pluginVersion` health output, installer hook deduplication, nested page scanning, and `BOOLEAN_FLAGS` parsing.
+
 ## [2.0.11] - 2026-12-21
 
 ### Added & Redesigned (Dual-Track Workflow + n8n & BPMN Canvas)

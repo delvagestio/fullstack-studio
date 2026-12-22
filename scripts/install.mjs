@@ -199,10 +199,12 @@ function installForAgent(agent, home, dryRun, dedupeSkills = false) {
     const copyRes = copyTree(REPO_ROOT, pluginDest, true);
     const skillCopy = dedupeSkills ? { status: "skipped_dedupe", path: skillDest } : copyTree(skillSrc, skillDest, false);
     const marketplaceRes = upsertCodexMarketplace(home, pluginDest);
-    const hookRes = setupAutoWatchHook(
-      { "hook-target": "codex" },
-      { home, hookScriptPath: join(pluginDest, "skills", "fullstack-studio", "scripts", "auto-watch-hook.mjs") },
-    );
+    const codexHooksFile = join(home, ".codex", "hooks.json");
+    let hookStatus = "bundled (hooks/codex-hooks.json)";
+    if (existsSync(codexHooksFile)) {
+      const cleanup = setupAutoWatchHook({ "hook-target": "codex", remove: true }, { home });
+      if (cleanup.action === "removed") hookStatus = "bundled (hooks/codex-hooks.json; removed legacy global duplicate)";
+    }
     return {
       agent,
       pluginPath: pluginDest,
@@ -211,8 +213,8 @@ function installForAgent(agent, home, dryRun, dedupeSkills = false) {
       marketplaceFile: marketplaceRes.marketplaceFile,
       marketplacePath: marketplaceRes.sourcePath,
       marketplaceStatus: marketplaceRes.status,
-      hooksFile: hookRes.hooksFile,
-      hookStatus: hookRes.action,
+      hooksFile: codexHooksFile,
+      hookStatus,
       status: copyRes.status,
       nextAction: "Open Codex /plugins to confirm trust approval for Fullstack Studio.",
     };
@@ -231,17 +233,19 @@ function installForAgent(agent, home, dryRun, dedupeSkills = false) {
     }
     const copyRes = copyTree(REPO_ROOT, pluginDest, true);
     const skillCopy = copyTree(skillSrc, skillDest, false);
-    const hookRes = setupAutoWatchHook(
-      { "hook-target": "claude" },
-      { home, hookScriptPath: join(pluginDest, "skills", "fullstack-studio", "scripts", "auto-watch-hook.mjs") },
-    );
+    const claudeSettingsFile = join(home, ".claude", "settings.json");
+    let hookStatus = "bundled (hooks/claude-hooks.json)";
+    if (existsSync(claudeSettingsFile)) {
+      const cleanup = setupAutoWatchHook({ "hook-target": "claude", remove: true }, { home });
+      if (cleanup.action === "removed") hookStatus = "bundled (hooks/claude-hooks.json; removed legacy global duplicate)";
+    }
     return {
       agent,
       pluginPath: pluginDest,
       skillPath: skillDest,
       skillStatus: skillCopy.status,
-      hooksFile: hookRes.hooksFile,
-      hookStatus: hookRes.action,
+      hooksFile: claudeSettingsFile,
+      hookStatus,
       status: copyRes.status,
     };
   }

@@ -3,7 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, realpathSync, statSync, unlinkSync, watch, writeFileSync } from "node:fs";
 import http, { createServer } from "node:http";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { failExit, isPidAlive, nowIso, printVisualCard, readOptionalJson, readTasks, readTasksSafe, verifyWatchHealth, writeFileAtomic } from "./common.mjs";
+import { failExit, formatJsonOutput, getPluginVersion, isPidAlive, nowIso, printVisualCard, readOptionalJson, readTasks, readTasksSafe, verifyWatchHealth, withFileLock, writeFileAtomic } from "./common.mjs";
 
 const SEC_HEADERS = {
   "X-Content-Type-Options": "nosniff",
@@ -83,7 +83,7 @@ export function openInDefaultBrowser(url) {
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d{2,5}\/?$/.test(url)) return;
   try {
     if (process.platform === "win32") {
-      spawn("cmd.exe", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
+      spawn("cmd.exe", ["/c", "start", "", url], { detached: true, stdio: "ignore", windowsHide: true }).unref();
     } else if (process.platform === "darwin") {
       spawn("open", [url], { detached: true, stdio: "ignore" }).unref();
     } else {
@@ -126,17 +126,17 @@ export async function cmdWatchStatus(paths, flags) {
   const watchLockFile = join(paths.dir, ".watch.json");
   const existing = readOptionalJson(watchLockFile, null);
   if (!existing) {
-    const out = { running: false, pid: null, port: null, url: null, clients: 0 };
-    if (flags.json) console.log(JSON.stringify(out, null, 2));
+    const out = { running: false, pid: null, port: null, url: null, clients: 0, pluginVersion: null };
+    if (flags.json) console.log(formatJsonOutput(out));
     else printVisualCard("WATCH STATUS", paths.root, ["Status   : Not running"]);
     return out;
   }
 
-  const { alive, health } = await verifyWatchHealth(existing, paths.root);
+  const { alive, health } = await verifyWatchHealth(existing, paths.root, 1200);
   if (!alive) {
     try { unlinkSync(watchLockFile); } catch {}
-    const out = { running: false, staleCleaned: true, pid: existing.pid || null, port: null, url: null, clients: 0 };
-    if (flags.json) console.log(JSON.stringify(out, null, 2));
+    const out = { running: false, staleCleaned: true, pid: existing.pid || null, port: null, url: null, clients: 0, pluginVersion: null };
+    if (flags.json) console.log(formatJsonOutput(out));
     else printVisualCard("WATCH STATUS", paths.root, ["Status   : Not running (cleaned stale .watch.json)"]);
     return out;
   }
@@ -147,14 +147,16 @@ export async function cmdWatchStatus(paths, flags) {
     port: health.port,
     url: health.url,
     clients: Number(health.clients || 0),
+    pluginVersion: health.pluginVersion || existing.pluginVersion || null,
     startedAt: health.startedAt || existing.startedAt || null,
   };
   if (flags.json) {
-    console.log(JSON.stringify(out, null, 2));
+    console.log(formatJsonOutput(out));
   } else {
     printVisualCard("WATCH STATUS", out.url, [
       `Status   : Running`,
       `PID      : ${out.pid}`,
+      `Version  : ${out.pluginVersion || "unknown"}`,
       `Clients  : ${out.clients} connected`,
     ]);
   }
@@ -166,16 +168,16 @@ export async function cmdStop(paths, flags) {
   const existing = readOptionalJson(watchLockFile, null);
   if (!existing) {
     const out = { stopped: false, status: "not_running", pid: null, url: null };
-    if (flags.json) console.log(JSON.stringify(out, null, 2));
+    if (flags.json) console.log(formatJsonOutput(out));
     else printVisualCard("WATCH STOP", paths.root, ["Status   : No live watch server running"]);
     return out;
   }
 
-  const { alive } = await verifyWatchHealth(existing, paths.root);
+  const { alive } = await verifyWatchHealth(existing, paths.root, 1200);
   if (!alive) {
     try { unlinkSync(watchLockFile); } catch {}
     const out = { stopped: false, status: "stale_cleaned", pid: existing.pid || null, url: existing.url || null };
-    if (flags.json) console.log(JSON.stringify(out, null, 2));
+    if (flags.json) console.log(formatJsonOutput(out));
     else printVisualCard("WATCH STOP", paths.root, ["Status   : Cleaned stale .watch.json lock (process already exited)"]);
     return out;
   }
@@ -213,7 +215,7 @@ export async function cmdStop(paths, flags) {
     url: existing.url,
   };
   if (flags.json) {
-    console.log(JSON.stringify(out, null, 2));
+    console.log(formatJsonOutput(out));
   } else {
     printVisualCard("WATCH STOPPED", existing.url || paths.root, [
       `PID      : ${existing.pid}`,
@@ -232,18 +234,33 @@ export async function cmdWatch(paths, flags, callbacks) {
   const idleMinutes = Number.isFinite(idleMinRaw) && idleMinRaw >= 0 ? idleMinRaw : 120;
   const idleMs = idleMinutes > 0 ? idleMinutes * 60 * 1000 : 0;
 
+  const pluginVersion = getPluginVersion();
   const watchLockFile = join(paths.dir, ".watch.json");
-  const existingWatch = readOptionalJson(watchLockFile, null);
+  const startLockFile = join(paths.dir, ".watch.starting.lock");
+  let existingWatch = readOptionalJson(watchLockFile, null);
   if (existingWatch) {
-    const { alive } = await verifyWatchHealth(existingWatch, paths.root);
-    if (alive) {
+    let check = await verifyWatchHealth(existingWatch, paths.root, 1200);
+    if (!check.alive && check.reason === "timeout" && isPidAlive(existingWatch.pid)) {
+      check = await verifyWatchHealth(existingWatch, paths.root, 1200);
+    }
+    if (check.alive) {
       printVisualCard("LIVE WATCH ALREADY RUNNING", existingWatch.url, [
         `PID      : ${existingWatch.pid}`,
         `Status   : Reusing active watch server (skipped duplicate tab)`,
       ]);
       return;
     }
-    try { unlinkSync(watchLockFile); } catch {}
+    if (check.reason === "refused" || check.reason === "dead" || !isPidAlive(existingWatch.pid)) {
+      try { unlinkSync(watchLockFile); } catch {}
+    } else if (check.reason === "timeout" && isPidAlive(existingWatch.pid)) {
+      printVisualCard("LIVE WATCH ALREADY RUNNING", existingWatch.url, [
+        `PID      : ${existingWatch.pid}`,
+        `Status   : Existing watch process is busy; skipping duplicate startup`,
+      ]);
+      return;
+    } else {
+      try { unlinkSync(watchLockFile); } catch {}
+    }
   }
 
   const shutdownToken = randomBytes(16).toString("hex");
@@ -275,7 +292,7 @@ export async function cmdWatch(paths, flags, callbacks) {
   };
 
   const watchedDirs = new Set();
-  const attachWatch = (dirPath, filterFn, recursive = true) => {
+  const attachWatch = (dirPath, filterFn, recursive = true, debounceMs = 140) => {
     const absDir = resolve(dirPath);
     if (!existsSync(absDir) || watchedDirs.has(absDir)) return;
     const handler = (_eventType, filename) => {
@@ -283,7 +300,7 @@ export async function cmdWatch(paths, flags, callbacks) {
       if (base === ".stitch" || base === ".figcraft" || base === "docs" || base === "specs") {
         ensureDynamicWatchers();
       }
-      if (!filterFn || filterFn(filename)) scheduleBroadcast();
+      if (!filterFn || filterFn(filename)) scheduleBroadcast(debounceMs);
     };
     const bindWatcher = (w) => {
       w.on("error", () => {});
@@ -340,6 +357,7 @@ export async function cmdWatch(paths, flags, callbacks) {
           return codeExtRe.test(s);
         },
         true,
+        600,
       );
     }
   };
@@ -360,9 +378,9 @@ export async function cmdWatch(paths, flags, callbacks) {
     return false;
   };
 
-  const scheduleBroadcast = () => {
+  const scheduleBroadcast = (delayMs = 140) => {
     if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(broadcastState, 140);
+    debounceTimer = setTimeout(broadcastState, delayMs);
   };
 
   const broadcastState = () => {
@@ -391,9 +409,6 @@ export async function cmdWatch(paths, flags, callbacks) {
     false,
   );
   ensureDynamicWatchers();
-
-  const initial = computeStateBundle(true);
-  lastDigest = createHash("sha1").update(initial.json).digest("hex");
 
   let shuttingDown = false;
   let heartbeat = null;
@@ -440,6 +455,7 @@ export async function cmdWatch(paths, flags, callbacks) {
         url: activeUrl,
         root: paths.root,
         clients: clients.size,
+        pluginVersion,
         startedAt,
       }));
       return;
@@ -604,6 +620,14 @@ export async function cmdWatch(paths, flags, callbacks) {
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 
+  const releaseStartLock = () => {
+    try {
+      if (existsSync(startLockFile)) {
+        const meta = readOptionalJson(startLockFile, null);
+        if (!meta?.pid || meta.pid === process.pid) unlinkSync(startLockFile);
+      }
+    } catch {}
+  };
   const explicitPort = flags.port !== undefined;
   const startListening = (attemptPort, attemptsLeft) => {
     const onError = (err) => {
@@ -611,6 +635,7 @@ export async function cmdWatch(paths, flags, callbacks) {
         startListening(attemptPort + 1, attemptsLeft - 1);
         return;
       }
+      releaseStartLock();
       failExit(`Watch server failed on ${host}:${attemptPort}: ${err.message}`);
     };
     server.once("error", onError);
@@ -622,15 +647,24 @@ export async function cmdWatch(paths, flags, callbacks) {
       try {
         writeFileSync(
           watchLockFile,
-          JSON.stringify({ pid: process.pid, port: activePort, url: activeUrl, root: paths.root, shutdownToken, startedAt }, null, 2) + "\n",
+          JSON.stringify({ pid: process.pid, port: activePort, url: activeUrl, root: paths.root, pluginVersion, shutdownToken, startedAt }, null, 2) + "\n",
           "utf8",
         );
         if (process.platform !== "win32") {
           try { chmodSync(watchLockFile, 0o600); } catch {}
         }
       } catch {}
+      releaseStartLock();
+      setImmediate(() => {
+        if (shuttingDown) return;
+        try {
+          const initial = computeStateBundle(true);
+          lastDigest = createHash("sha1").update(initial.json).digest("hex");
+        } catch {}
+      });
       printVisualCard("LIVE WATCH SERVER", activeUrl, [
         `Watching : ${paths.dirName}/ + .stitch/ + .figcraft/`,
+        `Version  : ${pluginVersion}`,
         `Updates  : Real-time SSE (/api/events) -> zero manual refresh`,
         `Stop     : node studio.mjs stop (or Ctrl+C)`,
       ]);
@@ -639,5 +673,22 @@ export async function cmdWatch(paths, flags, callbacks) {
       }
     });
   };
+  const skipDuplicate = withFileLock(startLockFile, () => {
+    const current = readOptionalJson(watchLockFile, null);
+    if (current && isPidAlive(current.pid) && current.pid !== process.pid) {
+      return current;
+    }
+    return null;
+  }, { staleMs: 10000, timeoutMs: 8000 });
+  if (skipDuplicate) {
+    const recheck = await verifyWatchHealth(skipDuplicate, paths.root, 1200);
+    if (recheck.alive || (recheck.reason === "timeout" && isPidAlive(skipDuplicate.pid))) {
+      printVisualCard("LIVE WATCH ALREADY RUNNING", skipDuplicate.url, [
+        `PID      : ${skipDuplicate.pid}`,
+        `Status   : Reusing active watch server (skipped duplicate tab)`,
+      ]);
+      return;
+    }
+  }
   startListening(port, 20);
 }

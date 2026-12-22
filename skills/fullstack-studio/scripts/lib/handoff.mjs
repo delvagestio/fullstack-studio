@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { detectSecretLeaks, failExit, nowIso, printVisualCard, readOptionalJson, writeFileAtomic } from "./common.mjs";
+import { detectSecretLeaks, failExit, formatJsonOutput, nowIso, printVisualCard, readOptionalJson, writeFileAtomic } from "./common.mjs";
 
 /**
  * Loads .studio/handoff.json safely.
@@ -131,7 +131,7 @@ export function cmdHandoff(paths, subcmd, flags, helpers = {}) {
 
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, entry: result.entry, total: result.store.entries.length }, null, 2));
+      console.log(formatJsonOutput({ ok: true, entry: result.entry, total: result.store.entries.length }));
       return;
     }
     printVisualCard("SESSION HANDOFF SAVED", `${result.entry.id} (${result.entry.stage})`, [
@@ -145,7 +145,7 @@ export function cmdHandoff(paths, subcmd, flags, helpers = {}) {
   const store = loadHandoff(paths);
   const latest = store.entries.length > 0 ? store.entries[store.entries.length - 1] : null;
   if (flags.json) {
-    console.log(JSON.stringify(flags.latest ? { latest, total: store.entries.length } : store, null, 2));
+    console.log(formatJsonOutput(flags.latest ? { latest, total: store.entries.length } : store));
     return;
   }
   const items = flags.latest ? (latest ? [latest] : []) : store.entries;

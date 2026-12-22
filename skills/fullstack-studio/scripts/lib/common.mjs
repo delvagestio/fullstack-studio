@@ -62,6 +62,22 @@ export const SKIP_EXACT_NAMES = new Set([
   "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "composer.lock", "Cargo.lock",
 ]);
 
+let cachedPluginVersion = null;
+
+export function getPluginVersion() {
+  if (cachedPluginVersion) return cachedPluginVersion;
+  try {
+    const pkgPath = resolve(SCRIPT_DIR, "..", "..", "..", "package.json");
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8").replace(/^\uFEFF/, ""));
+    if (typeof pkg?.version === "string" && pkg.version.trim()) {
+      cachedPluginVersion = pkg.version.trim();
+      return cachedPluginVersion;
+    }
+  } catch {}
+  cachedPluginVersion = "0.0.0";
+  return cachedPluginVersion;
+}
+
 export function nowIso() {
   return new Date().toISOString();
 }
@@ -208,6 +224,13 @@ export function withFileLock(lockPath, fn, options = {}) {
       ACTIVE_PROCESS_LOCKS.add(absLock);
       break;
     } catch (err) {
+      if (err?.code === "EPERM" || err?.code === "EACCES" || err?.code === "EBUSY") {
+        if (Date.now() >= deadline) {
+          failExit(`Timed out waiting for lock ${absLock} after ${timeoutMs}ms (${err.code}).`);
+        }
+        sleepSync(20 + Math.floor(Math.random() * 25));
+        continue;
+      }
       if (err?.code !== "EEXIST") throw err;
       let clearedStale = false;
       try {
@@ -282,14 +305,15 @@ export function readJsonObjectSafe(filePath) {
 }
 
 const BOOLEAN_FLAGS = new Set([
-  "json", "open", "stop", "remove", "strict", "parallel",
+  "json", "compact", "open", "stop", "remove", "strict", "parallel",
   "with-stitch", "with-antislop", "with-hook", "no-antislop", "no-stitch",
   "dry-run", "yes", "if-changed", "init", "studio", "outline", "check",
   "history", "versions", "detect", "sync", "roles",
   "allow-unspecified-files", "synced", "use-env-ref", "help", "all", "with-samples", "exclusive",
   "clear-all", "no-ui", "api-only", "skip-ui", "force", "skip-tests", "strict-dod",
   "show", "approve", "list", "consistency", "converge", "security", "traceability", "create-tasks",
-  "latest", "protect-existing", "sync-index", "waive", "reset-all",
+  "latest", "protect-existing", "sync-index", "sync-from-specs", "waive", "reset-all", "reset",
+  "skip-existing", "no-sync", "export-md", "readiness",
   "critical", "override-scope", "strict-scope", "technical-only", "files-unknown", "preview", "no-expiry",
 ]);
 
@@ -399,13 +423,13 @@ export function isPidAlive(pid) {
   return true;
 }
 
-export async function verifyWatchHealth(lockData, expectedRoot, timeoutMs = 400) {
+export async function verifyWatchHealth(lockData, expectedRoot, timeoutMs = 1200) {
   if (!lockData || !isPidAlive(lockData.pid) || !lockData.url) {
-    return { alive: false, health: null };
+    return { alive: false, health: null, reason: "dead" };
   }
   const baseUrl = String(lockData.url).replace(/\/$/, "");
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d{2,5}$/.test(baseUrl)) {
-    return { alive: false, health: null };
+    return { alive: false, health: null, reason: "invalid" };
   }
   const healthUrl = `${baseUrl}/api/health`;
   return new Promise((done) => {
@@ -419,7 +443,7 @@ export async function verifyWatchHealth(lockData, expectedRoot, timeoutMs = 400)
     const req = http.get(healthUrl, (res) => {
       if (res.statusCode !== 200) {
         res.resume();
-        finish({ alive: false, health: null });
+        finish({ alive: false, health: null, reason: "http_error" });
         return;
       }
       let raw = "";
@@ -428,7 +452,7 @@ export async function verifyWatchHealth(lockData, expectedRoot, timeoutMs = 400)
         raw += chunk;
         if (raw.length > 65536) {
           req.destroy();
-          finish({ alive: false, health: null });
+          finish({ alive: false, health: null, reason: "http_error" });
         }
       });
       res.on("end", () => {
@@ -437,20 +461,24 @@ export async function verifyWatchHealth(lockData, expectedRoot, timeoutMs = 400)
           const pidMatches = body && body.ok === true && body.pid === lockData.pid;
           const rootMatches = !expectedRoot || (typeof body.root === "string" && sameResolvedPath(body.root, expectedRoot));
           if (pidMatches && rootMatches) {
-            finish({ alive: true, health: body });
+            finish({ alive: true, health: body, reason: "ok" });
           } else {
-            finish({ alive: false, health: null });
+            finish({ alive: false, health: null, reason: "mismatch" });
           }
         } catch {
-          finish({ alive: false, health: null });
+          finish({ alive: false, health: null, reason: "parse_error" });
         }
       });
     });
     const timer = setTimeout(() => {
       req.destroy();
-      finish({ alive: false, health: null });
+      finish({ alive: false, health: null, reason: "timeout" });
     }, timeoutMs);
-    req.on("error", () => finish({ alive: false, health: null }));
+    req.on("error", (err) => finish({
+      alive: false,
+      health: null,
+      reason: err?.code === "ECONNREFUSED" ? "refused" : "http_error",
+    }));
   });
 }
 

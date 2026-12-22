@@ -238,7 +238,7 @@ function classifyNodeKind(node, inDeg, outDeg, edgeStats) {
 }
 
 /**
- * Parses a single Mermaid flowchart/graph code block into n8n/BPMN-ready nodes & edges.
+ * Parses a single Mermaid flowchart/graph code block into Flow Graph / BPMN-ready nodes & edges.
  */
 export function parseMermaidFlowchart(code, meta = {}) {
   const lines = String(code || "").replace(/^\uFEFF/, "").split(/\r?\n/);
@@ -605,7 +605,7 @@ function uniqueCap(list, cap = 6) {
 }
 
 /**
- * Secret-safely scans project source code to synthesize a live BPMN/n8n Application Flow.
+ * Secret-safely scans project source code to synthesize a live Flow Graph / BPMN Application Flow.
  */
 export function scanCodeApplicationFlow(paths, erdData = null) {
   const scannedAt = nowIso();
@@ -639,7 +639,7 @@ export function scanCodeApplicationFlow(paths, erdData = null) {
     }
 
     // Frontend pages / screens
-    const isPageFile = /(?:^|\/)(?:pages|views|screens)\/[^/]+\.(?:tsx|jsx|vue|svelte|dart)$/i.test(relLower) ||
+    const isPageFile = /(?:^|\/)(?:pages|views|screens)\/(?:.+\/)?[^/]+\.(?:tsx|jsx|vue|svelte|dart)$/i.test(relLower) ||
       /(?:^|\/)app\/(?:.+\/)?page\.(?:tsx|jsx|js|ts)$/i.test(relLower);
     if (isPageFile) {
       pageFiles.push(f.rel);

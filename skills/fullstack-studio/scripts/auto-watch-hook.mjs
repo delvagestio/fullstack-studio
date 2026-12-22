@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, openSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isPidAlive, readJsonObjectSafe, sameResolvedPath, verifyWatchHealth } from "./lib/common.mjs";
@@ -93,8 +93,56 @@ function buildPlatformOutput(platform, url, resumed) {
   };
 }
 
+async function pollForHealthyWatch(watchLockFile, targetRoot, timeoutMs = 3500) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 80));
+    const info = readJsonObjectSafe(watchLockFile);
+    if (info && isPidAlive(info.pid) && info.url && (!info.root || sameResolvedPath(info.root, targetRoot))) {
+      const { alive } = await verifyWatchHealth(info, targetRoot, 300);
+      if (alive) return info.url;
+    }
+  }
+  return "";
+}
+
+function tryAcquireStartLock(lockPath, staleMs = 8000) {
+  try {
+    const fd = openSync(lockPath, "wx");
+    try {
+      writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }) + "\n");
+    } finally {
+      closeSync(fd);
+    }
+    return true;
+  } catch (err) {
+    if (err?.code !== "EEXIST") return false;
+    try {
+      const meta = readJsonObjectSafe(lockPath);
+      const mtimeMs = statSync(lockPath).mtimeMs;
+      const ownerDead = Boolean(meta?.pid && !isPidAlive(Number(meta.pid)));
+      const expired = Date.now() - mtimeMs > staleMs;
+      if (ownerDead || expired) {
+        unlinkSync(lockPath);
+        const fd = openSync(lockPath, "wx");
+        try {
+          writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }) + "\n");
+        } finally {
+          closeSync(fd);
+        }
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+}
+
 async function main() {
   try {
+    if (process.env.FULLSTACK_STUDIO_NO_HOOK === "1") {
+      process.stdout.write("{}\n");
+      return;
+    }
     const explicitPlatform = parsePlatformArg(process.argv.slice(2));
     const input = await readStdinJson();
     const platform = detectPlatform(explicitPlatform, input);
@@ -147,36 +195,53 @@ async function main() {
     }
 
     const watchLockFile = join(activeDir, ".watch.json");
+    const startLockFile = join(activeDir, ".watch.hook.lock");
+    const verbose = process.env.FULLSTACK_STUDIO_HOOK_VERBOSE === "1";
     const existing = readJsonObjectSafe(watchLockFile);
     if (existing) {
-      const { alive } = await verifyWatchHealth(existing, targetRoot, 400);
-      if (alive) {
-        process.stdout.write(JSON.stringify(buildPlatformOutput(platform, existing.url, true)) + "\n");
+      let check = await verifyWatchHealth(existing, targetRoot, 1200);
+      if (!check.alive && check.reason === "timeout" && isPidAlive(existing.pid)) {
+        check = await verifyWatchHealth(existing, targetRoot, 1200);
+      }
+      if (check.alive || (check.reason === "timeout" && isPidAlive(existing.pid))) {
+        if (verbose && check.alive) {
+          process.stdout.write(JSON.stringify(buildPlatformOutput(platform, existing.url, true)) + "\n");
+        } else {
+          process.stdout.write("{}\n");
+        }
         return;
       }
     }
 
-    const child = spawn(process.execPath, [STUDIO_SCRIPT, "watch", "--open", "--cwd", targetRoot], {
-      cwd: targetRoot,
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true,
-      env: process.env,
-    });
-    child.unref();
+    const acquired = tryAcquireStartLock(startLockFile, 8000);
+    if (!acquired) {
+      const reusedUrl = await pollForHealthyWatch(watchLockFile, targetRoot, 3500);
+      if (verbose && reusedUrl) {
+        process.stdout.write(JSON.stringify(buildPlatformOutput(platform, reusedUrl, true)) + "\n");
+      } else {
+        process.stdout.write("{}\n");
+      }
+      return;
+    }
 
     let liveUrl = "";
-    const deadline = Date.now() + 2500;
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 80));
-      const info = readJsonObjectSafe(watchLockFile);
-      if (info && isPidAlive(info.pid) && info.url && (!info.root || sameResolvedPath(info.root, targetRoot))) {
-        const { alive } = await verifyWatchHealth(info, targetRoot, 250);
-        if (alive) {
-          liveUrl = info.url;
-          break;
-        }
-      }
+    try {
+      const watchArgs = [STUDIO_SCRIPT, "watch"];
+      if (process.env.FULLSTACK_STUDIO_HOOK_OPEN === "1") watchArgs.push("--open");
+      watchArgs.push("--cwd", targetRoot);
+      const child = spawn(process.execPath, watchArgs, {
+        cwd: targetRoot,
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+        env: process.env,
+      });
+      child.unref();
+      liveUrl = await pollForHealthyWatch(watchLockFile, targetRoot, 3500);
+    } finally {
+      try {
+        if (existsSync(startLockFile)) unlinkSync(startLockFile);
+      } catch {}
     }
 
     if (liveUrl) {

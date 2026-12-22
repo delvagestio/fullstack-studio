@@ -4,6 +4,7 @@ import { AI_SELF_APPROVAL_NAMES } from "./governance.mjs";
 import {
   detectSecretLeaks,
   failExit,
+  formatJsonOutput,
   nowIso,
   printVisualCard,
   readOptionalJson,
@@ -390,7 +391,7 @@ export function cmdReview(paths, subcmd, flags, helpers = {}) {
 
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, review: entry, reviews: saved }, null, 2));
+      console.log(formatJsonOutput({ ok: true, review: entry, reviews: saved }));
       return;
     }
     printVisualCard("BEHAVIORAL REVIEW RECORDED", `${entry.id}: ${entry.requirementId}`, [
@@ -446,7 +447,7 @@ export function cmdReview(paths, subcmd, flags, helpers = {}) {
 
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, review: entry, reviews: saved }, null, 2));
+      console.log(formatJsonOutput({ ok: true, review: entry, reviews: saved }));
       return;
     }
     printVisualCard("BEHAVIORAL EXCEPTION APPROVED", `${entry.id}: ${entry.requirementId}`, [
@@ -460,7 +461,7 @@ export function cmdReview(paths, subcmd, flags, helpers = {}) {
   const loaded = loadReviews(paths);
   const summary = summarizeBehavioralReviews(loaded);
   if (flags.json) {
-    console.log(JSON.stringify({ exists: Boolean(loaded), summary, reviews: loaded || { version: 1, items: [] } }, null, 2));
+    console.log(formatJsonOutput({ exists: Boolean(loaded), summary, reviews: loaded || { version: 1, items: [] } }));
     return;
   }
   if (!loaded) {

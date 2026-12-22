@@ -3,6 +3,7 @@ import { basename, join } from "node:path";
 import { normalizeFilePath } from "./agents.mjs";
 import {
   failExit,
+  formatJsonOutput,
   nowIso,
   printVisualCard,
   readOptionalJson,
@@ -292,7 +293,7 @@ export function cmdScope(paths, subcmd, flags, helpers = {}) {
 
   if (!result.exists) {
     if (flags.json) {
-      console.log(JSON.stringify({ exists: false, scope: null }, null, 2));
+      console.log(formatJsonOutput({ exists: false, scope: null }));
       return;
     }
     printVisualCard("SCOPE CONTRACT NOT INITIALIZED", `${paths.dirName}/scope.json`, [
@@ -305,7 +306,7 @@ export function cmdScope(paths, subcmd, flags, helpers = {}) {
   const scopeData = result.scopeData;
 
   if (flags.json) {
-    console.log(JSON.stringify({ ok: true, exists: true, scope: scopeData }, null, 2));
+    console.log(formatJsonOutput({ ok: true, exists: true, scope: scopeData }));
     return;
   }
   printVisualCard(result.mutated ? "SCOPE CONTRACT UPDATED" : "SCOPE CONTRACT", `${paths.dirName}/scope.json`, [
@@ -422,7 +423,7 @@ export function cmdCr(paths, subcmd, flags, helpers = {}) {
     if (typeof helpers.onChanged === "function") helpers.onChanged();
 
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, changeRequest: entry, scope: scopeData }, null, 2));
+      console.log(formatJsonOutput({ ok: true, changeRequest: entry, scope: scopeData }));
       return;
     }
     printVisualCard(approved ? "CHANGE REQUEST APPROVED" : "CHANGE REQUEST LOGGED", `${entry.id}: ${entry.title}`, [
@@ -452,7 +453,7 @@ export function cmdCr(paths, subcmd, flags, helpers = {}) {
     if (typeof helpers.onChanged === "function") helpers.onChanged();
 
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, changeRequest: cr, scope: scopeData }, null, 2));
+      console.log(formatJsonOutput({ ok: true, changeRequest: cr, scope: scopeData }));
       return;
     }
     printVisualCard("CHANGE REQUEST APPROVED", `${cr.id}: ${cr.title}`, [
@@ -484,7 +485,7 @@ export function cmdCr(paths, subcmd, flags, helpers = {}) {
     if (typeof helpers.onChanged === "function") helpers.onChanged();
 
     if (flags.json) {
-      console.log(JSON.stringify({ ok: true, changeRequest: cr, restoredRules, legacyDiagnostics, scope: scopeData }, null, 2));
+      console.log(formatJsonOutput({ ok: true, changeRequest: cr, restoredRules, legacyDiagnostics, scope: scopeData }));
       return;
     }
     printVisualCard("CHANGE REQUEST REJECTED", `${cr.id}: ${cr.title}`, [
@@ -500,7 +501,7 @@ export function cmdCr(paths, subcmd, flags, helpers = {}) {
 
   const scopeData = loadScope(paths) || defaultScopeData(defaultProject);
   if (flags.json) {
-    console.log(JSON.stringify({ total: scopeData.changeRequests.length, changeRequests: scopeData.changeRequests }, null, 2));
+    console.log(formatJsonOutput({ total: scopeData.changeRequests.length, changeRequests: scopeData.changeRequests }));
     return;
   }
   printVisualCard("CHANGE REQUESTS", `${scopeData.changeRequests.length} recorded in ${paths.dirName}/scope.json`, [

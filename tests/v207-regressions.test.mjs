@@ -54,18 +54,41 @@ test("v2.0.7 auto-watch-hook avoids duplicate verbose messages on Claude/Codex",
   try {
     runStudio(dir, ["init", "--name", "HookApp", "--no-ui", "--compact"]);
 
-    // First call starts the watch server
-    execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "claude"], {
-      input: JSON.stringify({ cwd: dir, hook_event_name: "SessionStart", session_id: "s1" }),
-      env: hookEnv,
-      encoding: "utf8",
-    });
+    // First call starts the watch server with concise banner != additionalContext
+    const firstOut = JSON.parse(
+      execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "claude"], {
+        input: JSON.stringify({ cwd: dir, hook_event_name: "SessionStart", session_id: "s1" }),
+        env: hookEnv,
+        encoding: "utf8",
+      }),
+    );
+    assert.ok(firstOut.systemMessage.includes("started"));
+    assert.ok(firstOut.hookSpecificOutput.additionalContext.includes("started"));
+    assert.notEqual(
+      firstOut.systemMessage,
+      firstOut.hookSpecificOutput.additionalContext,
+      "systemMessage and additionalContext must not duplicate identical text",
+    );
+    assert.ok(
+      firstOut.systemMessage.length < firstOut.hookSpecificOutput.additionalContext.length,
+      "systemMessage banner must be shorter than additionalContext",
+    );
 
-    // Second call reports "already running" with concise banner != additionalContext
-    const claudeOut = JSON.parse(
+    // Second call while already running is quiet by default
+    const quietOut = JSON.parse(
       execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "claude"], {
         input: JSON.stringify({ cwd: dir, hook_event_name: "SessionStart", session_id: "s2" }),
         env: hookEnv,
+        encoding: "utf8",
+      }),
+    );
+    assert.deepEqual(quietOut, {});
+
+    // Verbose opt-in emits concise already running banner != additionalContext
+    const claudeOut = JSON.parse(
+      execFileSync(process.execPath, [HOOK_SCRIPT, "--platform", "claude"], {
+        input: JSON.stringify({ cwd: dir, hook_event_name: "SessionStart", session_id: "s3" }),
+        env: { ...hookEnv, FULLSTACK_STUDIO_HOOK_VERBOSE: "1" },
         encoding: "utf8",
       }),
     );

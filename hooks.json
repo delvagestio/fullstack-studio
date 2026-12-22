@@ -3,7 +3,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "node ./skills/fullstack-studio/scripts/auto-watch-hook.mjs",
+        "command": "node ./skills/fullstack-studio/scripts/auto-watch-hook.mjs --platform antigravity",
         "timeout": 8
       }
     ]

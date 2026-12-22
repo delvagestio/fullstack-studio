@@ -2516,9 +2516,9 @@ Setup & Planning:
   adr [--init | add --title "<Title>" --decision "..." | supersede --id <ADR-id> [--by <new-id>] | list] [--json]
                                     Create, supersede, or list Architecture Decision Records (.studio/adr/)
   vibepack [--init [--force] | --check [--strict]] [--json]
-                                    Scaffold or verify lean docs/feature-map.md, docs/prompt-guide.md & root AGENTS/GEMINI.md
-  specs [--init [--force] [--subset brd,srs,...]] [--list] [--check [--strict]] [--sync-index] [--json]
-                                    Scaffold, inspect, or audit Enterprise Specs in docs/specs/ (00-index + 01..08)
+                                    Scaffold or verify lean root AI contract (AGENTS.md or existing GEMINI.md)
+  specs [--init [--force] [--subset req,arch,ops]] [--list] [--check [--strict]] [--sync-index] [--json]
+                                    Scaffold, inspect, or audit 3 canonical Enterprise Specs in docs/specs/ (01-requirements, 02-architecture-api, 03-ops-release; legacy 8-doc compatible)
 
 Backlog & Execution:
   backlog import (--file <path.json> | --stdin) [--skip-existing] [--compact] [--json]

@@ -4449,12 +4449,12 @@ ${renderStudioStyles()}
             '<ul style="margin:6px 0 0;padding-left:18px;display:grid;gap:6px;">' +
               '<li><strong>PRD:</strong> Product Requirements Document describing business goals, users, Non-Goals, and flows.</li>' +
               '<li><strong>Roadmap (Epic x Milestone):</strong> Delivery matrix tracking Epics, User Stories, Revisions, and Sprint 0 foundations across Milestones.</li>' +
-              '<li><strong>Workflow:</strong> Interactive node-graph application flowchart parsed from blueprint.md or docs/feature-map.md with live Run Flow tracing.</li>' +
+              '<li><strong>Workflow:</strong> Dual-Track Existing Flow (As-Is) and live code-scanned App Flow with Flow Graph and BPMN Lanes plus Run Flow tracing.</li>' +
               '<li><strong>Architecture:</strong> Connected system topology showing frontend, API, backend, database, and CI/CD layers.</li>' +
               '<li><strong>ERD:</strong> Entity-Relationship Diagram showing database tables, columns, primary/foreign keys, and DDL SQL.</li>' +
               '<li><strong>ADR:</strong> Architecture Decision Record documenting technical choices, alternatives, and trade-offs.</li>' +
               '<li><strong>Kanban (Sub-tasks):</strong> Execution board tracking To Do, In Progress, Done, and Failed Sub-tasks plus the Swarm Coordinator and running specialists.</li>' +
-              '<li><strong>PRD, Design, Wiki, Governance &amp; Specs:</strong> Open full documents, Stitch UI screens, Scope/Checklists, and Enterprise Specs directly from the right Project Contents panel.</li>' +
+              '<li><strong>PRD, Design, Wiki, Governance &amp; Specs:</strong> Open full documents, FigCraft and Stitch UI prototypes, Scope/Checklists, and Enterprise Specs directly from the right Project Contents panel.</li>' +
             '</ul>' +
           '</div>' +
           '<div class="drawer-box"><strong>Keyboard Shortcuts:</strong>' +
