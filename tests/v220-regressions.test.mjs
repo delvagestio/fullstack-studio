@@ -111,6 +111,9 @@ test("v2.2.0 Studio Prototype Canvas provider, tokens.css sync, approval, and bo
     assert.ok(html.includes("togglePrdDiffBtn"));
     assert.ok(html.includes("togglePrdEditBtn"));
     assert.ok(html.includes("saveDesignTokensBtn"));
+    assert.ok(html.includes("copyBuildPromptBtn"));
+    assert.ok(html.includes("copyTaskPromptBtn"));
+    assert.ok(html.includes("buildUniversalAgentPrompt"));
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

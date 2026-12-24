@@ -206,6 +206,7 @@ ${renderStudioStyles()}
               </select>
             </div>
             <button type="button" class="btn-sm" id="resetFilters">Reset Filter</button>
+            <button type="button" class="btn-sm primary" id="copyBuildPromptBtn" style="margin-left:auto;" title="Copy universal build prompt for any AI coding agent">Copy Build Prompt</button>
           </div>
           <div class="crew-arena" id="subagentMonitor"></div>
           <div class="kanban-cols" id="kanbanCols"></div>
@@ -3026,6 +3027,125 @@ ${renderStudioStyles()}
       return out;
     }
 
+    function buildUniversalAgentPrompt(singleTask) {
+      const projectName = DATA.project || "Project";
+      const featMap = new Map((DATA.features || []).map((f) => [f.id, f.name]));
+      const lines = [
+        "Project: " + projectName + " (Fullstack Studio local workspace)",
+        "Execute this task in the local repository root containing .studio/ using any AI coding agent.",
+        "",
+        "Locate the Fullstack Studio CLI (set STUDIO_CLI to the first existing path):",
+        "- ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs",
+        "- ~/.agents/skills/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs",
+        "- ~/.agents/skills/fullstack-studio/scripts/studio.mjs",
+        "- $CLAUDE_PLUGIN_ROOT/skills/fullstack-studio/scripts/studio.mjs",
+        "- $CODEX_PLUGIN_ROOT/skills/fullstack-studio/scripts/studio.mjs",
+        "- $CURSOR_PLUGIN_ROOT/skills/fullstack-studio/scripts/studio.mjs",
+        "",
+        "Before editing code, read .studio/PRD.md, .studio/DESIGN.md, .studio/erd.json, .studio/tasks.json, and .studio/prototypes/ (if present).",
+        ""
+      ];
+
+      if (singleTask) {
+        const epicObj = (DATA.features || []).find((f) => f.id === singleTask.feature);
+        const epicName = epicObj ? epicObj.name : (singleTask.feature || "");
+        const matchedStory = singleTask.story && epicObj && Array.isArray(epicObj.stories)
+          ? epicObj.stories.find((s) => s.id === singleTask.story || s.title === singleTask.story)
+          : null;
+        const startCmd = singleTask.status === "failed" ? "retry" : "start";
+        lines.push("Target Sub-task: " + singleTask.ref + " [" + singleTask.status + "] - " + singleTask.title);
+        lines.push("Milestone: " + (singleTask.phase || 1) + " | Epic: " + epicName + " | Layer: " + (singleTask.layer || "general"));
+        if (matchedStory && matchedStory.userStory) {
+          lines.push("User Story: " + matchedStory.userStory);
+        } else if (singleTask.story) {
+          lines.push("User Story: " + singleTask.story);
+        }
+        if (Array.isArray(singleTask.files) && singleTask.files.length) {
+          lines.push("Target Files: " + singleTask.files.join(", "));
+        }
+        if (Array.isArray(singleTask.acceptanceCriteria) && singleTask.acceptanceCriteria.length) {
+          lines.push("Acceptance Criteria:");
+          singleTask.acceptanceCriteria.forEach((c, idx) => {
+            lines.push((idx + 1) + ". " + c);
+          });
+        }
+        lines.push("");
+        lines.push("Steps:");
+        lines.push('1. Inspect context: node "<STUDIO_CLI>" context "' + singleTask.ref + '"');
+        lines.push('2. Mark active: node "<STUDIO_CLI>" ' + startCmd + ' "' + singleTask.ref + '" --compact');
+        lines.push("3. Implement the code and UI strictly following the .studio/ specifications and existing repo conventions.");
+        lines.push("4. Run real build, lint, or test commands to verify the changes.");
+        lines.push('5. Mark done: node "<STUDIO_CLI>" complete "' + singleTask.ref + '" --test-cmd "<cmd>" --compact');
+        lines.push("This automatically updates .studio/tasks.json and .studio/board.html.");
+      } else {
+        const qRaw = ((document.getElementById("globalSearch") && document.getElementById("globalSearch").value) || "").trim();
+        const q = qRaw.toLowerCase();
+        const pVal = (document.getElementById("filterPhase") && document.getElementById("filterPhase").value) || "all";
+        const lVal = (document.getElementById("filterLayer") && document.getElementById("filterLayer").value) || "all";
+        const fVal = (document.getElementById("filterFeature") && document.getElementById("filterFeature").value) || "all";
+        const wVal = (document.getElementById("filterWorker") && document.getElementById("filterWorker").value) || "all";
+        const kVal = (document.getElementById("filterKind") && document.getElementById("filterKind").value) || "all";
+
+        const activeFilters = [];
+        if (pVal !== "all") activeFilters.push("Milestone=" + pVal);
+        if (lVal !== "all") activeFilters.push("Layer=" + lVal);
+        if (fVal !== "all") activeFilters.push("Epic=" + (featMap.get(fVal) || fVal));
+        if (wVal !== "all") activeFilters.push("Worker=" + wVal);
+        if (kVal !== "all") activeFilters.push("Type=" + kVal);
+        if (selectedSpecialistRole !== "all") activeFilters.push("Role=" + getClientSpecialistMeta(selectedSpecialistRole).label);
+        if (selectedKanbanStatus !== "all") activeFilters.push("Status=" + selectedKanbanStatus);
+        if (qRaw) activeFilters.push('Search="' + qRaw + '"');
+
+        const filteredTasks = (DATA.tasks || []).filter((t) => {
+          if (pVal !== "all" && String(t.phase || 1) !== pVal) return false;
+          if (lVal !== "all" && t.layer !== lVal) return false;
+          if (fVal !== "all" && t.feature !== fVal) return false;
+          if (wVal !== "all" && (t.assignedTo || "") !== wVal) return false;
+          if (kVal !== "all" && (t.kind || "feature") !== kVal) return false;
+          if (selectedSpecialistRole !== "all" && getClientSpecialistMeta(t).id !== selectedSpecialistRole) return false;
+          if (selectedKanbanStatus !== "all" && t.status !== selectedKanbanStatus) return false;
+          if (q) {
+            const filesStr = Array.isArray(t.files) ? t.files.join(" ") : "";
+            const hay = (t.title + " " + t.ref + " " + (t.description || "") + " " + (t.assignedTo || "") + " " + (t.role || "") + " " + filesStr).toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        const pendingTasks = filteredTasks.filter((t) => t.status !== "done");
+        if (activeFilters.length) {
+          lines.push("Active Kanban Scope: " + activeFilters.join(", "));
+        } else {
+          lines.push("Active Kanban Scope: All tasks");
+        }
+
+        if (pendingTasks.length === 0) {
+          lines.push("All tasks in the current view are completed.");
+          lines.push('Verify release readiness with: node "<STUDIO_CLI>" check --stage 5 --strict --compact');
+        } else {
+          lines.push("Pending Sub-tasks (" + pendingTasks.length + "):");
+          pendingTasks.slice(0, 15).forEach((t) => {
+            lines.push("- [" + t.status + "] " + t.ref + " (" + (t.layer || "general") + "): " + t.title);
+          });
+          if (pendingTasks.length > 15) {
+            lines.push("... and " + (pendingTasks.length - 15) + " more");
+          }
+          lines.push("");
+          lines.push("Execution Loop:");
+          lines.push('1. Pick the next unblocked sub-task via node "<STUDIO_CLI>" next --compact (or follow the listed scope in order).');
+          lines.push('2. Run node "<STUDIO_CLI>" context "<ref>" and node "<STUDIO_CLI>" start "<ref>" --compact.');
+          lines.push("3. Implement according to the .studio/ specifications and existing repo conventions.");
+          lines.push("4. Verify with real build, lint, or test commands.");
+          lines.push('5. Mark done with node "<STUDIO_CLI>" complete "<ref>" --test-cmd "<cmd>" --compact (or fail "<ref>" --note "<reason>" if blocked).');
+          lines.push("6. Repeat until the active scope is complete.");
+        }
+      }
+
+      lines.push("");
+      lines.push("Guardrails: Respect .studio/scope.json. Never modify .env, secrets, or live auth/account schemas without explicit user approval.");
+      return lines.join("\\n");
+    }
+
     function renderKanban() {
       renderSubagentMonitor();
       const qRaw = (document.getElementById("globalSearch").value || "").trim();
@@ -5164,10 +5284,13 @@ ${renderStudioStyles()}
             '</div>' +
           '</details>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button type="button" class="btn-sm primary" id="copyTaskPromptBtn">Copy Task Prompt</button>' +
             '<button type="button" class="btn-sm" id="jumpKanbanBtn">Open in Kanban</button>' +
             '<button type="button" class="btn-sm" id="jumpRoadmapBtn">Highlight in Roadmap</button>' +
           '</div>',
         onMount: () => {
+          const tpBtn = document.getElementById("copyTaskPromptBtn");
+          if (tpBtn) tpBtn.addEventListener("click", (e) => copyText(buildUniversalAgentPrompt(t), e.target));
           const ctxBtn = document.getElementById("copyCtxBtn");
           if (ctxBtn) ctxBtn.addEventListener("click", (e) => copyText(contextCmd, e.target));
           const cliBtn = document.getElementById("copyCliBtn");
@@ -5889,6 +6012,12 @@ ${renderStudioStyles()}
         syncHeaderAndCounts();
         rerenderCurrentView();
       });
+      const copyBuildBtn = document.getElementById("copyBuildPromptBtn");
+      if (copyBuildBtn) {
+        copyBuildBtn.addEventListener("click", () => {
+          copyText(buildUniversalAgentPrompt(null), copyBuildBtn);
+        });
+      }
 
       document.getElementById("brandLogoBtn").addEventListener("click", () => {
         const done = DATA.tasks.filter((t) => t.status === "done").length;
