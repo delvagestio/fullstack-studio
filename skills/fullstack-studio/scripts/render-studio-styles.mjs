@@ -925,14 +925,77 @@ export function renderStudioStyles() {
     }
     .canvas-toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .proto-canvas-stage {
-      position: relative; overflow: auto; border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+      position: relative; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--r-lg);
       background-color: var(--bg);
       background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 70%, transparent) 1px, transparent 1px);
-      background-size: 20px 20px; padding: 20px; min-height: 460px; max-height: 76dvh;
+      background-size: 20px 20px;
     }
-    .proto-canvas-inner { transform-origin: top left; display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 18px; width: 100%; }
-    .proto-canvas-stage.mode-focus { max-height: none; display: flex; justify-content: center; }
-    .proto-canvas-stage.mode-focus .proto-canvas-inner { display: block; max-width: 1480px; }
+    .proto-canvas-stage.mode-canvas {
+      height: clamp(540px, 76dvh, 880px); cursor: grab; touch-action: none; user-select: none;
+    }
+    .proto-canvas-stage.mode-canvas.dragging { cursor: grabbing; }
+    .proto-canvas-stage.mode-canvas .proto-canvas-inner {
+      position: absolute; top: 0; left: 0; transform-origin: 0 0;
+      display: grid; grid-template-columns: repeat(3, max-content); gap: 44px; padding: 48px;
+      width: max-content; will-change: transform;
+    }
+    .proto-artboard {
+      display: flex; flex-direction: column; gap: 10px; width: max-content;
+    }
+    .proto-artboard-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 6px 10px; background: var(--card); border: 1px solid var(--border-strong);
+      border-radius: var(--r-md); box-shadow: var(--shadow-sm); user-select: text;
+    }
+    .proto-artboard-meta { min-width: 0; flex: 1; }
+    .proto-artboard-title { font-weight: 700; font-size: 13.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+    .proto-artboard-actions { display: flex; gap: 5px; align-items: center; flex-wrap: nowrap; }
+    .proto-artboard-frame {
+      position: relative; overflow: hidden; border: 1.5px solid var(--border-strong);
+      border-radius: var(--r-md); background: var(--preview-frame-bg, #ffffff);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .proto-artboard-frame:hover {
+      border-color: var(--accent-fg); box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+    }
+    .proto-artboard-frame .design-iframe-scaler {
+      position: absolute; top: 0; left: 0; transform-origin: top left; border: 0; pointer-events: none;
+    }
+    .proto-artboard-frame .design-preview-img {
+      width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; pointer-events: none;
+    }
+    .proto-artboard-notes { max-width: 100%; user-select: text; }
+    .proto-artboard-notes:empty { display: none; }
+    .proto-artboard-hint {
+      position: absolute; right: 12px; bottom: 12px; z-index: 4;
+      padding: 4px 10px; border-radius: var(--r-pill); font-size: 11px; font-weight: 600;
+      background: color-mix(in srgb, var(--card) 92%, transparent);
+      border: 1px solid var(--border-strong); color: var(--muted); pointer-events: none;
+      backdrop-filter: blur(6px);
+    }
+    .proto-canvas-stage.mode-focus {
+      overflow: auto; min-height: 620px; max-height: none; padding: 24px;
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+      background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 55%, transparent) 1px, transparent 1px);
+    }
+    .proto-focus-shell {
+      width: 100%; max-width: 1480px; display: flex; flex-direction: column; gap: 12px; align-items: center;
+    }
+    .proto-focus-shell .proto-artboard-head { width: 100%; max-width: 100%; box-sizing: border-box; }
+    .proto-focus-shell .proto-artboard-notes { width: 100%; }
+    .proto-focus-frame {
+      position: relative; overflow: hidden; border: 1.5px solid var(--border-strong);
+      border-radius: var(--r-md); background: #ffffff;
+      box-shadow: 0 16px 42px rgba(15, 23, 42, 0.16);
+    }
+    .proto-focus-frame .proto-focus-iframe {
+      position: absolute; top: 0; left: 0; transform-origin: top left; border: 0; pointer-events: auto;
+      background: #ffffff;
+    }
+    .proto-focus-frame .design-preview-img {
+      width: 100%; height: auto; display: block;
+    }
     .proto-approve-btn {
       border: 1px solid var(--control-border); background: var(--bg); border-radius: var(--r-pill);
       padding: 3px 9px; font-size: 11.5px; font-weight: 700; color: var(--muted); cursor: pointer;

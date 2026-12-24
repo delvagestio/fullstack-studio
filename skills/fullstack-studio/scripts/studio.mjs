@@ -243,6 +243,17 @@ function loadDesignPages(paths, preferredProvider = "auto") {
   const figcraftFile = findFigcraftDocument(paths, figcraftMeta);
   const projectUrl = stitchMeta?.projectUrl || stitchMeta?.url || "";
 
+  const protoTokensCss = existsSync(paths.prototypesTokens)
+    ? (() => { try { return readFileSync(paths.prototypesTokens, "utf8").replace(/^\uFEFF/, ""); } catch { return ""; } })()
+    : "";
+  const injectProtoTokens = (html) => {
+    if (!html || !protoTokensCss) return html;
+    if (/data-studio-tokens/i.test(html)) return html;
+    const styleTag = `<style data-studio-tokens="1">\n${protoTokensCss}\n</style>`;
+    if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${styleTag}\n</head>`);
+    return `${styleTag}\n${html}`;
+  };
+
   const protoRawPages = existsSync(paths.prototypesDir)
     ? loadProviderPages(paths.prototypesDir, "prototypes", protoMeta, protoMeta?.provider === "foldline" ? "foldline" : "canvas")
     : [];
@@ -253,6 +264,7 @@ function loadDesignPages(paths, preferredProvider = "auto") {
       const m = protoMetaScreens.find((s) => s && (s.id === p.id || basename(String(s.file || ""), extname(String(s.file || ""))) === p.id));
       return {
         ...p,
+        html: p.html ? injectProtoTokens(p.html) : "",
         approved: Boolean(m?.approved),
         approvedAt: m?.approvedAt || null,
       };
@@ -274,6 +286,20 @@ function loadDesignPages(paths, preferredProvider = "auto") {
   else if (preferredProvider && preferredProvider !== "auto") provider = preferredProvider;
   else provider = "canvas";
 
+  let designPages;
+  if ((preferredProvider === "canvas" || preferredProvider === "foldline") && protoPages.length > 0) {
+    designPages = protoPages;
+  } else {
+    const protoIds = new Set(protoPages.map((p) => String(p.id || "").toLowerCase()).filter(Boolean));
+    const protoTitles = new Set(protoPages.map((p) => String(p.title || "").trim().toLowerCase()).filter(Boolean));
+    const notDup = (p) => {
+      const pid = String(p.id || "").toLowerCase();
+      const ptitle = String(p.title || "").trim().toLowerCase();
+      return !(pid && protoIds.has(pid)) && !(ptitle && protoTitles.has(ptitle));
+    };
+    designPages = [...protoPages, ...figcraftPages.filter(notDup), ...stitchPages.filter(notDup)];
+  }
+
   return {
     designMeta: {
       provider,
@@ -285,7 +311,7 @@ function loadDesignPages(paths, preferredProvider = "auto") {
       figcraftFile,
       figcraftAuditScore: figcraftMeta?.auditScore ?? null,
     },
-    designPages: [...protoPages, ...figcraftPages, ...stitchPages],
+    designPages,
   };
 }
 
@@ -374,7 +400,10 @@ function computeDesignSync(paths, designPath, designPages, preferredProvider = "
   else provider = "canvas";
 
   let status = "synced";
-  if (totalMetaScreens === 0 && downloadedCount === 0) status = "no_stitch_yet";
+  if ((provider === "canvas" || provider === "foldline") && canvasCount > 0) {
+    status = "synced";
+    missingScreens.length = 0;
+  } else if (totalMetaScreens === 0 && downloadedCount === 0) status = "no_stitch_yet";
   else if (missingScreens.length > 0) status = "missing_downloads";
   else if (designMdNewerThanExport) status = "design_stale";
 

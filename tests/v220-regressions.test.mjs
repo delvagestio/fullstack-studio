@@ -101,9 +101,49 @@ test("v2.2.0 Studio Prototype Canvas provider, tokens.css sync, approval, and bo
 
     const html = readFileSync(join(dir, ".studio", "board.html"), "utf8");
     assert.ok(html.includes("proto-canvas-stage"));
+    assert.ok(html.includes("proto-artboard"));
+    assert.ok(html.includes("protoCanvasStage"));
+    assert.ok(html.includes("canvasZoomFitBtn"));
     assert.ok(html.includes("togglePrdDiffBtn"));
     assert.ok(html.includes("togglePrdEditBtn"));
     assert.ok(html.includes("saveDesignTokensBtn"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test("v2.2.1 canvas provider prioritizes .studio/prototypes/ over .stitch/designs/ and injects tokens.css", () => {
+  const dir = makeTempDir("studio-v221-dedupe");
+  try {
+    runStudio(dir, ["init", "--name", "DedupeApp", "--design-provider", "canvas", "--compact"]);
+    runStudio(dir, ["design", "--init", "--compact"]);
+    runStudio(dir, ["design", "--sync-tokens", "--compact"]);
+
+    writeFileSync(
+      join(dir, ".studio", "prototypes", "01-login.html"),
+      "<!doctype html><html><head><title>Login</title></head><body><h1>Local Login</h1></body></html>\n",
+      "utf8",
+    );
+    mkdirSync(join(dir, ".stitch", "designs"), { recursive: true });
+    writeFileSync(
+      join(dir, ".stitch", "designs", "index.json"),
+      JSON.stringify({
+        projectId: "p-1",
+        screens: [{ id: "st-login", title: "Login", deviceType: "DESKTOP", htmlFile: ".stitch/designs/st-login.html" }],
+      }, null, 2),
+      "utf8",
+    );
+    writeFileSync(
+      join(dir, ".stitch", "designs", "st-login.html"),
+      "<!doctype html><html><head><title>Stitch Login</title></head><body><h1>Old Stitch</h1></body></html>\n",
+      "utf8",
+    );
+
+    runStudio(dir, ["board", "--compact"]);
+    const html = readFileSync(join(dir, ".studio", "board.html"), "utf8");
+    assert.ok(html.includes("data-studio-tokens"));
+    assert.ok(html.includes("Local Login"));
+    assert.equal(html.includes("Old Stitch"), false);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

@@ -2,6 +2,14 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.2.1] - 2026-12-24
+
+### Improved (Interactive Infinite Studio Prototype Canvas & Stitch Deduplication)
+- **Infinite Pan/Zoom Whiteboard (`render-studio-styles.mjs`, `render-studio-ui.mjs`):** Replaced the cramped 340px card grid in Studio Prototype Canvas with an infinite dotted whiteboard supporting pointer drag panning, cursor-centered mouse wheel zoom (20% to 200%), Fit-to-viewport centering without iframe reloads, and unclipped artboards sized to real viewport proportions.
+- **Interactive Focus Mode (`render-studio-ui.mjs`, `render-studio-styles.mjs`):** Upgraded Focus mode to a centered full artboard with interactive iframe pointer events, screen-switcher pills, Prev/Next navigation, double-click entry from Canvas mode, inline revision notes, and approval toggles.
+- **Live `tokens.css` Injection & Stitch Deduplication (`studio.mjs`):** Inlined `.studio/prototypes/tokens.css` into preview `srcdoc` HTML so design tokens render consistently both online and offline. Prioritized `.studio/prototypes/` screens over legacy `.stitch/designs/` / `.figcraft/designs/` entries when `canvas` or `foldline` is selected, deduplicating migrated screens and suppressing stale Stitch sync banners.
+- **Regression Tests (`tests/v220-regressions.test.mjs`):** Added coverage for artboard canvas selectors, `.studio/prototypes/` prioritization over `.stitch/designs/`, and `data-studio-tokens` CSS injection.
+
 ## [2.2.0] - 2026-12-24
 
 ### Added (Studio Prototype Canvas, Foldline MCP, Modular 5x4 Stack Templates, PRD Diff/Multi-Plan)
