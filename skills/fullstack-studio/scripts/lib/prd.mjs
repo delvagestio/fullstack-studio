@@ -1,6 +1,7 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative } from "node:path";
 import {
   failExit,
   formatJsonOutput,
@@ -856,6 +857,24 @@ export function cmdPrd(paths, flags, helpers = {}) {
 
   const tasksData = typeof helpers.readTasksSafe === "function" ? helpers.readTasksSafe(paths) : null;
 
+  if (flags.diff) {
+    const fromArg = typeof flags.from === "string" ? flags.from : "";
+    const toArg = typeof flags.to === "string" ? flags.to : "";
+    const diffRes = computePrdDiff(paths, fromArg, toArg);
+    if (flags.json) {
+      console.log(formatJsonOutput(diffRes));
+      return;
+    }
+    const added = diffRes.lines.filter((l) => l.type === "add").length;
+    const removed = diffRes.lines.filter((l) => l.type === "del").length;
+    printVisualCard("PRD DIFF", `${diffRes.from} -> ${diffRes.to}`, [
+      `Changes : +${added} added, -${removed} removed`,
+      ...(diffRes.note ? [`Note    : ${diffRes.note}`] : []),
+      ...diffRes.lines.filter((l) => l.type !== "same").slice(0, 20).map((l) => `${l.type === "add" ? "+" : "-"} ${l.text}`),
+    ]);
+    return;
+  }
+
   if (flags.versions) {
     const rawForVer = readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "");
     const verSync = syncPrdVersions(paths, rawForVer, { tasksData, source: "cli" });
@@ -971,4 +990,269 @@ export function cmdPrd(paths, flags, helpers = {}) {
   }
 
   console.log(raw);
+}
+
+function readGitFile(root, gitRef, relPosix) {
+  try {
+    const res = spawnSync("git", ["show", `${gitRef}:${relPosix}`], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    if (res.status === 0 && typeof res.stdout === "string") {
+      return res.stdout.replace(/^\uFEFF/, "");
+    }
+  } catch {}
+  return null;
+}
+
+function diffLinesSimple(oldText, newText) {
+  const a = String(oldText || "").replace(/\r\n/g, "\n").split("\n");
+  const b = String(newText || "").replace(/\r\n/g, "\n").split("\n");
+  const maxMatrixCells = 600000;
+  if (a.length * b.length <= maxMatrixCells) {
+    const m = a.length;
+    const n = b.length;
+    const dp = new Array(m + 1);
+    for (let i = 0; i <= m; i++) dp[i] = new Int32Array(n + 1);
+    for (let i = m - 1; i >= 0; i--) {
+      for (let j = n - 1; j >= 0; j--) {
+        dp[i][j] = a[i] === b[j] ? 1 + dp[i + 1][j + 1] : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const out = [];
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (a[i] === b[j]) {
+        out.push({ type: "same", text: a[i] });
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        out.push({ type: "del", text: a[i] });
+        i++;
+      } else {
+        out.push({ type: "add", text: b[j] });
+        j++;
+      }
+    }
+    while (i < m) out.push({ type: "del", text: a[i++] });
+    while (j < n) out.push({ type: "add", text: b[j++] });
+    return out;
+  }
+  const setA = new Set(a);
+  const setB = new Set(b);
+  const out = [];
+  for (const line of a) out.push({ type: setB.has(line) ? "same" : "del", text: line });
+  for (const line of b) {
+    if (!setA.has(line)) out.push({ type: "add", text: line });
+  }
+  return out;
+}
+
+function resolvePrdSnapshotText(paths, refLabel) {
+  const ref = String(refLabel || "").trim();
+  const prdPath = resolvePrdPath(paths);
+  if (!ref || ref.toLowerCase() === "current" || ref.toLowerCase() === "working") {
+    return prdPath && existsSync(prdPath) ? { label: "current", text: readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "") } : null;
+  }
+  const planMatch = /^plan[-_ ]?(\d+)$/i.exec(ref);
+  if (planMatch) {
+    const planPrd = join(paths.plansDir, `plan-${planMatch[1]}`, PRD_FILE);
+    if (existsSync(planPrd)) {
+      return { label: `plan-${planMatch[1]}`, text: readFileSync(planPrd, "utf8").replace(/^\uFEFF/, "") };
+    }
+  }
+  if (prdPath) {
+    const relPosix = relative(paths.root, prdPath).replace(/\\/g, "/");
+    const gitText = readGitFile(paths.root, ref, relPosix);
+    if (gitText !== null) return { label: ref, text: gitText };
+  }
+  return null;
+}
+
+/**
+ * Computes a line-level diff for .studio/PRD.md against Git HEAD, a Git ref, or an archived plan snapshot.
+ */
+export function computePrdDiff(paths, fromVer = "", toVer = "") {
+  const prdPath = resolvePrdPath(paths);
+  if (!prdPath || !existsSync(prdPath)) {
+    return { ok: false, from: fromVer || "HEAD", to: toVer || "current", lines: [], added: 0, removed: 0, note: "PRD.md not found." };
+  }
+  const target = resolvePrdSnapshotText(paths, toVer || "current") || { label: "current", text: readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "") };
+  const relPosix = relative(paths.root, prdPath).replace(/\\/g, "/");
+  let base = null;
+  let note = "";
+
+  if (fromVer) {
+    base = resolvePrdSnapshotText(paths, fromVer);
+    if (!base) note = `Baseline '${fromVer}' not found in Git history or .studio/plans/.`;
+  } else {
+    const headText = readGitFile(paths.root, "HEAD", relPosix);
+    if (headText !== null) {
+      base = { label: "HEAD", text: headText };
+    } else if (existsSync(paths.plansDir)) {
+      const archived = listPlans(paths).archived;
+      if (archived.length > 0) {
+        const last = archived[archived.length - 1];
+        base = resolvePrdSnapshotText(paths, `plan-${last.planNumber}`);
+      }
+    }
+    if (!base) {
+      note = "No Git commit or archived plan snapshot found yet; showing current PRD baseline.";
+      base = { label: "initial", text: target.text };
+    }
+  }
+
+  const lines = base ? diffLinesSimple(base.text, target.text) : [];
+  const added = lines.filter((l) => l.type === "add").length;
+  const removed = lines.filter((l) => l.type === "del").length;
+  return {
+    ok: true,
+    from: base ? base.label : (fromVer || "HEAD"),
+    to: target.label,
+    added,
+    removed,
+    unchanged: added === 0 && removed === 0,
+    ...(note ? { note } : {}),
+    lines,
+  };
+}
+
+/**
+ * Lists archived plans in .studio/plans/ plus the currently active plan metadata.
+ */
+export function listPlans(paths, tasksData = null) {
+  const archived = [];
+  if (existsSync(paths.plansDir)) {
+    for (const ent of readdirSync(paths.plansDir, { withFileTypes: true })) {
+      if (!ent.isDirectory()) continue;
+      const m = /^plan-(\d+)$/.exec(ent.name);
+      if (!m) continue;
+      const meta = readOptionalJson(join(paths.plansDir, ent.name, "plan-meta.json"), null);
+      archived.push({
+        planNumber: Number(meta?.planNumber) || Number(m[1]),
+        planName: meta?.planName || `Plan ${m[1]}`,
+        archivedAt: meta?.archivedAt || null,
+        taskCount: Number(meta?.taskCount) || 0,
+        doneCount: Number(meta?.doneCount) || 0,
+        dir: join(paths.plansDir, ent.name),
+      });
+    }
+    archived.sort((a, b) => a.planNumber - b.planNumber);
+  }
+  const activeNumber = Number(tasksData?.planNumber) || (archived.length > 0 ? archived[archived.length - 1].planNumber + 1 : 1);
+  const activeName = tasksData?.planName || `Plan ${activeNumber}`;
+  const activeTasks = Array.isArray(tasksData?.tasks) ? tasksData.tasks : [];
+  return {
+    active: {
+      planNumber: activeNumber,
+      planName: activeName,
+      taskCount: activeTasks.length,
+      doneCount: activeTasks.filter((t) => t.status === "done").length,
+    },
+    archived,
+  };
+}
+
+/**
+ * Archives the current plan (PRD.md, prd-versions.json, tasks.json) into .studio/plans/plan-<N>/
+ * and starts Plan N+1 while preserving erd.json, techstack.json, DESIGN.md, wiki/, adr/, lessons, and scope.
+ */
+export function createNewPlan(paths, options = {}, helpers = {}) {
+  const name = String(options.name || "").trim();
+  if (!name) failExit('Usage: studio.mjs plan new --name "<Plan Name>"');
+  if (!existsSync(paths.tasks)) failExit("No .studio/tasks.json found. Run init first.");
+
+  return helpers.withTasksLock(paths, () => {
+    const data = helpers.readTasks(paths);
+    const existingPlans = listPlans(paths, data);
+    const archiveNum = existingPlans.active.planNumber;
+    const archiveDir = join(paths.plansDir, `plan-${archiveNum}`);
+    mkdirSync(archiveDir, { recursive: true });
+
+    const filesToCopy = [
+      [resolvePrdPath(paths), PRD_FILE],
+      [paths.prdVersions, "prd-versions.json"],
+      [paths.prdRevisions, "prd-revisions.json"],
+      [paths.tasks, "tasks.json"],
+    ];
+    const copied = [];
+    for (const [src, destName] of filesToCopy) {
+      if (src && existsSync(src)) {
+        copyFileSync(src, join(archiveDir, destName));
+        copied.push(destName);
+      }
+    }
+    const prevTasks = Array.isArray(data.tasks) ? data.tasks : [];
+    const archiveMeta = {
+      planNumber: archiveNum,
+      planName: data.planName || `Plan ${archiveNum}`,
+      archivedAt: nowIso(),
+      nextPlanName: name,
+      taskCount: prevTasks.length,
+      doneCount: prevTasks.filter((t) => t.status === "done").length,
+      files: copied,
+    };
+    writeFileAtomic(join(archiveDir, "plan-meta.json"), JSON.stringify(archiveMeta, null, 2) + "\n");
+
+    const nextNum = archiveNum + 1;
+    const preserved = {
+      version: data.version || 2,
+      project: data.project,
+      projectType: data.projectType || "existing",
+      docProfile: data.docProfile || "standard",
+      hasUi: data.hasUi !== false,
+      designProvider: data.designProvider,
+      executionMode: data.executionMode || "checkpoint",
+      planNumber: nextNum,
+      planName: name,
+      createdAt: data.createdAt || nowIso(),
+      updatedAt: nowIso(),
+      signoffs: {},
+      features: [],
+      tasks: [],
+    };
+    if (preserved.designProvider === undefined) delete preserved.designProvider;
+    helpers.saveTasks(paths, preserved);
+
+    return {
+      ok: true,
+      archived: archiveMeta,
+      archiveDir,
+      active: { planNumber: nextNum, planName: name },
+    };
+  });
+}
+
+export function cmdPlan(paths, subcmd, flags, helpers = {}) {
+  const action = String(subcmd || "list").trim().toLowerCase();
+  if (action === "list") {
+    const tasksData = typeof helpers.readTasksSafe === "function" ? helpers.readTasksSafe(paths) : null;
+    const info = listPlans(paths, tasksData);
+    if (flags.json) {
+      console.log(formatJsonOutput(info));
+      return;
+    }
+    printVisualCard("PROJECT PLANS", paths.root, [
+      `Active   : Plan ${info.active.planNumber} — ${info.active.planName} (${info.active.doneCount}/${info.active.taskCount} done)`,
+      `Archived : ${info.archived.length}`,
+      ...info.archived.map((p) => `  - Plan ${p.planNumber}: ${p.planName} (${p.doneCount}/${p.taskCount} done)`),
+    ]);
+    return;
+  }
+  if (action === "new") {
+    const res = createNewPlan(paths, { name: typeof flags.name === "string" ? flags.name : "" }, helpers);
+    if (flags.json) {
+      console.log(formatJsonOutput(res));
+      return;
+    }
+    printVisualCard("NEW PLAN CREATED", `Plan ${res.active.planNumber}: ${res.active.planName}`, [
+      `Archived : Plan ${res.archived.planNumber} (${res.archived.doneCount}/${res.archived.taskCount} done) -> .studio/plans/plan-${res.archived.planNumber}/`,
+      `Preserved: erd.json, techstack.json, DESIGN.md, wiki/, adr/, lessons.json, scope.json`,
+      `Next     : Draft Plan ${res.active.planNumber} PRD & backlog, then run check --stage 1 --strict`,
+    ]);
+    return;
+  }
+  failExit(`Unknown plan subcommand '${subcmd}'. Use: plan list | plan new --name "<Plan Name>"`);
 }

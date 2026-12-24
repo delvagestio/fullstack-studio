@@ -2,18 +2,19 @@
 
 Load this guide during active coding. Keep changes inside the active Sub-task's declared `files[]` and close every code task with `--test-cmd` or `--test-proof` (`--skip-tests --skip-reason` stays a visible risk).
 
-## Stage 2A — Frontend Prototype (`DESIGN.md` -> FigCraft MCP, Stitch MCP, or Manual Fallback)
+## Stage 2A — Frontend Prototype (`DESIGN.md` -> Studio Prototype Canvas + Optional Foldline / FigCraft / Stitch)
 
-> **Privacy & Offline First:** Core CLI, `.studio/board.html`, and **FigCraft MCP** run 100% locally offline (no API key or cloud upload). Only **Google Stitch MCP** sends sanitized `DESIGN.md` to the cloud and requires explicit user consent.
+> **Privacy & Offline First:** Core CLI, `.studio/board.html`, **Studio Prototype Canvas** (`.studio/prototypes/`), and **FigCraft MCP** run 100% locally offline. **Foldline MCP** accelerates `DESIGN.md` and reference layouts using the user's own account. **Google Stitch MCP** is an optional cloud fallback requiring explicit consent.
 
-1. **Verify `DESIGN.md`:** Run `node $STUDIO design --check --strict --compact` (complete Phase 1C in [stage-1c-design.md](./stage-1c-design.md) if missing). Optionally record your choice via `node $STUDIO design --provider figcraft|stitch|manual --compact`.
-2. **Option A — FigCraft MCP (100% Local / Offline):**
-   - Open/create `.figcraft/<project>.figcraft` (`open_file`/`save_file`), apply tokens (`design.configure`), and attach `DESIGN.md` rules (`design_documents`).
-   - Build reusable components/variants (`component.create`, `component.combineVariants`) and auto-layout frames (`create_node`, `batch`), then run `design.audit` + `design.fix`.
-   - Export previews via `export` to `.figcraft/designs/<screen>.png` (or `.webp`/`.svg`), write `.figcraft/metadata.json` (`{ documentPath, screens: [{ id, title, frameId, deviceType, width, height, file }] }`), and run `board --compact`. On edits, re-export and re-run `board`.
-3. **Option B — Google Stitch MCP (Cloud, Consented):** `list_projects`/`create_project` -> `upload_design_md` (sanitized base64) -> `create_design_system_from_design_md` -> `generate_screen_from_text` (no hex codes; target `DESKTOP`/`MOBILE`/`TABLET`/`AGNOSTIC`). Download all HTML via `download_file` to `.stitch/designs/<screenId>.html`, match `.stitch/metadata.json`, and run `board --compact`. On edits, sync `prd`/`design --revise`, re-download, and run `board`.
-4. **Option C — Manual Local Fallback (Offline / Declined):** Draft local wireframes matching `DESIGN.md`, get approval, and run `node $STUDIO signoff --stage 2a-manual --by "<human-name>" --note "..." --compact` (never fake metadata).
-5. **Gate 2B:** Pass `node $STUDIO gate --stage 2b --strict --compact`. Update `.studio/erd.json` and run `board` if fields or tables change.
+1. **Verify & Sync Tokens:** Run `node $STUDIO design --check --strict --compact` and `node $STUDIO design --sync-tokens --compact`. Set provider with `node $STUDIO design --provider canvas|foldline|figcraft|stitch|manual --compact`.
+2. **Primary — Studio Prototype Canvas (+ Optional Foldline MCP):**
+   - Generate standalone HTML screens inside `.studio/prototypes/<screen>.html` linked to `tokens.css` and `shell.css` (zero framework boilerplate). Optionally invoke Foldline MCP (`install_design` with `use: "reference"` for brand adaptation or `use: "as-is"`, plus `install_background` honoring `prefers-reduced-motion`).
+   - Run `node $STUDIO board --compact`, review in `board.html` (Canvas/Focus, Desktop/Tablet/Mobile, inline notes), and approve screens via the UI toggle or `design --approve-screen <id>`.
+3. **Optional — FigCraft MCP / Stitch MCP / Manual Fallback:**
+   - **FigCraft MCP (Local):** Open `.figcraft/<project>.figcraft`, build frames, run `design.audit`, export PNGs to `.figcraft/designs/`, update `.figcraft/metadata.json`, run `board`.
+   - **Google Stitch MCP (Cloud, Consented):** Push sanitized `DESIGN.md`, download HTML to `.stitch/designs/`, match `.stitch/metadata.json`, run `board`.
+   - **Manual:** Run `node $STUDIO signoff --stage 2a-manual --by "<human-name>" --note "..." --compact`.
+4. **Gate 2B:** Pass `node $STUDIO gate --stage 2b --strict --compact`. Update `.studio/erd.json` and `board` if fields change.
 
 ## Stage 2B — Frontend Code (Mock Data Only)
 
@@ -24,6 +25,7 @@ Load this guide during active coding. Keep changes inside the active Sub-task's 
 
 ## Stage 3 — Backend Development (`layer: "backend"`)
 
+- **Zero-Setup Local Bootstrap:** Start local Docker DB (`mariadb:11` or `postgres:16`), fill missing non-secret dev defaults without overwriting existing `.env` or live credentials, run migrations, and verify server health before reporting ready.
 - **Early CI/CD (`kind: "foundation"`):** Add automated `lint`, `typecheck`, and `test` checks early so every story merges verified.
 - **Database Schema & ERD Sync:** Confirm PK/FK, indexes, and delete rules (`RESTRICT`/`CASCADE`/`SET NULL`). Verify with `node $STUDIO erd --check --strict --compact` (preview DDL via `erd --export-sql`). Update `.studio/erd.json`, `PRD.md`, ADRs, and `board` before migrations whenever schema changes.
 - **Migrations:** Use a reversible migration tool matching the ORM (`drizzle-kit`, `prisma migrate`, `flyway`, `alembic`, `laravel`) with explicit rollback steps.

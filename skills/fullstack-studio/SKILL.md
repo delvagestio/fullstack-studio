@@ -2,8 +2,8 @@
 name: fullstack-studio
 description: >-
   [Fullstack Studio] Local-first six-stage workflow for building fullstack apps:
-  Planning (code scan, rebuild boundaries, wiki, PRD, 7-layer tech stack, commented ERD, Roadmap and Kanban),
-  Frontend (DESIGN.md, optional FigCraft local / Stitch MCP prototypes or manual approval, mock-data UI), Backend (schema, migrations, API, auth),
+  Planning (code scan, rebuild boundaries, wiki, PRD, modular 5x4 or custom 7-layer stack, commented ERD, Roadmap and Kanban),
+  Frontend (DESIGN.md, built-in Studio Prototype Canvas + optional Foldline/FigCraft/Stitch MCP, mock-data UI), Backend (schema, migrations, API, auth),
   Integration, Testing, and Deploy (with optional Supermemory sync).
   Do not use for trivial single-line typos, quick Q&A, or non-software tasks.
 ---
@@ -20,7 +20,7 @@ A six-stage engineering workflow from idea, rebuild, or existing repo to a relea
 2. **Single Source of Truth:** Canonical state lives in `.studio/*.json` plus `.studio/PRD.md`, `.studio/adr/*.md`, and `.studio/wiki/*.md`, rendered live in `.studio/board.html` (export static `.md` mirrors on demand via `board --export-md`).
 3. **ERD, ADRs & Techstack Order:** Run `erd set-engine`, author commented `.studio/erd.json`, revise PRD Ch. 6 first, log `adr add`, then `techstack --sync`.
 4. **Atomic Kanban & DoD:** Run one Sub-task at a time (`milestone -> layer -> epic -> position`). Close code tasks with `--test-cmd` (or `--test-proof` / `--skip-tests --skip-reason`). Max 2 auto-retries after `fail` before escalating.
-5. **Stage 2A Prototypes:** Choose **FigCraft MCP** (local `.figcraft/` -> `.figcraft/designs/`), **Google Stitch MCP** (consent before sending sanitized `DESIGN.md` -> `.stitch/designs/`), or manual wireframes + `signoff --stage 2a-manual --by "<human>"`. Run `board` after exporting previews.
+5. **Stage 2A Prototypes:** Default to **Studio Prototype Canvas** (`.studio/prototypes/` via `design --sync-tokens`, optionally accelerated by **Foldline MCP** `reference`/`as-is` templates). Keep **FigCraft MCP** (local), **Google Stitch MCP** (cloud, consented), or manual wireframes + `signoff --stage 2a-manual` as optional alternatives.
 6. **Security & Watch:** Never hardcode secrets, scan `.env*`, or alter live auth schemas without approval; respect `.studio/scope.json`. On `.studio/` repos, keep `watch --open` healthy.
 7. **Token Hygiene:** Pass `--compact` (or `FULLSTACK_STUDIO_COMPACT=1`), load only the active stage file below, and pass context via `context <ref>` + `handoff add`.
 
@@ -55,6 +55,6 @@ Run up to 4 concurrent subagents only for same `phase` + `layer`, zero unmet dep
 
 `$STUDIO`: Antigravity `~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs` · Claude/Codex/Cursor `$<HOST>_PLUGIN_ROOT/skills/fullstack-studio/scripts/studio.mjs` · standalone `~/.agents/skills/fullstack-studio/scripts/studio.mjs`. Run `node $STUDIO --help` for full flag lists.
 
-- **Plan:** `init`, `index`, `prd`, `design`, `workflow`, `erd`, `techstack`, `adr`, `vibepack`, `specs`
+- **Plan:** `init`, `index [--changed]`, `prd [--diff]`, `plan [list|new]`, `design [--sync-tokens]`, `workflow`, `erd`, `techstack [templates|apply-template]`, `adr`, `vibepack`, `specs`
 - **Build:** `backlog import`, `epic|story|subtask add`, `link`, `context`, `next`, `start`, `complete`, `fail`, `retry`
 - **Verify & Ops:** `check --stage 1|2a..6|post-deploy --strict`, `checklist --sync-from-specs`, `signoff`, `gate`, `audit`, `review`, `scope`, `cr`, `handoff`, `notes`, `lesson`, `watch --open|stop`, `board [--export-md]`, `status`, `doctor`, `setup`

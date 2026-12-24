@@ -2,6 +2,16 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.2.0] - 2026-12-24
+
+### Added (Studio Prototype Canvas, Foldline MCP, Modular 5x4 Stack Templates, PRD Diff/Multi-Plan)
+- **Built-in Studio Prototype Canvas (`lib/design.mjs`, `lib/watch.mjs`, `render-studio-ui.mjs`, `render-studio-styles.mjs`):** Added `.studio/prototypes/` as the default local/offline Stage 2A workspace (`canvas` provider) with `tokens.css` + `shell.css` generation (`design --sync-tokens`), screen approval toggles (`design --approve-screen` / `--unapprove-screen` and `POST /api/prototypes/approve`), Canvas vs Focus mode, Desktop/Tablet/Mobile viewport presets, zoom controls, sandboxed `/prototypes/*` serving, and an inline Design System Color Token Editor (`POST /api/design/tokens`).
+- **Foldline MCP Integration (`lib/doctor-setup.mjs`, `stage-1c-design.md`, `stage-build.md`):** Added `foldline` as an official design provider and MCP doctor check (dynamic user-account invocation only; zero proprietary prompts/code bundled), documenting `as-is` vs `reference` mode and reduced-motion live backgrounds while keeping FigCraft MCP and Google Stitch MCP as optional fallbacks.
+- **PRD Diff, Inline Edit & Multi-Plan (`lib/prd.mjs`, `lib/watch.mjs`, `render-studio-ui.mjs`):** Added `prd --diff` and live `GET /api/prd/diff` + `POST /api/prd/save` endpoints alongside `Diff` and `Edit` controls in `board.html`. Added `plan list` and `plan new --name "<Name>"` to archive completed plans under `.studio/plans/plan-<N>/` without deleting history while keeping schemas, ADRs, Wiki, and DESIGN.md intact.
+- **Modular 5x4 Starter Templates + Unrestricted Enterprise Stack (`lib/techstack.mjs`, `stage-1b-architecture.md`):** Added `techstack templates` and `techstack apply-template --stack <id> --db <id>` covering `nextjs-fullstack`, `tanstack-monorepo`, `mobile-monorepo`, `rust-hybrid`, and `rust-pure` paired independently with `mariadb`, `postgresql`, `sqlite`, or `none`, plus explicit Track A2 unrestricted 7-layer consultation with mandatory cross-layer compatibility checks.
+- **Incremental Monorepo Index, Phase Checkpoints & Installer Pruning (`studio.mjs`, `scripts/install.mjs`):** Added `index --changed` (Git-scoped incremental scanning with monorepo Wiki page suggestions), `phaseCheckpoint` review notices on `next` stage transitions, and stale-file pruning in `scripts/install.mjs` `copyTree()` preserving `COPY_SKIP_DIRS`.
+- **Regression Tests:** Added `tests/v220-regressions.test.mjs` covering templates, PRD diff, Multi-Plan, prototype canvas tokens/approvals, board controls, incremental index, phase checkpoints, and installer pruning.
+
 ## [2.1.0] - 2026-12-22
 
 ### Changed & Fixed (Quiet, Race-Free Hooks & Single-Instance Watch Startup)

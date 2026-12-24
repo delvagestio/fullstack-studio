@@ -378,6 +378,13 @@ ${renderStudioStyles()}
     let activePrdSlug = "";
     const openPrdEditors = new Set();
     let selectedDesignDevice = "ALL";
+    let designCanvasMode = "canvas";
+    let designCanvasZoom = 1;
+    let designViewportPreset = "AUTO";
+    let designFocusIndex = 0;
+    let prdDiffOpen = false;
+    let prdDiffData = null;
+    let prdEditOpen = false;
     let activeDesignSlug = "";
     const openDesignEditors = new Set();
     let activeDesignModalList = [];
@@ -3347,11 +3354,13 @@ ${renderStudioStyles()}
       const activeProvider = meta.provider || (DATA.designSync && DATA.designSync.provider) || "";
       const headingTitle = activeProvider === "figcraft"
         ? "FigCraft Design Prototype: " + esc(DATA.project)
-        : activeProvider === "hybrid"
-          ? "Design Prototypes (Stitch + FigCraft): " + esc(DATA.project)
-          : activeProvider === "stitch"
-            ? "Stitch Design Prototype: " + esc(DATA.project)
-            : "Design Prototype: " + esc(DATA.project);
+        : activeProvider === "foldline"
+          ? "Studio Prototype Canvas (Foldline MCP): " + esc(DATA.project)
+          : activeProvider === "hybrid"
+            ? "Design Prototypes (Hybrid): " + esc(DATA.project)
+            : activeProvider === "stitch"
+              ? "Stitch Design Prototype: " + esc(DATA.project)
+              : "Studio Prototype Canvas: " + esc(DATA.project);
       const figcraftPill = meta.figcraftFile
         ? '<span class="gate-tag done" title="Local FigCraft document">File: ' + esc(meta.figcraftFile) + '</span>'
         : '';
@@ -3380,13 +3389,16 @@ ${renderStudioStyles()}
         let syncCls = "synced";
         let syncLabel = "Synced";
         let syncActionBtn = "";
-        const showFigcraftBtn = activeProvider === "figcraft" || activeProvider === "hybrid" || !activeProvider;
-        const showStitchBtn = activeProvider === "stitch" || activeProvider === "hybrid" || !activeProvider;
+        const showCanvasHint = activeProvider === "canvas" || activeProvider === "foldline" || !activeProvider;
+        const showFigcraftBtn = activeProvider === "figcraft" || activeProvider === "hybrid";
+        const showStitchBtn = activeProvider === "stitch" || activeProvider === "hybrid";
         const syncTitle = activeProvider === "figcraft"
           ? "FigCraft Sync Status"
-          : activeProvider === "stitch"
-            ? "Stitch Sync Status"
-            : "Design Sync Status";
+          : activeProvider === "foldline"
+            ? "Foldline MCP + Canvas Status"
+            : activeProvider === "stitch"
+              ? "Stitch Sync Status"
+              : "Studio Prototype Canvas Status";
         if (ds.status === "missing_downloads") {
           syncCls = "error";
           syncLabel = "Missing Previews (" + ds.missingScreens.length + ")";
@@ -3395,7 +3407,8 @@ ${renderStudioStyles()}
           syncCls = "warn";
           syncLabel = "DESIGN.md Updated";
           syncActionBtn = '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            (showFigcraftBtn ? '<button type="button" class="btn-sm primary" id="copyFigcraftPushBtn">Copy FigCraft Prompt</button>' : '') +
+            (showCanvasHint ? '<button type="button" class="btn-sm primary" id="copyCanvasPushBtn">Copy Canvas Sync Prompt</button>' : '') +
+            (showFigcraftBtn ? '<button type="button" class="btn-sm" id="copyFigcraftPushBtn">Copy FigCraft Prompt</button>' : '') +
             (showStitchBtn ? '<button type="button" class="btn-sm" id="copyStitchPushBtn">Copy Stitch Prompt</button>' : '') +
           '</div>';
         } else if (ds.status === "no_stitch_yet") {
@@ -3404,9 +3417,10 @@ ${renderStudioStyles()}
             ? "Ready for FigCraft Design"
             : activeProvider === "stitch"
               ? "Ready for Stitch Push"
-              : "Ready for Stage 2A Prototype";
+              : "Ready for Studio Prototypes";
           syncActionBtn = '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            (showFigcraftBtn ? '<button type="button" class="btn-sm primary" id="copyFigcraftPushBtn">Copy FigCraft Prompt</button>' : '') +
+            (showCanvasHint ? '<button type="button" class="btn-sm primary" id="copyCanvasPushBtn">Copy Canvas / Foldline Prompt</button>' : '') +
+            (showFigcraftBtn ? '<button type="button" class="btn-sm" id="copyFigcraftPushBtn">Copy FigCraft Prompt</button>' : '') +
             (showStitchBtn ? '<button type="button" class="btn-sm" id="copyStitchPushBtn">Copy Stitch Prompt</button>' : '') +
           '</div>';
         }
@@ -3536,11 +3550,36 @@ ${renderStudioStyles()}
             }).join("") + '</div>'
           : '';
 
+        const tokensObj = DATA.designTokens || { colors: [], typography: [], spacing: [], radius: [] };
+        const tokenEditorColors = Array.isArray(tokensObj.colors) && tokensObj.colors.length ? tokensObj.colors : palette.map((p) => ({ name: p.name, hex: p.hex }));
+        const tokenEditorHtml = tokenEditorColors.length
+          ? '<div class="token-editor-panel">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                '<strong>Design System Token Editor</strong>' +
+                '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
+                  '<span class="ref-txt">' + esc(tokenEditorColors.length + " color(s) · " + (tokensObj.typography || []).length + " type · " + (tokensObj.spacing || []).length + " spacing · " + (tokensObj.radius || []).length + " radius") + '</span>' +
+                  '<button type="button" class="btn-sm primary" id="saveDesignTokensBtn">' + (isLiveHttpWatch() ? "Save Tokens to DESIGN.md" : "Live Watch Required to Save") + '</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="token-editor-grid">' +
+                tokenEditorColors.slice(0, 12).map((tk, ti) =>
+                  '<div class="token-edit-row">' +
+                    '<input type="color" data-tk-color="' + ti + '" value="' + esc(tk.hex) + '" aria-label="' + esc(tk.name) + ' color picker" />' +
+                    '<div style="min-width:0;flex:1;">' +
+                      '<div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(tk.name) + '</div>' +
+                      '<input type="text" data-tk-hex="' + ti + '" data-tk-name="' + esc(tk.name) + '" value="' + esc(tk.hex) + '" aria-label="' + esc(tk.name) + ' hex code" />' +
+                    '</div>' +
+                  '</div>'
+                ).join("") +
+              '</div>' +
+            '</div>'
+          : '';
+
         if (!DATA.designMd) {
           container.innerHTML = headerHtml + syncBannerHtml + dcBanner + renderEmptyGuideCard(
             "No DESIGN.md Found Yet",
-            "Create a brand and UI direction guide before generating Stitch prototype screens.",
-            "Please create DESIGN.md for this project using node studio.mjs design --init and fill all 8 anti-slop sections."
+            "Create a brand and UI direction guide before generating Studio Prototype Canvas screens.",
+            "Please create DESIGN.md for this project using node studio.mjs design --init (or fetch a DESIGN.md via Foldline MCP) and run node studio.mjs design --sync-tokens."
           );
         } else {
           const parsedDesign = parsePrdSectionsClient(DATA.designMd);
@@ -3615,8 +3654,50 @@ ${renderStudioStyles()}
                 '</ul></details>'
             : '';
 
-          container.innerHTML = headerHtml + syncBannerHtml + dcBanner + advisoriesHtml + previewHtml + swatchesHtml + searchBarHtml +
+          container.innerHTML = headerHtml + syncBannerHtml + dcBanner + advisoriesHtml + tokenEditorHtml + previewHtml + swatchesHtml + searchBarHtml +
             '<div class="prd-shell"><div class="prd-layout">' + dTocHtml + '<div class="prd-content">' + dIntroHtml + dSectionsHtml + emptySearchHtml + dRevHtml + '</div></div></div>';
+
+          container.querySelectorAll("[data-tk-color]").forEach((picker) => {
+            picker.addEventListener("input", () => {
+              const idx = picker.dataset.tkColor;
+              const hexInp = container.querySelector('[data-tk-hex="' + idx + '"]');
+              if (hexInp) hexInp.value = picker.value.toUpperCase();
+            });
+          });
+          container.querySelectorAll("[data-tk-hex]").forEach((inp) => {
+            inp.addEventListener("input", () => {
+              const val = inp.value.trim();
+              if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+                const idx = inp.dataset.tkHex;
+                const picker = container.querySelector('[data-tk-color="' + idx + '"]');
+                if (picker) picker.value = val;
+              }
+            });
+          });
+          const saveTkBtn = document.getElementById("saveDesignTokensBtn");
+          if (saveTkBtn) {
+            saveTkBtn.addEventListener("click", () => {
+              if (!isLiveHttpWatch()) {
+                announce("Start live watch server (node studio.mjs watch --open) to save token edits directly to DESIGN.md.");
+                return;
+              }
+              const colors = [];
+              container.querySelectorAll("[data-tk-hex]").forEach((inp) => {
+                colors.push({ name: inp.dataset.tkName, hex: inp.value.trim() });
+              });
+              fetch("/api/design/tokens", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ tokens: { colors: colors } }),
+              })
+                .then((r) => r.json())
+                .then((res) => {
+                  if (res && res.ok) announce("Saved " + (res.updatedCount || 0) + " token(s) to DESIGN.md & regenerated tokens.css.");
+                  else announce("Token save failed: " + ((res && res.error) || "unknown error"));
+                })
+                .catch(() => announce("Token save request failed."));
+            });
+          }
 
           const auditBtn = document.getElementById("copyDesignAuditBtn");
           if (auditBtn && dc) {
@@ -3652,59 +3733,99 @@ ${renderStudioStyles()}
           if (Object.prototype.hasOwnProperty.call(devCounts, d)) devCounts[d]++;
         });
         const filterButtonsHtml = pages.length
-          ? '<div class="design-filter-bar">' +
-              ["ALL", "DESKTOP", "MOBILE", "TABLET"].filter((d) => d === "ALL" || devCounts[d] > 0).map((d) => {
-                const act = selectedDesignDevice === d;
-                return '<button type="button" class="design-filter-btn ' + (act ? "active" : "") + '" data-design-device="' + d + '" aria-pressed="' + (act ? "true" : "false") + '">' +
-                  esc(d + " (" + devCounts[d] + ")") +
-                '</button>';
-              }).join("") +
+          ? '<div class="canvas-toolbar" role="toolbar" aria-label="Studio Prototype Canvas controls">' +
+              '<div class="canvas-toolbar-group">' +
+                '<div class="segmented" role="group" aria-label="Canvas mode">' +
+                  '<button type="button" data-canvas-mode="canvas" class="' + (designCanvasMode === "canvas" ? "active" : "") + '">Canvas</button>' +
+                  '<button type="button" data-canvas-mode="focus" class="' + (designCanvasMode === "focus" ? "active" : "") + '">Focus</button>' +
+                '</div>' +
+                ["ALL", "DESKTOP", "MOBILE", "TABLET"].filter((d) => d === "ALL" || devCounts[d] > 0).map((d) => {
+                  const act = selectedDesignDevice === d;
+                  return '<button type="button" class="design-filter-btn ' + (act ? "active" : "") + '" data-design-device="' + d + '" aria-pressed="' + (act ? "true" : "false") + '">' +
+                    esc(d + " (" + devCounts[d] + ")") +
+                  '</button>';
+                }).join("") +
+              '</div>' +
+              '<div class="canvas-toolbar-group">' +
+                '<div class="segmented" role="group" aria-label="Viewport preset">' +
+                  ["AUTO", "1440", "768", "390"].map((vp) => {
+                    const lbl = vp === "AUTO" ? "Auto" : (vp === "1440" ? "Desktop" : vp === "768" ? "Tablet" : "Mobile");
+                    return '<button type="button" data-vp-preset="' + vp + '" class="' + (designViewportPreset === vp ? "active" : "") + '">' + lbl + '</button>';
+                  }).join("") +
+                '</div>' +
+                '<button type="button" class="btn-sm" id="canvasZoomOutBtn" aria-label="Zoom out">-</button>' +
+                '<span class="ref-txt" id="canvasZoomLbl">' + Math.round(designCanvasZoom * 100) + '%</span>' +
+                '<button type="button" class="btn-sm" id="canvasZoomInBtn" aria-label="Zoom in">+</button>' +
+                '<button type="button" class="btn-sm" id="canvasZoomFitBtn">Fit</button>' +
+              '</div>' +
             '</div>'
           : '';
 
-        const cardsHtml = filteredPages.length
-          ? '<div class="design-grid" id="designGridCards">' + filteredPages.map((p, idx) => {
-              const provLabel = p.provider === "figcraft" ? "FigCraft" : "Stitch";
-              const noteKey = "design:screen-" + p.id;
-              const noteLabel = provLabel + " Screen: " + (p.title || p.id) + " (" + (p.deviceType || "SCREEN") + ")";
-              const hasNote = Boolean(notes[noteKey]);
-              return '<article class="design-card">' +
-                '<div class="design-card-head">' +
-                  '<div class="design-card-meta"><div class="design-card-title">' + formatMdInline(p.title, q) + '</div><div class="ref-txt">' + esc(provLabel + " · " + (p.deviceType || "MOBILE") + " · " + p.width + "x" + p.height) + '</div></div>' +
-                  '<span class="gate-tag ' + (p.html || p.imagePath ? "done" : "doing") + '">' + (p.html ? "HTML Ready" : p.imagePath ? "Image" : "Metadata") + '</span>' +
-                '</div>' +
-                '<div class="design-frame-wrap" data-design-slot="' + idx + '"></div>' +
-                '<div class="design-card-notes">' +
-                  renderInlineNoteBlock(noteKey, noteLabel, openDesignEditors, "Write UI/UX changes for this screen...") +
-                '</div>' +
-                '<div class="design-card-foot">' +
-                  '<span class="ref-txt">' + esc(p.htmlFile || p.sourceFile || p.id) + '</span>' +
-                  '<div style="display:flex;gap:6px;align-items:center;">' +
-                    '<button type="button" class="design-note-btn ' + (hasNote || openDesignEditors.has(noteKey) ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' + (hasNote ? "Edit Note" : "+ Revise Note") + '</button>' +
-                    '<button type="button" class="btn-sm primary" data-preview-idx="' + idx + '">Full Preview</button>' +
+        if (designFocusIndex >= filteredPages.length) designFocusIndex = 0;
+        const visiblePages = designCanvasMode === "focus" && filteredPages.length > 0
+          ? [filteredPages[designFocusIndex]]
+          : filteredPages;
+
+        const focusNavHtml = designCanvasMode === "focus" && filteredPages.length > 1
+          ? '<div class="canvas-toolbar-group" style="margin-bottom:10px;">' +
+              filteredPages.map((fp, fi) => '<button type="button" class="design-filter-btn ' + (fi === designFocusIndex ? "active" : "") + '" data-focus-idx="' + fi + '">' + esc(fp.title || fp.id) + '</button>').join("") +
+            '</div>'
+          : '';
+
+        const cardsHtml = visiblePages.length
+          ? '<div class="proto-canvas-stage ' + (designCanvasMode === "focus" ? "mode-focus" : "mode-canvas") + '" id="protoCanvasStage">' +
+              '<div class="proto-canvas-inner" id="protoCanvasInner" style="transform:scale(' + designCanvasZoom.toFixed(2) + ');">' +
+              visiblePages.map((p, idx) => {
+                const provLabel = p.provider === "figcraft" ? "FigCraft" : p.provider === "foldline" ? "Foldline" : p.provider === "canvas" ? "Canvas" : "Stitch";
+                const noteKey = "design:screen-" + p.id;
+                const noteLabel = provLabel + " Screen: " + (p.title || p.id) + " (" + (p.deviceType || "SCREEN") + ")";
+                const hasNote = Boolean(notes[noteKey]);
+                const isApproved = Boolean(p.approved);
+                const realIdx = designCanvasMode === "focus" ? designFocusIndex : idx;
+                return '<article class="design-card">' +
+                  '<div class="design-card-head">' +
+                    '<div class="design-card-meta"><div class="design-card-title">' + formatMdInline(p.title, q) + '</div><div class="ref-txt">' + esc(provLabel + " · " + (p.deviceType || "MOBILE") + " · " + (designViewportPreset !== "AUTO" ? designViewportPreset : p.width) + "x" + p.height) + '</div></div>' +
+                    '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
+                      '<button type="button" class="proto-approve-btn ' + (isApproved ? "approved" : "") + '" data-approve-id="' + esc(p.id) + '" data-approved="' + (isApproved ? "1" : "0") + '" aria-pressed="' + (isApproved ? "true" : "false") + '">' + (isApproved ? "Approved" : "Approve") + '</button>' +
+                      '<span class="gate-tag ' + (p.html || p.imagePath ? "done" : "doing") + '">' + (p.html ? "HTML" : p.imagePath ? "Image" : "Meta") + '</span>' +
+                    '</div>' +
                   '</div>' +
-                '</div>' +
-              '</article>';
-            }).join("") + '</div>'
+                  '<div class="design-frame-wrap" data-design-slot="' + idx + '"></div>' +
+                  '<div class="design-card-notes">' +
+                    renderInlineNoteBlock(noteKey, noteLabel, openDesignEditors, "Write UI/UX changes for this screen...") +
+                  '</div>' +
+                  '<div class="design-card-foot">' +
+                    '<span class="ref-txt">' + esc(p.htmlFile || p.sourceFile || p.id) + '</span>' +
+                    '<div style="display:flex;gap:6px;align-items:center;">' +
+                      '<button type="button" class="design-note-btn ' + (hasNote || openDesignEditors.has(noteKey) ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' + (hasNote ? "Edit Note" : "+ Revise Note") + '</button>' +
+                      '<button type="button" class="btn-sm primary" data-preview-idx="' + realIdx + '">Full Preview</button>' +
+                    '</div>' +
+                  '</div>' +
+                '</article>';
+              }).join("") +
+              '</div>' +
+            '</div>'
           : (pages.length
               ? '<div class="drawer-box">No prototype screens match the active filter.</div>'
               : renderEmptyGuideCard(
-                  "No Stage 2A Design Prototypes Yet",
-                  "Choose FigCraft MCP (100% local .figcraft/.fig -> .figcraft/designs/), Google Stitch MCP (cloud with consent -> .stitch/designs/), or manual local sign-off (signoff --stage 2a-manual).",
-                  "Please verify DESIGN.md with node studio.mjs design --check --strict, build Stage 2A prototypes using our chosen tool (FigCraft MCP local or Stitch MCP cloud), export previews to .figcraft/designs/ or .stitch/designs/, and run node studio.mjs board."
+                  "No Stage 2A Prototypes Yet",
+                  "Build local HTML prototypes in .studio/prototypes/ (optionally accelerated with Foldline MCP DESIGN.md & reference templates), or use FigCraft / Stitch as optional alternatives.",
+                  "Please run node studio.mjs design --sync-tokens --compact, generate screen HTML prototypes inside .studio/prototypes/ linked to tokens.css (using Foldline MCP reference templates if available), and run node studio.mjs board."
                 ));
 
-        container.innerHTML = headerHtml + syncBannerHtml + filterButtonsHtml + cardsHtml;
+        container.innerHTML = headerHtml + syncBannerHtml + filterButtonsHtml + focusNavHtml + cardsHtml;
 
-        filteredPages.forEach((p, idx) => {
+        visiblePages.forEach((p, idx) => {
           const slot = container.querySelector('[data-design-slot="' + idx + '"]');
           if (!slot) return;
           if (p.html) {
-            const w = Number(p.width) || 390;
+            const w = designViewportPreset !== "AUTO" ? Number(designViewportPreset) : (Number(p.width) || 390);
             const h = Math.max(820, Number(p.height) || 900);
-            const availW = Math.max(240, (slot.clientWidth || 300) - 16);
-            const dev = p.deviceType || "MOBILE";
-            const scale = dev === "DESKTOP" ? Math.min(0.32, availW / w) : Math.min(0.78, availW / w);
+            const availW = Math.max(240, (slot.clientWidth || 340) - 16);
+            const dev = designViewportPreset === "1440" ? "DESKTOP" : (designViewportPreset === "390" ? "MOBILE" : (p.deviceType || "MOBILE"));
+            const scale = designCanvasMode === "focus"
+              ? Math.min(1, availW / w)
+              : (dev === "DESKTOP" ? Math.min(0.42, availW / w) : Math.min(0.84, availW / w));
             const iframe = document.createElement("iframe");
             iframe.className = "design-iframe-scaler";
             iframe.setAttribute("sandbox", "allow-scripts");
@@ -3728,14 +3849,66 @@ ${renderStudioStyles()}
             img.setAttribute("height", String(Number(p.height) || 340));
             slot.appendChild(img);
           } else {
-            const targetDir = p.provider === "figcraft" ? ".figcraft/designs/" : ".stitch/designs/";
+            const targetDir = p.provider === "figcraft" ? ".figcraft/designs/" : (p.provider === "stitch" ? ".stitch/designs/" : ".studio/prototypes/");
             slot.innerHTML = '<div class="design-empty-preview"><strong>' + esc(p.title) + '</strong><span>Prototype preview has not been exported to ' + targetDir + ' yet.</span></div>';
           }
+        });
+
+        container.querySelectorAll("[data-canvas-mode]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            designCanvasMode = btn.dataset.canvasMode === "focus" ? "focus" : "canvas";
+            renderDesignView();
+          });
+        });
+        container.querySelectorAll("[data-vp-preset]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            designViewportPreset = btn.dataset.vpPreset || "AUTO";
+            renderDesignView();
+          });
+        });
+        container.querySelectorAll("[data-focus-idx]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            designFocusIndex = Number(btn.dataset.focusIdx) || 0;
+            renderDesignView();
+          });
+        });
+        const zOut = document.getElementById("canvasZoomOutBtn");
+        if (zOut) zOut.addEventListener("click", () => { designCanvasZoom = Math.max(0.5, +(designCanvasZoom - 0.1).toFixed(2)); renderDesignView(); });
+        const zIn = document.getElementById("canvasZoomInBtn");
+        if (zIn) zIn.addEventListener("click", () => { designCanvasZoom = Math.min(1.5, +(designCanvasZoom + 0.1).toFixed(2)); renderDesignView(); });
+        const zFit = document.getElementById("canvasZoomFitBtn");
+        if (zFit) zFit.addEventListener("click", () => { designCanvasZoom = 1; renderDesignView(); });
+        container.querySelectorAll("[data-approve-id]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const id = btn.dataset.approveId;
+            const nextVal = btn.dataset.approved !== "1";
+            if (!isLiveHttpWatch()) {
+              announce("Run node studio.mjs design --" + (nextVal ? "approve" : "unapprove") + "-screen " + id + " (or open via live watch server).");
+              return;
+            }
+            fetch("/api/prototypes/approve", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ screenId: id, approved: nextVal }),
+            })
+              .then((r) => r.json())
+              .then((res) => {
+                if (res && res.ok) {
+                  btn.dataset.approved = nextVal ? "1" : "0";
+                  btn.textContent = nextVal ? "Approved" : "Approve";
+                  btn.classList.toggle("approved", nextVal);
+                  btn.setAttribute("aria-pressed", nextVal ? "true" : "false");
+                  announce("Screen '" + id + "' marked " + (nextVal ? "approved." : "unapproved."));
+                }
+              })
+              .catch(() => announce("Failed to update screen approval."));
+          });
         });
 
         container.querySelectorAll("[data-design-device]").forEach((btn) => {
           btn.addEventListener("click", () => {
             selectedDesignDevice = btn.dataset.designDevice || "ALL";
+            designFocusIndex = 0;
             renderDesignView();
           });
         });
@@ -3747,6 +3920,13 @@ ${renderStudioStyles()}
           });
         });
         bindInlineNoteActions(container, openDesignEditors, renderDesignView, "(Please revise this design screen)");
+      }
+
+      const canvasPushBtn = document.getElementById("copyCanvasPushBtn");
+      if (canvasPushBtn) {
+        canvasPushBtn.addEventListener("click", () => {
+          copyText("Please verify DESIGN.md with node studio.mjs design --check --strict, run node studio.mjs design --sync-tokens --compact, build local HTML prototypes in .studio/prototypes/ linked to tokens.css (using Foldline MCP reference templates or live backgrounds honoring prefers-reduced-motion when available), and run node studio.mjs board.", canvasPushBtn);
+        });
       }
 
       const dlBtn = document.getElementById("copyStitchDownloadBtn");
@@ -4147,8 +4327,39 @@ ${renderStudioStyles()}
               '<div class="prd-ver-meta">' +
                 (activeVer && activeVer.createdAt ? '<span>' + esc(formatVerDate(activeVer.createdAt)) + '</span>' : '') +
                 (activeVer && activeVer.summary ? '<span>· ' + esc(activeVer.summary) + '</span>' : '') +
+                '<button type="button" class="btn-sm' + (prdDiffOpen ? ' primary' : '') + '" id="togglePrdDiffBtn">' + (prdDiffOpen ? "Hide Diff" : "Diff") + '</button>' +
+                '<button type="button" class="btn-sm' + (prdEditOpen ? ' primary' : '') + '" id="togglePrdEditBtn">' + (prdEditOpen ? "Cancel Edit" : "Edit") + '</button>' +
                 (!isViewingLatest ? '<button type="button" class="btn-sm primary" id="jumpLatestPrdBtn">Back to Latest</button>' : '') +
               '</div>' +
+            '</div>'
+          : '';
+
+        const prdDiffPanelHtml = prdDiffOpen
+          ? '<div class="prd-diff-panel" id="prdDiffPanel">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                '<strong>PRD Diff ' + (prdDiffData ? '(' + esc(prdDiffData.from + " -> " + prdDiffData.to) + ')' : '') + '</strong>' +
+                (prdDiffData ? '<span class="ref-txt">+' + esc(prdDiffData.added || 0) + ' / -' + esc(prdDiffData.removed || 0) + '</span>' : '') +
+              '</div>' +
+              (prdDiffData
+                ? (prdDiffData.note ? '<div class="ref-txt">' + esc(prdDiffData.note) + '</div>' : '') +
+                  '<div class="prd-diff-lines">' +
+                    (prdDiffData.lines || []).slice(0, 400).map((ln) =>
+                      '<div class="prd-diff-line ' + esc(ln.type || "same") + '">' + esc((ln.type === "add" ? "+ " : ln.type === "del" ? "- " : "  ") + (ln.text || "")) + '</div>'
+                    ).join("") +
+                  '</div>'
+                : '<div class="ref-txt">' + (isLiveHttpWatch() ? "Loading PRD diff..." : "Static file mode: run node studio.mjs watch --open or node studio.mjs prd --diff to view live diffs.") + '</div>') +
+            '</div>'
+          : '';
+
+        const prdEditPanelHtml = prdEditOpen
+          ? '<div class="prd-editor-panel" id="prdEditorPanel">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+                '<strong>Edit .studio/PRD.md</strong>' +
+                '<div style="display:flex;gap:6px;align-items:center;">' +
+                  '<button type="button" class="btn-sm primary" id="savePrdEditBtn">' + (isLiveHttpWatch() ? "Save PRD" : "Live Watch Required") + '</button>' +
+                '</div>' +
+              '</div>' +
+              '<textarea class="prd-editor-textarea" id="prdEditTextarea" aria-label="PRD Markdown editor">' + esc(DATA.prdMarkdown || "") + '</textarea>' +
             '</div>'
           : '';
 
@@ -4258,7 +4469,56 @@ ${renderStudioStyles()}
               '</ul></details>'
           : '';
 
-        bodyEl.innerHTML = versionBarHtml + searchBarHtml + '<div class="prd-layout">' + tocHtml + '<div class="prd-content">' + metaOnlyHtml + introHtml + sectionsHtml + emptySearchHtml + revHtml + '</div></div>';
+        bodyEl.innerHTML = versionBarHtml + prdDiffPanelHtml + prdEditPanelHtml + searchBarHtml + '<div class="prd-layout">' + tocHtml + '<div class="prd-content">' + metaOnlyHtml + introHtml + sectionsHtml + emptySearchHtml + revHtml + '</div></div>';
+        const diffBtn = document.getElementById("togglePrdDiffBtn");
+        if (diffBtn) {
+          diffBtn.addEventListener("click", () => {
+            prdDiffOpen = !prdDiffOpen;
+            if (prdDiffOpen && isLiveHttpWatch()) {
+              fetch("/api/prd/diff")
+                .then((r) => r.json())
+                .then((d) => { prdDiffData = d; renderDocView("prd"); })
+                .catch(() => { prdDiffData = { ok: false, from: "HEAD", to: "current", added: 0, removed: 0, note: "Failed to load diff from watch server.", lines: [] }; renderDocView("prd"); });
+            }
+            renderDocView("prd");
+          });
+        }
+        const editBtn = document.getElementById("togglePrdEditBtn");
+        if (editBtn) {
+          editBtn.addEventListener("click", () => {
+            prdEditOpen = !prdEditOpen;
+            renderDocView("prd");
+          });
+        }
+        const savePrdBtn = document.getElementById("savePrdEditBtn");
+        if (savePrdBtn) {
+          savePrdBtn.addEventListener("click", () => {
+            if (!isLiveHttpWatch()) {
+              announce("Start live watch server (node studio.mjs watch --open) to save PRD edits directly.");
+              return;
+            }
+            const ta = document.getElementById("prdEditTextarea");
+            const nextMd = ta ? ta.value : "";
+            fetch("/api/prd/save", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ content: nextMd, note: "Edited inline in board.html" }),
+            })
+              .then((r) => r.json())
+              .then((res) => {
+                if (res && res.ok) {
+                  DATA.prdMarkdown = nextMd;
+                  prdEditOpen = false;
+                  prdDiffData = null;
+                  announce("Saved .studio/PRD.md (Version " + (res.appVersion || DATA.appVersion) + ").");
+                  renderDocView("prd");
+                } else {
+                  announce("Save PRD failed: " + ((res && res.error) || "unknown error"));
+                }
+              })
+              .catch(() => announce("Save PRD request failed."));
+          });
+        }
         const jumpBodyBtn = document.getElementById("jumpLatestPrdBodyBtn");
         if (jumpBodyBtn) {
           jumpBodyBtn.addEventListener("click", () => {

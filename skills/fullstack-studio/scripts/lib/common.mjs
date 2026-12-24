@@ -122,6 +122,11 @@ export function getPaths(cwd = process.cwd(), preferInit = false) {
     figcraftDir: join(root, ".figcraft"),
     figcraftMeta: join(root, ".figcraft", "metadata.json"),
     figcraftDesigns: join(root, ".figcraft", "designs"),
+    prototypesDir: join(dir, "prototypes"),
+    prototypesManifest: join(dir, "prototypes", "manifest.json"),
+    prototypesTokens: join(dir, "prototypes", "tokens.css"),
+    prototypesShell: join(dir, "prototypes", "shell.css"),
+    plansDir: join(dir, "plans"),
     scopeJson: join(dir, SCOPE_JSON_FILE),
     scopeMd: join(dir, SCOPE_MD_FILE),
     governanceJson: join(dir, GOVERNANCE_JSON_FILE),
@@ -315,6 +320,7 @@ const BOOLEAN_FLAGS = new Set([
   "latest", "protect-existing", "sync-index", "sync-from-specs", "waive", "reset-all", "reset",
   "skip-existing", "no-sync", "export-md", "readiness",
   "critical", "override-scope", "strict-scope", "technical-only", "files-unknown", "preview", "no-expiry",
+  "diff", "changed", "sync-tokens", "templates",
 ]);
 
 export function sameResolvedPath(a, b) {

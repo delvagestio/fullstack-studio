@@ -1,42 +1,38 @@
-# Phase 1B — Interactive Layer-by-Layer Architecture, Hosting, Commented ERD & ADRs (Completes PRD Chapter 6)
+# Phase 1B — Architecture, Hosting, Commented ERD & ADRs (PRD Ch. 6)
 
-After the Discovery Brief and core PRD Chapters 1–4 & 7 are confirmed, run a thorough, educational architecture consultation so the user understands and chooses every technical building block before any schema or code is written:
+After confirming the Discovery Brief and PRD Ch. 1–4 & 7, guide the user through every building block before writing schema or code:
 
-- **Track A — New Projects & Major Architectural Additions:** Walk step by step through the **Layer-by-Layer Tech Stack & Hosting Consultation** (`1B.1`), confirm the **Architecture & Data Summary** (`1B.2`), log real **ADRs** (`1B.3`), and finalize the ERD, PRD Chapter 6, and Per-Stack Architecture Map (`1B.4`).
-- **Track B — Existing Projects (Inspect & Extend):** Run `node $STUDIO techstack --sync --compact` and `node $STUDIO erd --sync --compact` to inspect the current stack and schema. Consult interactively only on **newly added** layers, integrations, hosting changes, or schema additions. **Strict Account & Auth Data Protection:** Never modify, migrate, re-hash, reset, or drop existing `users`/`roles`/auth tables or alter login flows without explicit user approval and backup verification.
+- **Track A — New Projects:** Complete `1B.1` (templates or custom 7-layer stack), confirm `1B.2`, log ADRs (`1B.3`), and finalize ERD, PRD Ch. 6, and Architecture Map (`1B.4`).
+- **Track B — Existing Projects:** Run `techstack --sync --compact` and `erd --sync --compact`. Consult only on **new** layers, integrations, or tables. **Strict Account & Auth Protection:** Never alter, migrate, re-hash, reset, or drop live `users`/`roles`/auth tables without explicit user approval and backup verification.
 
-## 1B.1 Comprehensive Layer-by-Layer Tech Stack & Hosting Consultation
+## 1B.1 Two Tracks: Modular Starter Templates or Unrestricted Custom Stack
 
-**Never pitch a single pre-bundled end-to-end preset package up front** as a take-it-or-leave-it bundle (use the compact Optional Starter Combinations table below only if the user explicitly asks for a fast starter combo). Instead, guide the user **one layer at a time** using `ask_question` or numbered choices (**2–4 tailored options per layer**), explaining in plain language **what each option does, why it fits their project, pros/cons, learning/maintenance curve, and compatibility with earlier choices**:
+### Track A1 — Fast Modular Starter Templates (5 Stacks x 4 Databases)
 
-1. **Step 1 — Frontend (Client UI Layer):**
-   Present 2–4 fitting UI frameworks (`Next.js`, `Vite + React`, `Vue / Nuxt`, `SvelteKit`, `Astro`, `Flutter`, `React Native Expo`, or `Chrome Extension MV3`, or skip cleanly when `--no-ui`), explaining SSR/SEO vs. SPA vs. native client behavior, pros/cons, and why one option is recommended. Let the user choose.
-2. **Step 2 — Backend (Server Engine & Runtime):**
-   Present 2–4 backend options compatible with Step 1 (`Hono / NestJS / Fastify` on Node/Bun, `Next.js Route Handlers`, `Go (Gin/Fiber/Chi)`, `Rust (Axum + Tokio)`, `Python (FastAPI/Django)`, `Laravel PHP`, or Managed BaaS like `Supabase / Firebase`), explaining concurrency, ecosystem fit, hosting cost, and single-language vs. compiled trade-offs. Let the user choose.
-3. **Step 3 — API Contract & Frontend Integration (Layers 4 & 5):**
-   Based on the chosen Frontend + Backend pair, explain and let the user choose both the transport contract (`REST OpenAPI + JSON`, `tRPC`, `GraphQL`, `Server Actions / Inertia`, or `BaaS SDK`) and the client data-fetching layer (`TanStack Query + typed fetch`, `generated OpenAPI client`, `tRPC client`, etc.), noting caching, error states, and multi-client support.
-4. **Step 4 — Auth & Validation + Core API/RBAC Matrix (Layer 6):**
-   Explain auth strategies fitting the chosen Backend (`HttpOnly Cookie Sessions + Argon2id + RBAC`, `Better Auth / Lucia`, `JWT + Refresh Token Rotation`, or `Managed BaaS Auth`) and schema validation (`Zod`, `Pydantic`, `Serde`, or framework validators). Draft a concise **Core API Endpoints & RBAC Matrix** (key routes/actions and which user roles can access them) and confirm it with the user.
-5. **Step 5 — Database, Cache & Media Storage (Layer 3 — Evaluated Against Chosen Stack):**
-   First ask 4 plain questions: (1) does the app store relational records or transactions such as users, stock, orders, or payments? (2) where will it run? (3) what initial concurrency/traffic is expected? (4) what media/file uploads or background jobs exist? Then present relevant engines (`PostgreSQL`, `MySQL / MariaDB`, `SQLite / LibSQL`, `NoSQL`, optional `Redis` / `S3 / Cloudflare R2`, or explicit `None` for stateless/static apps) and **explicitly evaluate how each option integrates with the stack already chosen in Steps 1–4** (ORM/driver ergonomics such as Drizzle/Prisma, SQLx, SQLAlchemy, GORM, Eloquent; deployment coupling; and transaction safety). Let the user choose.
+Run `node $STUDIO techstack templates --compact`, then `node $STUDIO techstack apply-template --stack <id> --db <id> --compact`:
 
-| Database Option | Best For | Fit With Chosen Stack (Examples) | Key Notes |
-| --- | --- | --- | --- |
-| **PostgreSQL** *(Primary RDBMS Rec)* | SaaS, wallets, inventory, strict permissions, full-text or AI vector search. | Pairs cleanly with Drizzle/Prisma (TS), SQLx (Rust), pgx/GORM (Go), SQLAlchemy (Python), Supabase. | Strongest relational ACID integrity plus flexible `JSONB` columns. |
-| **MySQL / MariaDB** | Laravel/PHP backoffice, classic commerce, shared hosting environments. | Native fit with Laravel Eloquent, Go/Node `mysql2`, Prisma, and cPanel/VPS MariaDB. | Lightweight and widely supported on traditional servers. |
-| **SQLite / LibSQL** | Local-first tools, personal dashboards, browser extensions, low-write MVPs. | Embedded single-file with Drizzle/Better-SQLite3, LibSQL, or Turso edge replicas. | Zero DB server overhead; avoid for heavy concurrent multi-server writes. |
-| **NoSQL (MongoDB / Firestore)** | Unstructured logs, ephemeral chat rooms, variable document shapes. | Rapid prototyping with Mongoose/Firebase SDKs when schemas stay fluid. | Avoid for accounting, stock, or order ledgers where orphan rows cause bugs. |
+| Stack Preset ID | Core Stack | Notes |
+| --- | --- | --- |
+| `nextjs-fullstack` | Next.js + Tailwind + shadcn/ui + Better Auth + Drizzle | Unified web fullstack |
+| `tanstack-monorepo` | TanStack Start + Express/Hono + Better Auth + Drizzle | Web + API monorepo |
+| `mobile-monorepo` | Expo + Express/Rust API + shared Auth | Android & iOS monorepo |
+| `rust-hybrid` *(Rec Rust)* | React + Vite + shadcn/ui + OpenAPI -> Rust Axum + Tokio + SQLx + Argon2id | Safe backend + fast UI DX |
+| `rust-pure` *(100% Rust)* | Leptos/Dioxus WASM + Axum + SQLx + Argon2id | Slower WASM compile |
 
-6. **Step 6 — Testing & Hosting Target (Layer 7):**
-   Ask where to host and deploy with cost/control/maintenance trade-offs: **VPS + Docker** (Coolify/Dokploy/Caddy — full control, predictable cost), **Homelab + Docker** (Proxmox/Mini PC + Cloudflare Tunnel/Tailscale — zero cloud rent for internal tools), **Managed PaaS / Serverless** (Vercel, Cloudflare, Railway, Fly.io, Render — minimal ops, watch cold starts/pooling), **Shared Hosting / cPanel** (economical for PHP/static), or **App/Web Stores / Local Desktop** (`Flutter`/`Expo`/`MV3`). Confirm test suites (`Vitest`/`Pytest`/`Go Test`/`Cargo Test` + `Playwright`/`agent-browser` + optional `k6`).
+Independent database picker: `mariadb` (`mariadb:11`, Drizzle `mysql2` / `sqlx::MySqlPool`), `postgresql` (`postgres:16`, Drizzle `pg` / `sqlx::PgPool`), `sqlite` (zero-Docker local MVP), or `none`. Starter Combo *(Only If Requested)* maps cleanly via this 5x4 picker.
 
-| Starter Combo *(Only If Requested)* | Frontend + API | Backend + Auth | Database + Host |
-| --- | --- | --- | --- |
-| **TypeScript SaaS** | Next.js / React + REST/tRPC | Node/Hono + HttpOnly Session | PostgreSQL + Drizzle (Vercel / VPS Docker) |
-| **Fast Internal Ops** | React + Vite + GraphQL/REST | Rust Axum or Go Gin + Argon2id | MariaDB/PostgreSQL (Homelab + Cloudflare Tunnel) |
-| **Classic Backoffice** | Blade / Inertia + Tailwind | Laravel PHP + Sanctum | MySQL / MariaDB (VPS / cPanel) |
-| **Data / AI Service** | React / Next.js + OpenAPI | Python FastAPI + Pydantic | PostgreSQL + pgvector (VPS Docker / Fly.io) |
-| **Local-First / MVP** | Vite + React / Extension MV3 | Embedded / Local API | SQLite / LibSQL (Local / Cloudflare Pages) |
+### Track A2 — Unrestricted Custom / Enterprise 7-Layer Consultation
+
+For enterprise builds, **users may pick any frontend, backend, API protocol, auth, database, cache/queue, or hosting stack in the world**. Walk layer by layer (**2–4 options per layer**), explaining role, pros/cons, and compatibility.
+
+**Cross-Layer Compatibility Guardrail:** Verify ORM/driver maturity, auth transport (web HttpOnly cookies vs mobile Bearer tokens, CORS/CSRF), SSR/hydration fit, hosting runtime compatibility, and ACID transaction safety. Warn on mismatches and suggest concrete bridges before ADRs.
+
+1. **Frontend:** `Next.js`, `Vite + React`, `Vue/Nuxt`, `SvelteKit`, `Astro`, `Flutter`, `Expo`, or `MV3` (skip if `--no-ui`).
+2. **Backend:** `Hono/NestJS/Fastify`, `Next.js Routes`, `Go (Gin/Fiber/Chi)`, `Rust (Axum + Tokio)`, `Python (FastAPI/Django)`, `Laravel`, or BaaS.
+3. **API & Client Sync:** `REST OpenAPI`, `tRPC`, `GraphQL`, `Server Actions/Inertia`, or BaaS SDK + `TanStack Query` / typed client.
+4. **Auth & Validation + RBAC Matrix:** `HttpOnly Sessions + Argon2id`, `Better Auth`, `JWT + Refresh`, or BaaS Auth + `Zod`/`Pydantic`/`Serde`. Draft the **Core API & RBAC Matrix**.
+5. **Database, Cache & Storage:** Evaluate `PostgreSQL` (strongest ACID + JSONB), `MySQL / MariaDB` (shared/VPS friendly), `SQLite / LibSQL` (zero-Docker local), `NoSQL` (unstructured logs only), optional `Redis`/`S3/R2`, or `None` against Steps 1–4.
+6. **Testing & Hosting:** **VPS + Docker** (Coolify/Dokploy/Caddy), **Homelab + Docker** (Proxmox + Cloudflare Tunnel/Tailscale), **Managed PaaS** (Vercel/Cloudflare/Railway/Fly.io), **cPanel**, or **App/Web Stores**, plus `Vitest`/`Pytest`/`Go Test`/`Cargo Test` + `Playwright`.
 
 ## 1B.2 Architecture & Data Summary Confirmation (Mandatory Checkpoint)
 

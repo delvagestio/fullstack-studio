@@ -29,9 +29,11 @@ Whenever the user is rebuilding, replacing, or migrating an existing application
 
 Draft [resources/prd-template.md](../resources/prd-template.md) Chapters **1–4 and 7** first (Chapters **6** and **5** are completed after Phases **1B** and **1C**). Follow the calibrated interview cadence below (optionally using a `grilling` skill if installed):
 
-### Track A — New Projects & Major Epics (5 Mandatory Clusters, 3–5 Rounds, 2–3 Questions/Round)
+### Track A — New Projects & Major Epics (5 Mandatory Clusters, Intensive Interview -> Concise PRD)
 
 Ask 2–3 focused questions per turn with 2–3 options and 1 recommendation until all 5 clusters are clear:
+
+- **Concise Output Rule:** Keep the **interview thorough and detailed** so zero business rules or edge cases are missed, then synthesize `.studio/PRD.md` into a **concise, high-signal 7-chapter spec** (structured tables, bullet specs, stable AC IDs like `F1-AC1`, zero filler prose) for human readability and low token cost.
 
 - **Cluster 1 — Purpose, Background & Success Metrics:** Why is this app needed now, what core pain point does it solve, who are the primary users and admin roles, and what 2–4 measurable KPIs define success?
 - **Cluster 2 — MVP Scope, Explicit Non-Goals, Compliance & Dependencies:** Which capabilities ship in MVP vs. stay intentionally out of scope (`Non-Goals`), what business assumptions or third-party dependencies exist, which **regulatory compliance scope** applies (`UU PDP`, `GDPR`, `PCI-DSS`, `HIPAA`, or `None / Internal Only`), and what **data retention / deletion rules** govern user or transaction records?
@@ -49,6 +51,8 @@ For scoped additions or bug fixes in an existing repository, run 2 focused round
 ### PRD Revision & Token-Efficient Reading
 
 - Inspect existing chapters cheaply via `node $STUDIO prd --outline --compact` and `node $STUDIO prd --section <number|slug>`.
+- Compare changes via `node $STUDIO prd --diff [--from <git-ref|plan-N>] --compact`.
+- Manage Multi-Plan iterations (without deleting old plans) via `node $STUDIO plan list --compact` and `node $STUDIO plan new --name "<Plan Name>" --compact`.
 - Apply revisions cleanly via `node $STUDIO prd --revise <chapter|slug> --content "..." [--title "..."] [--note "..."] --compact` or add custom chapters (`8+`) via `node $STUDIO prd --add-section "<Title>" --content "..." --compact`. Inspect board chapter notes via `node $STUDIO notes --compact`.
 
 When Phase 1A is confirmed, load [stage-1b-architecture.md](./stage-1b-architecture.md).

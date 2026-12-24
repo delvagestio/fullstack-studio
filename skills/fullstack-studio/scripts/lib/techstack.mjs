@@ -1,7 +1,278 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { formatJsonOutput, nowIso, printVisualCard, readOptionalJson } from "./common.mjs";
+import { failExit, formatJsonOutput, nowIso, printVisualCard, readOptionalJson } from "./common.mjs";
 import { resolvePrdPath } from "./prd.mjs";
+
+export const DB_ENGINES = {
+  mariadb: {
+    id: "mariadb",
+    label: "MariaDB / MySQL",
+    icon: "mysql",
+    dockerImage: "mariadb:11",
+    role: "Relational ACID database (MariaDB 11 / MySQL compatible)",
+    tsOrm: "Drizzle ORM (mysql2)",
+    rustDriver: "SQLx (MySqlPool)",
+  },
+  postgresql: {
+    id: "postgresql",
+    label: "PostgreSQL",
+    icon: "postgres",
+    dockerImage: "postgres:16",
+    role: "Relational ACID database with JSONB and pgvector support",
+    tsOrm: "Drizzle ORM (pg)",
+    rustDriver: "SQLx (PgPool)",
+  },
+  sqlite: {
+    id: "sqlite",
+    label: "SQLite / LibSQL",
+    icon: "sqlite",
+    dockerImage: "",
+    role: "Embedded zero-Docker database for local-first MVPs and edge apps",
+    tsOrm: "Drizzle ORM (better-sqlite3 / libsql)",
+    rustDriver: "SQLx (SqlitePool)",
+  },
+  none: {
+    id: "none",
+    label: "None (Stateless / Client-Only)",
+    icon: "database",
+    dockerImage: "",
+    role: "No persistent server database required",
+    tsOrm: "",
+    rustDriver: "",
+  },
+};
+
+export const STACK_TEMPLATES = [
+  {
+    id: "nextjs-fullstack",
+    name: "Starter Next.js Fullstack",
+    summary: "Next.js App Router, Tailwind CSS, shadcn/ui, Better Auth, and Drizzle ORM",
+    frontend: [
+      { name: "Next.js", icon: "nextjs", role: "Fullstack React framework with App Router and SSR" },
+      { name: "Tailwind CSS", icon: "tailwind", role: "Utility-first responsive styling" },
+      { name: "shadcn/ui", icon: "react", role: "Accessible DESIGN.md-driven UI primitives" },
+    ],
+    api: [
+      { name: "Next.js Route Handlers", icon: "api", role: "Typed REST JSON and Server Action endpoints" },
+      { name: "Zod Validation", icon: "zod", role: "Runtime request and response validation" },
+    ],
+    auth: [
+      { name: "Better Auth", icon: "auth", role: "Session cookies, OAuth, and RBAC guard" },
+    ],
+    backend: [
+      { name: "Node.js Runtime", icon: "nodejs", role: "Server-side TypeScript application engine" },
+    ],
+    ormKind: "ts",
+    deploy: [
+      { name: "Docker Compose", icon: "docker", role: "Local DB and reproducible container deploy" },
+      { name: "Vitest / Playwright", icon: "vitest", role: "Automated unit, integration, and E2E tests" },
+    ],
+  },
+  {
+    id: "tanstack-monorepo",
+    name: "Starter TanStack Start Monorepo",
+    summary: "TanStack Start web app + Express/Hono API monorepo, Tailwind CSS, Better Auth, Drizzle ORM",
+    frontend: [
+      { name: "TanStack Start", icon: "react", role: "Type-safe fullstack React router and SSR client" },
+      { name: "Tailwind CSS", icon: "tailwind", role: "Utility-first responsive styling" },
+      { name: "shadcn/ui", icon: "react", role: "Shared UI component system" },
+    ],
+    api: [
+      { name: "TanStack Query", icon: "query", role: "Client caching, retries, and optimistic updates" },
+      { name: "REST JSON API", icon: "api", role: "Dedicated versioned API contract" },
+      { name: "Zod Validation", icon: "zod", role: "Shared schema validation across web and API" },
+    ],
+    auth: [
+      { name: "Better Auth", icon: "auth", role: "HttpOnly session cookies and role-based access" },
+    ],
+    backend: [
+      { name: "Express / Hono API", icon: "hono", role: "Dedicated Node.js API server in monorepo" },
+    ],
+    ormKind: "ts",
+    deploy: [
+      { name: "Docker Compose", icon: "docker", role: "Zero-setup local database and service orchestration" },
+      { name: "Vitest", icon: "vitest", role: "Automated API and client verification suite" },
+    ],
+  },
+  {
+    id: "mobile-monorepo",
+    name: "Starter Mobile Monorepo",
+    summary: "React Native Expo (Android & iOS) + Express or Rust API monorepo with shared auth",
+    frontend: [
+      { name: "React Native / Expo", icon: "react", role: "Cross-platform Android and iOS mobile app" },
+      { name: "NativeWind / RN UI", icon: "tailwind", role: "Token-driven mobile styling and primitives" },
+    ],
+    api: [
+      { name: "REST OpenAPI", icon: "api", role: "Versioned JSON contract for mobile clients" },
+      { name: "TanStack Query", icon: "query", role: "Offline-resilient mobile data sync and caching" },
+    ],
+    auth: [
+      { name: "Bearer Token + Refresh Rotation", icon: "auth", role: "Secure mobile session auth with RBAC" },
+    ],
+    backend: [
+      { name: "Express / Rust Axum API", icon: "nodejs", role: "Shared backend API serving mobile and admin clients" },
+    ],
+    ormKind: "ts",
+    deploy: [
+      { name: "Docker Compose + EAS", icon: "docker", role: "Local API/DB containers and Expo mobile builds" },
+      { name: "Unit & API Tests", icon: "vitest", role: "Automated backend and mobile flow checks" },
+    ],
+  },
+  {
+    id: "rust-hybrid",
+    name: "Starter Rust Fullstack Hybrid (Recommended Rust)",
+    summary: "React + Vite + Tailwind + shadcn/ui + OpenAPI client -> Rust Axum + Tokio + SQLx + Argon2id",
+    frontend: [
+      { name: "React + Vite", icon: "react", role: "Fast SPA client with full Foldline & Canvas compatibility" },
+      { name: "Tailwind CSS", icon: "tailwind", role: "DESIGN.md token-driven responsive UI" },
+      { name: "shadcn/ui", icon: "react", role: "Accessible enterprise component primitives" },
+    ],
+    api: [
+      { name: "OpenAPI / utoipa", icon: "api", role: "Typed contract exported directly from Rust handlers" },
+      { name: "TanStack Query", icon: "query", role: "Typed client caching, polling, and mutations" },
+    ],
+    auth: [
+      { name: "Argon2id + HttpOnly Sessions", icon: "auth", role: "Memory-hard password hashing and server RBAC sessions" },
+      { name: "Serde Validation", icon: "rust", role: "Strict compile-time and runtime payload checks" },
+    ],
+    backend: [
+      { name: "Rust + Axum", icon: "axum", role: "Memory-safe high-throughput HTTP API server" },
+      { name: "Tokio Async", icon: "tokio", role: "Low-overhead concurrent async runtime" },
+    ],
+    ormKind: "rust",
+    deploy: [
+      { name: "Docker Compose", icon: "docker", role: "Multi-stage small Rust image and managed DB container" },
+      { name: "cargo test + Playwright", icon: "rust", role: "Rust unit/integration tests and browser E2E checks" },
+    ],
+  },
+  {
+    id: "rust-pure",
+    name: "Starter Pure Rust Fullstack (100% Rust)",
+    summary: "Leptos / Dioxus WASM frontend + Rust Axum + Tokio + SQLx + Argon2id (heavier WASM compile)",
+    frontend: [
+      { name: "Leptos / Dioxus WASM", icon: "rust", role: "100% Rust reactive WebAssembly UI (note: slower WASM builds)" },
+      { name: "Tailwind CSS", icon: "tailwind", role: "Utility styling mapped from DESIGN.md tokens" },
+    ],
+    api: [
+      { name: "Typed Server Functions / REST", icon: "api", role: "Shared Rust structs across client and server" },
+    ],
+    auth: [
+      { name: "Argon2id + HttpOnly Sessions", icon: "auth", role: "Server-side sessions with RBAC middleware" },
+      { name: "Serde Validation", icon: "rust", role: "Strict shared DTO validation" },
+    ],
+    backend: [
+      { name: "Rust + Axum", icon: "axum", role: "Unified fullstack Axum server and API runtime" },
+      { name: "Tokio Async", icon: "tokio", role: "Concurrent async I/O runtime" },
+    ],
+    ormKind: "rust",
+    deploy: [
+      { name: "Docker Compose", icon: "docker", role: "Single container binary + WASM assets and DB" },
+      { name: "cargo test", icon: "rust", role: "Shared Rust unit and integration tests" },
+    ],
+  },
+];
+
+export function buildTemplateTechStack(stackId, dbId = "mariadb") {
+  const stack = STACK_TEMPLATES.find((s) => s.id === String(stackId || "").trim().toLowerCase());
+  if (!stack) {
+    failExit(`Unknown stack template '${stackId}'. Run: node studio.mjs techstack templates`);
+  }
+  const dbKey = String(dbId || "mariadb").trim().toLowerCase();
+  const db = DB_ENGINES[dbKey];
+  if (!db) {
+    failExit(`Unknown database engine '${dbId}'. Use: mariadb, postgresql, sqlite, or none.`);
+  }
+
+  const layers = [
+    {
+      id: "frontend",
+      title: "Frontend",
+      subtitle: stack.name,
+      accent: "#3b82f6",
+      col: 1,
+      row: 1,
+      description: stack.summary,
+      items: stack.frontend,
+    },
+    {
+      id: "api",
+      title: "API Layer",
+      subtitle: "Contract & Client Sync",
+      accent: "#06b6d4",
+      col: 2,
+      row: 1,
+      description: "Connects client screens to backend handlers with typed validation.",
+      items: stack.api,
+    },
+    {
+      id: "auth",
+      title: "Auth & Guard",
+      subtitle: "Security Gate",
+      accent: "#8b5cf6",
+      col: 3,
+      row: 1,
+      description: "Enforces session integrity, password hashing, and role-based permissions.",
+      items: stack.auth,
+    },
+    {
+      id: "backend",
+      title: "Backend",
+      subtitle: "Server Engine",
+      accent: "#f59e0b",
+      col: 4,
+      row: 1,
+      description: "Executes business rules, data orchestration, and server validations.",
+      items: stack.backend,
+    },
+  ];
+
+  const connections = [
+    { from: "frontend", to: "api", label: "Typed Request", description: "Client sends validated requests through the API layer." },
+    { from: "api", to: "auth", label: "Session Check", description: "Incoming mutations and private reads pass auth verification." },
+    { from: "auth", to: "backend", label: "Authorized Call", description: "Authenticated requests enter domain handlers." },
+  ];
+
+  if (db.id !== "none") {
+    const dbItems = [{ name: db.label, icon: db.icon, role: db.role }];
+    const driverName = stack.ormKind === "rust" ? db.rustDriver : db.tsOrm;
+    if (driverName) dbItems.push({ name: driverName, icon: stack.ormKind === "rust" ? "rust" : "drizzle", role: "Type-safe database driver and migration layer" });
+    if (db.dockerImage) dbItems.push({ name: `Docker ${db.dockerImage}`, icon: "docker", role: "Managed local dev database container" });
+    layers.push({
+      id: "database",
+      title: "Database",
+      subtitle: db.label,
+      accent: "#10b981",
+      col: 5,
+      row: 1,
+      description: db.role,
+      items: dbItems,
+    });
+    connections.push({ from: "backend", to: "database", label: stack.ormKind === "rust" ? "SQLx Pool" : "ORM Query", description: "Backend reads and commits ACID transactions." });
+  }
+
+  layers.push({
+    id: "deploy-testing",
+    title: "Testing & Deploy",
+    subtitle: "Foundation Band",
+    band: "foundation",
+    accent: "#64748b",
+    col: 1,
+    row: 2,
+    description: "Automated verification, Docker packaging, and reproducible hosting.",
+    items: stack.deploy,
+  });
+
+  return {
+    updatedAt: nowIso(),
+    source: `template:${stack.id}+${db.id}`,
+    templateId: stack.id,
+    databaseEngine: db.id,
+    topology: "fullstack-server",
+    summary: `${stack.name} paired with ${db.label}.`,
+    layers,
+    connections,
+  };
+}
 
 function readTextSafe(filePath) {
   if (!existsSync(filePath)) return "";
@@ -553,7 +824,49 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
 /**
  * Inspects, force-detects, or syncs .studio/techstack.json from manifests, erd.json, and PRD.md.
  */
-export function cmdTechStack(paths, flags, helpers = {}) {
+export function cmdTechStack(paths, flags, helpers = {}, positional = []) {
+  const subcmd = String(positional[0] || "").trim().toLowerCase();
+
+  if (subcmd === "templates" || flags.templates) {
+    const out = {
+      stacks: STACK_TEMPLATES.map(({ id, name, summary, ormKind }) => ({ id, name, summary, ormKind })),
+      databases: Object.values(DB_ENGINES).map(({ id, label, dockerImage, role }) => ({ id, label, dockerImage, role })),
+    };
+    if (flags.json) {
+      console.log(formatJsonOutput(out));
+      return;
+    }
+    printVisualCard("MODULAR TECH STACK TEMPLATES", "5 Stacks x 4 Databases (+ unrestricted custom 7-layer mode)", [
+      "Stacks:",
+      ...out.stacks.map((s) => `  - ${s.id}: ${s.name}`),
+      "Databases:",
+      ...out.databases.map((d) => `  - ${d.id}: ${d.label}${d.dockerImage ? ` (${d.dockerImage})` : ""}`),
+      "Apply: node studio.mjs techstack apply-template --stack <id> --db <id>",
+    ]);
+    return;
+  }
+
+  if (subcmd === "apply-template") {
+    const stackId = typeof flags.stack === "string" ? flags.stack : "";
+    const dbId = typeof flags.db === "string" ? flags.db : "mariadb";
+    if (!stackId) {
+      failExit("Usage: node studio.mjs techstack apply-template --stack <nextjs-fullstack|tanstack-monorepo|mobile-monorepo|rust-hybrid|rust-pure> --db <mariadb|postgresql|sqlite|none>");
+    }
+    const tplResult = buildTemplateTechStack(stackId, dbId);
+    writeFileSync(paths.techstackJson, JSON.stringify(tplResult, null, 2) + "\n", "utf8");
+    if (typeof helpers.onChanged === "function") helpers.onChanged();
+    if (flags.json) {
+      console.log(formatJsonOutput(tplResult));
+      return;
+    }
+    printVisualCard("TECH STACK TEMPLATE APPLIED", `${tplResult.templateId} + ${tplResult.databaseEngine}`, [
+      `Nodes    : ${tplResult.layers.length} layers · ${tplResult.connections.length} connections`,
+      `Saved To : ${paths.dirName}/techstack.json`,
+      `Next     : Log ADRs (adr add), set ERD engine, and revise PRD Ch. 6`,
+    ]);
+    return;
+  }
+
   const erdData = readOptionalJson(paths.erdJson, { engine: "", engineReason: "", tables: [], relations: [] });
   const prdPath = resolvePrdPath(paths);
   const prdMarkdown = prdPath ? readFileSync(prdPath, "utf8").replace(/^\uFEFF/, "") : "";

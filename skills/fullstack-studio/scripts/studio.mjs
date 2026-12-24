@@ -44,7 +44,7 @@ import { cmdAdr, loadAdrDocs, renderAdrIndexMarkdown } from "./lib/adr.mjs";
 import { auditConsistency, auditConverge, cmdAudit } from "./lib/audit.mjs";
 import { cmdContext } from "./lib/context-pack.mjs";
 import { cmdBacklog, cmdEpic, cmdFeature, cmdLink, cmdStory, cmdSubtask, cmdTask, cmdErdMutate } from "./lib/crud.mjs";
-import { cmdDesign, auditDesignMd, findDesignMdPath } from "./lib/design.mjs";
+import { cmdDesign, auditDesignMd, extractStructuredDesignTokens, findDesignMdPath, readPrototypesManifest } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
 import { cmdGate, evaluateStageGates } from "./lib/gate.mjs";
@@ -57,7 +57,7 @@ import {
   saveGovernance,
 } from "./lib/governance.mjs";
 import { appendHandoff, cmdHandoff, loadHandoff, renderHandoffMarkdown } from "./lib/handoff.mjs";
-import { auditPrd, cmdPrd, resolvePrdPath, syncPrdVersions } from "./lib/prd.mjs";
+import { auditPrd, cmdPlan, cmdPrd, listPlans, resolvePrdPath, syncPrdVersions } from "./lib/prd.mjs";
 import {
   checkScopeAccess,
   cmdCr,
@@ -96,7 +96,7 @@ function syncBoardIfTasksExist(paths) {
   });
 }
 
-const VALID_DESIGN_PROVIDERS = new Set(["auto", "stitch", "figcraft", "manual"]);
+const VALID_DESIGN_PROVIDERS = new Set(["auto", "canvas", "foldline", "stitch", "figcraft", "manual"]);
 
 function normalizeDesignScreens(meta) {
   const raw = meta?.screens;
@@ -239,19 +239,40 @@ function loadProviderPages(designsDir, urlPrefix, meta, provider, extraMeta = {}
 function loadDesignPages(paths, preferredProvider = "auto") {
   const stitchMeta = readOptionalJson(paths.stitchMeta, null);
   const figcraftMeta = readOptionalJson(paths.figcraftMeta, null);
+  const protoMeta = existsSync(paths.prototypesManifest) ? readPrototypesManifest(paths) : null;
   const figcraftFile = findFigcraftDocument(paths, figcraftMeta);
   const projectUrl = stitchMeta?.projectUrl || stitchMeta?.url || "";
+
+  const protoRawPages = existsSync(paths.prototypesDir)
+    ? loadProviderPages(paths.prototypesDir, "prototypes", protoMeta, protoMeta?.provider === "foldline" ? "foldline" : "canvas")
+    : [];
+  const protoMetaScreens = Array.isArray(protoMeta?.screens) ? protoMeta.screens : [];
+  const protoPages = protoRawPages
+    .filter((p) => Boolean(p.html || p.imagePath))
+    .map((p) => {
+      const m = protoMetaScreens.find((s) => s && (s.id === p.id || basename(String(s.file || ""), extname(String(s.file || ""))) === p.id));
+      return {
+        ...p,
+        approved: Boolean(m?.approved),
+        approvedAt: m?.approvedAt || null,
+      };
+    });
 
   const stitchPages = loadProviderPages(paths.stitchDesigns, ".stitch/designs", stitchMeta, "stitch");
   const figcraftPages = loadProviderPages(paths.figcraftDesigns, ".figcraft/designs", figcraftMeta, "figcraft", { figcraftFile });
 
+  const hasCanvas = protoPages.length > 0 || Boolean(protoMeta);
   const hasStitch = stitchPages.length > 0 || Boolean(stitchMeta);
   const hasFigcraft = figcraftPages.length > 0 || Boolean(figcraftMeta) || Boolean(figcraftFile);
   let provider = "";
-  if (hasStitch && hasFigcraft) provider = "hybrid";
+  if (preferredProvider === "foldline") provider = "foldline";
+  else if (preferredProvider === "canvas") provider = "canvas";
+  else if (hasCanvas) provider = protoMeta?.provider === "foldline" ? "foldline" : "canvas";
+  else if (hasStitch && hasFigcraft) provider = "hybrid";
   else if (hasFigcraft) provider = "figcraft";
   else if (hasStitch) provider = "stitch";
   else if (preferredProvider && preferredProvider !== "auto") provider = preferredProvider;
+  else provider = "canvas";
 
   return {
     designMeta: {
@@ -264,7 +285,7 @@ function loadDesignPages(paths, preferredProvider = "auto") {
       figcraftFile,
       figcraftAuditScore: figcraftMeta?.auditScore ?? null,
     },
-    designPages: [...figcraftPages, ...stitchPages],
+    designPages: [...protoPages, ...figcraftPages, ...stitchPages],
   };
 }
 
@@ -310,9 +331,10 @@ function computeDesignSync(paths, designPath, designPages, preferredProvider = "
   checkMetaScreens(figcraftScreens, "figcraft");
   checkMetaScreens(stitchScreens, "stitch");
 
-  const stitchCount = (designPages || []).filter((p) => p.provider !== "figcraft" && Boolean(p.html || p.imagePath)).length;
+  const canvasCount = (designPages || []).filter((p) => (p.provider === "canvas" || p.provider === "foldline") && Boolean(p.html || p.imagePath)).length;
+  const stitchCount = (designPages || []).filter((p) => p.provider === "stitch" && Boolean(p.html || p.imagePath)).length;
   const figcraftCount = (designPages || []).filter((p) => p.provider === "figcraft" && Boolean(p.html || p.imagePath)).length;
-  const downloadedCount = stitchCount + figcraftCount;
+  const downloadedCount = canvasCount + stitchCount + figcraftCount;
   const totalMetaScreens = stitchScreens.length + figcraftScreens.length;
 
   let designMdNewerThanStitch = false;
@@ -339,12 +361,17 @@ function computeDesignSync(paths, designPath, designPages, preferredProvider = "
   const designMdNewerThanExport = designMdNewerThanStitch || designMdNewerThanFigcraft;
 
   let provider = "";
+  const hasCanvas = canvasCount > 0 || existsSync(paths.prototypesManifest);
   const hasStitch = stitchCount > 0 || Boolean(stitchMeta);
   const hasFigcraft = figcraftCount > 0 || Boolean(figcraftMeta) || Boolean(figcraftFile);
-  if (hasStitch && hasFigcraft) provider = "hybrid";
+  if (preferredProvider === "foldline") provider = "foldline";
+  else if (preferredProvider === "canvas") provider = "canvas";
+  else if (hasCanvas) provider = "canvas";
+  else if (hasStitch && hasFigcraft) provider = "hybrid";
   else if (hasFigcraft) provider = "figcraft";
   else if (hasStitch) provider = "stitch";
   else if (preferredProvider && preferredProvider !== "auto") provider = preferredProvider;
+  else provider = "canvas";
 
   let status = "synced";
   if (totalMetaScreens === 0 && downloadedCount === 0) status = "no_stitch_yet";
@@ -357,6 +384,7 @@ function computeDesignSync(paths, designPath, designPages, preferredProvider = "
     preferredProvider: preferredProvider || "auto",
     totalMetaScreens,
     downloadedCount,
+    canvasCount,
     stitchCount,
     figcraftCount,
     missingScreens,
@@ -418,6 +446,8 @@ function loadWorkspaceExtras(paths, tasksData = null) {
   const erdCheck = auditErd(erdData);
   const erdSql = exportErdSql(erdData);
   const designCheck = auditDesignMd(designMd, prdMarkdown);
+  const designTokens = extractStructuredDesignTokens(designMd);
+  const plansInfo = listPlans(paths, resolvedTasks);
   const designSync = computeDesignSync(paths, designPath, designPages, preferredDesignProvider);
   const prdRevisionsRaw = readOptionalJson(paths.prdRevisions, { entries: [] });
   const prdRevisions = Array.isArray(prdRevisionsRaw?.entries) ? prdRevisionsRaw.entries : [];
@@ -470,6 +500,8 @@ function loadWorkspaceExtras(paths, tasksData = null) {
     workspaceNotes,
     designMd,
     designCheck,
+    designTokens,
+    plansInfo,
     designSync,
     designRevisions,
     designMeta,
@@ -603,6 +635,8 @@ function buildLivePayload(paths, data, extras) {
     workspaceNotes: extras.workspaceNotes || {},
     designMd: extras.designMd || "",
     designCheck: extras.designCheck || null,
+    designTokens: extras.designTokens || { colors: [], typography: [], spacing: [], radius: [] },
+    plansInfo: extras.plansInfo || { active: { planNumber: 1, planName: "Plan 1", taskCount: 0, doneCount: 0 }, archived: [] },
     designSync: extras.designSync || null,
     designRevisions: Array.isArray(extras.designRevisions) ? extras.designRevisions : [],
     designMeta: extras.designMeta || {},
@@ -681,7 +715,7 @@ function validateData(data) {
     return ["Root JSON must be an object."];
   }
   if (data.designProvider !== undefined && !VALID_DESIGN_PROVIDERS.has(data.designProvider)) {
-    errors.push(`Invalid designProvider '${data.designProvider}' (use: auto, stitch, figcraft, manual).`);
+    errors.push(`Invalid designProvider '${data.designProvider}' (use: auto, canvas, foldline, stitch, figcraft, manual).`);
   }
   if (!Array.isArray(data.features)) {
     errors.push("Field 'features' must be an array.");
@@ -1101,7 +1135,7 @@ function cmdInit(paths, flags) {
   if (typeof flags["design-provider"] === "string" && flags["design-provider"].trim()) {
     const prov = flags["design-provider"].trim().toLowerCase();
     if (!VALID_DESIGN_PROVIDERS.has(prov)) {
-      failExit(`Invalid --design-provider '${flags["design-provider"]}'. Use: auto, stitch, figcraft, or manual.`);
+      failExit(`Invalid --design-provider '${flags["design-provider"]}'. Use: auto, canvas, foldline, stitch, figcraft, or manual.`);
     }
     requestedProvider = prov;
   }
@@ -1200,6 +1234,32 @@ function collectFiles(rootDir, currentDir = rootDir, out = []) {
   return out;
 }
 
+function getChangedGitPaths(root) {
+  try {
+    const changed = new Set();
+    const sRes = spawnSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" });
+    if (sRes.status === 0 && typeof sRes.stdout === "string") {
+      for (const line of sRes.stdout.split(/\r?\n/)) {
+        if (line.length >= 4) {
+          const raw = line.slice(3).trim();
+          const target = raw.includes(" -> ") ? raw.split(" -> ").pop() : raw;
+          if (target) changed.add(target.replace(/\\/g, "/").replace(/^"|"$/g, ""));
+        }
+      }
+    }
+    const dRes = spawnSync("git", ["diff", "--name-only", "HEAD"], { cwd: root, encoding: "utf8" });
+    if (dRes.status === 0 && typeof dRes.stdout === "string") {
+      for (const line of dRes.stdout.split(/\r?\n/)) {
+        const clean = line.trim().replace(/\\/g, "/");
+        if (clean) changed.add(clean);
+      }
+    }
+    return { isGit: sRes.status === 0, paths: changed };
+  } catch {
+    return { isGit: false, paths: new Set() };
+  }
+}
+
 function cmdIndex(paths, flags) {
   if (!existsSync(paths.dir)) mkdirSync(paths.dir, { recursive: true });
   const files = collectFiles(paths.root);
@@ -1212,12 +1272,27 @@ function cmdIndex(paths, flags) {
     }
   }
 
+  const useGitChanged = Boolean(flags.changed);
+  const gitChanged = useGitChanged ? getChangedGitPaths(paths.root) : { isGit: false, paths: new Set() };
+  const hasPrevSummaries = Object.keys(prevSummaries).length > 0;
+  const activeChangedFilter = useGitChanged && gitChanged.isGit && hasPrevSummaries;
+
+  const isMonorepo = ["apps", "packages"].some((d) => existsSync(join(paths.root, d)))
+    || (existsSync(join(paths.root, "frontend")) && existsSync(join(paths.root, "backend")));
+  const recommendedWikiPages = isMonorepo
+    ? ["01-repository-overview.md", "02-app-overview.md", "03-package-overview.md", "04-api-reference.md", "05-user-flows.md"]
+    : ["01-repository-overview.md", "02-app-overview.md", "03-user-flows.md"];
+
   const pending = [];
   let unchanged = 0;
   for (const f of files) {
     const prev = prevSummaries[f.path];
     const hasSummary = Boolean(prev && typeof prev.summary === "string" && prev.summary.length >= 10);
     const sameHash = Boolean(hasSummary && prev.sha256 === f.sha256);
+    if (activeChangedFilter && !gitChanged.paths.has(f.path.replace(/\\/g, "/")) && hasSummary) {
+      unchanged++;
+      continue;
+    }
     if (flags["if-changed"] && sameHash) {
       unchanged++;
       continue;
@@ -1231,6 +1306,9 @@ function cmdIndex(paths, flags) {
   const payload = {
     generatedAt: nowIso(),
     root: paths.root,
+    mode: activeChangedFilter ? "git-changed" : (flags["if-changed"] ? "if-changed" : "full"),
+    isMonorepo,
+    recommendedWikiPages,
     totalScanned: files.length,
     unchangedSkipped: unchanged,
     pendingCount: pending.length,
@@ -1243,9 +1321,10 @@ function cmdIndex(paths, flags) {
     return;
   }
 
-  printVisualCard("INDEX PASS 1", `Local code scan complete (${files.length} files)`, [
+  printVisualCard("INDEX PASS 1", `Local code scan complete (${files.length} files, ${payload.mode})`, [
     `Pending written to : ${paths.dirName}/${PENDING_FILE}`,
-    `Needs summary     : ${pending.length} (skipped unchanged: ${unchanged})`,
+    `Needs summary      : ${pending.length} (skipped unchanged: ${unchanged})`,
+    `Wiki Pages         : ${recommendedWikiPages.join(", ")}`,
     `Next step          : Write English summaries to ${paths.dirName}/${SUMMARIES_FILE}`,
   ]);
 }
@@ -1342,20 +1421,37 @@ function computeNext(data, flags) {
   const prev = data.lastCompleted;
   let crossed = false;
   let reason = null;
+  let fromPhaseLabel = null;
+  let toPhaseLabel = null;
   if (prev) {
     if (runnable.phase > prev.phase) {
       crossed = true;
+      fromPhaseLabel = `Phase ${prev.phase}`;
+      toPhaseLabel = `Phase ${runnable.phase}`;
       reason = `Phase ${prev.phase} complete -> entering Phase ${runnable.phase}`;
     } else if (runnable.phase === prev.phase && runnable.layer !== prev.layer) {
       crossed = true;
+      fromPhaseLabel = prev.layer;
+      toPhaseLabel = runnable.layer;
       reason = `Layer ${prev.layer} (Phase ${prev.phase}) complete -> entering Layer ${runnable.layer}`;
     }
   }
+  const majorStageBoundaries = new Set(["prototype->frontend", "frontend->backend", "backend->integration", "integration->testing", "testing->deploy"]);
+  const boundaryKey = prev ? `${prev.layer}->${runnable.layer}` : "";
+  const requiresReview = crossed && (prev && runnable.phase > prev.phase || majorStageBoundaries.has(boundaryKey));
+  const phaseCheckpoint = {
+    crossed,
+    fromPhase: fromPhaseLabel,
+    toPhase: toPhaseLabel,
+    requiresReview,
+    message: crossed ? `${reason}${requiresReview ? " — pause for human review before continuing." : ""}` : null,
+  };
 
   return {
     done: false,
     active: false,
     task: runnable,
+    phaseCheckpoint,
     checkpoint: {
       crossed,
       reason,
@@ -2499,15 +2595,18 @@ function printHelp() {
 Usage: node studio.mjs <command> [args] [options]
 
 Setup & Planning:
-  init [--name "App"] [--mode new|existing] [--profile standard|enterprise] [--design-provider auto|stitch|figcraft|manual] [--protect-existing] [--no-ui | --api-only] [--with-samples] [--force]
+  init [--name "App"] [--mode new|existing] [--profile standard|enterprise] [--design-provider auto|canvas|foldline|stitch|figcraft|manual] [--protect-existing] [--no-ui | --api-only] [--with-samples] [--force]
                                     Create .studio/ (PRD, Tasks, Roadmap, Board, Wiki; enterprise adds Scope, Checklists, Handoffs & docs/specs/)
-  index [--if-changed] [--json]     Stage 1 local code scan into .studio/pending.json (secret-free)
-  prd [--outline | --section <id> | --check [--strict] | --revise <id> [--app-version <ver>] | --add-section <title> | --history | --versions]
-                                    Read, audit, version, or revise the 7-chapter PRD
-  design [--detect | --init [--studio] | --provider auto|stitch|figcraft|manual | --outline | --section <id> | --revise <id> | --check [--strict] | --history] [--json]
-                                    Detect CSS/Tailwind/OKLCH tokens, set Stage 2A provider, or manage DESIGN.md
-  techstack [--detect | --sync] [--json]
-                                    Show, detect from code/PRD, or sync dynamic 7-layer Tech Stack topology
+  index [--if-changed | --changed] [--json]
+                                    Stage 1 local code scan into .studio/pending.json (secret-free; --changed scopes to Git diffs)
+  prd [--outline | --section <id> | --diff [--from <ref>] | --check [--strict] | --revise <id> [--app-version <ver>] | --add-section <title> | --history | --versions]
+                                    Read, diff, audit, version, or revise the 7-chapter PRD
+  plan [list | new --name "<Name>"] [--json]
+                                    List or archive current plan and start Plan N+1 cleanly
+  design [--detect | --init [--studio] | --provider auto|canvas|foldline|stitch|figcraft|manual | --sync-tokens | --approve-screen <id> | --unapprove-screen <id> | --outline | --section <id> | --revise <id> | --check [--strict] | --history] [--json]
+                                    Manage DESIGN.md, Studio Prototype Canvas tokens/approvals, Foldline/FigCraft/Stitch providers
+  techstack [--detect | --sync | templates | apply-template --stack <id> --db <id>] [--json]
+                                    Show, detect, sync, or apply modular 5x4 starter tech stack templates
   workflow [scan | set-existing (--steps "..." | --mermaid "..." | --file <path>) | clear-existing] [--title "..."] [--json]
                                     Manage Existing Flow (As-Is) and live code-scanned Application Flow (.studio/workflow.json)
   erd [--detect | --sync | --check [--strict] | --export-sql [--dialect postgres|mysql|sqlite] [--out <file>]]
@@ -2663,6 +2762,14 @@ async function main() {
         onChanged: () => syncBoardIfTasksExist(paths),
       });
       break;
+    case "plan":
+      cmdPlan(paths, positional[0] || "list", flags, {
+        readTasks,
+        readTasksSafe,
+        saveTasks,
+        withTasksLock,
+      });
+      break;
     case "design":
       cmdDesign(paths, flags, {
         onChanged: () => syncBoardIfTasksExist(paths),
@@ -2682,7 +2789,7 @@ async function main() {
     case "techstack":
       cmdTechStack(paths, flags, {
         onChanged: () => syncBoardIfTasksExist(paths),
-      });
+      }, positional);
       break;
     case "workflow":
       cmdWorkflow(paths, positional, flags, {

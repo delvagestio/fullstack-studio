@@ -917,6 +917,66 @@ export function renderStudioStyles() {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
       gap: 10px; margin-bottom: 14px;
     }
+    /* Studio Prototype Canvas (v2.2.0) */
+    .canvas-toolbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      margin-bottom: 14px; padding: 10px 14px; background: var(--card); border: 1px solid var(--border-strong);
+      border-radius: var(--r-lg);
+    }
+    .canvas-toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .proto-canvas-stage {
+      position: relative; overflow: auto; border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+      background-color: var(--bg);
+      background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 70%, transparent) 1px, transparent 1px);
+      background-size: 20px 20px; padding: 20px; min-height: 460px; max-height: 76dvh;
+    }
+    .proto-canvas-inner { transform-origin: top left; display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 18px; width: 100%; }
+    .proto-canvas-stage.mode-focus { max-height: none; display: flex; justify-content: center; }
+    .proto-canvas-stage.mode-focus .proto-canvas-inner { display: block; max-width: 1480px; }
+    .proto-approve-btn {
+      border: 1px solid var(--control-border); background: var(--bg); border-radius: var(--r-pill);
+      padding: 3px 9px; font-size: 11.5px; font-weight: 700; color: var(--muted); cursor: pointer;
+    }
+    .proto-approve-btn.approved {
+      border-color: var(--done); color: var(--done);
+      background: color-mix(in srgb, var(--done) 14%, var(--card));
+    }
+    .token-editor-panel {
+      background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+      padding: 14px 16px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .token-editor-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px;
+    }
+    .token-edit-row {
+      display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+      border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg);
+    }
+    .token-edit-row input[type="color"] { width: 28px; height: 28px; border: 0; padding: 0; background: none; cursor: pointer; }
+    .token-edit-row input[type="text"] {
+      width: 78px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      padding: 3px 6px; border: 1px solid var(--control-border); border-radius: var(--r-sm);
+      background: var(--surface); color: var(--text);
+    }
+    /* PRD Diff & Inline Editor (v2.2.0) */
+    .prd-diff-panel, .prd-editor-panel {
+      background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .prd-diff-lines {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5;
+      max-height: 380px; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-md);
+      background: var(--bg); padding: 8px;
+    }
+    .prd-diff-line { white-space: pre-wrap; word-break: break-word; padding: 1px 6px; border-radius: 3px; }
+    .prd-diff-line.add { background: color-mix(in srgb, var(--done) 16%, transparent); color: var(--text); }
+    .prd-diff-line.del { background: color-mix(in srgb, var(--failed) 16%, transparent); color: var(--text); text-decoration: line-through; }
+    .prd-diff-line.same { color: var(--muted); }
+    .prd-editor-textarea {
+      width: 100%; min-height: 340px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px; line-height: 1.55; padding: 12px; border: 1px solid var(--control-border);
+      border-radius: var(--r-md); background: var(--bg); color: var(--text); resize: vertical;
+    }
     .design-swatch-card {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
       overflow: hidden; display: flex; flex-direction: column;

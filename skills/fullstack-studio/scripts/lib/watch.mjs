@@ -4,6 +4,8 @@ import { chmodSync, existsSync, readFileSync, realpathSync, statSync, unlinkSync
 import http, { createServer } from "node:http";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { failExit, formatJsonOutput, getPluginVersion, isPidAlive, nowIso, printVisualCard, readOptionalJson, readTasks, readTasksSafe, verifyWatchHealth, withFileLock, writeFileAtomic } from "./common.mjs";
+import { setPrototypeApproval, updateDesignTokens } from "./design.mjs";
+import { computePrdDiff, resolvePrdPath, syncPrdVersions } from "./prd.mjs";
 
 const SEC_HEADERS = {
   "X-Content-Type-Options": "nosniff",
@@ -365,7 +367,7 @@ export async function cmdWatch(paths, flags, callbacks) {
   const WATCH_SOURCES = new Set([
     "tasks.json", "erd.json", "techstack.json", "workflow.json", "lessons.json", "notes.json",
     "scope.json", "scope.md", "governance.json", "governance.md", "handoff.json", "handoff.md",
-    "reviews.json", "reviews.md",
+    "reviews.json", "reviews.md", "manifest.json", "tokens.css", "shell.css",
     "prd.md", "design.md", "blueprint.md", "feature-map.md",
   ]);
   const isSourceEvent = (filename) => {
@@ -373,6 +375,7 @@ export async function cmdWatch(paths, flags, callbacks) {
     const norm = String(filename).replace(/\\/g, "/").toLowerCase();
     const base = basename(norm);
     if (WATCH_SOURCES.has(base)) return true;
+    if (norm.startsWith("prototypes/") || norm.includes("/prototypes/")) return base.endsWith(".html") || base.endsWith(".htm") || base.endsWith(".css") || base.endsWith(".json");
     if (norm.startsWith("wiki/") || norm.includes("/wiki/")) return base.endsWith(".md");
     if (norm.startsWith("adr/") || norm.includes("/adr/")) return base.endsWith(".md");
     return false;
@@ -591,11 +594,91 @@ export async function cmdWatch(paths, flags, callbacks) {
       }
       return false;
     };
+    if (reqPath === "/api/prd/diff" && req.method === "GET") {
+      try {
+        const parsedUrl = new URL(req.url || "/api/prd/diff", "http://127.0.0.1");
+        const fromVer = parsedUrl.searchParams.get("from") || "";
+        const toVer = parsedUrl.searchParams.get("to") || "";
+        const diffRes = computePrdDiff(paths, fromVer, toVer);
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS });
+        res.end(JSON.stringify(diffRes));
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
+        res.end(JSON.stringify({ ok: false, error: err?.message || "Failed to compute PRD diff" }));
+      }
+      return;
+    }
+    if (reqPath === "/api/prd/save" && req.method === "POST") {
+      try {
+        const body = await readJsonBody(req, 524288);
+        const content = typeof body?.content === "string" ? body.content.replace(/^\uFEFF/, "") : "";
+        if (!content.trim()) {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
+          res.end(JSON.stringify({ ok: false, error: "PRD content cannot be empty." }));
+          return;
+        }
+        const prdPath = resolvePrdPath(paths) || paths.prd;
+        writeFileAtomic(prdPath, content.endsWith("\n") ? content : content + "\n");
+        const note = typeof body?.note === "string" && body.note.trim() ? body.note.trim() : "Edited inline via board.html";
+        const tasksData = readTasksSafe(paths);
+        const verSync = syncPrdVersions(paths, content, { tasksData, source: "board-edit", note });
+        scheduleBroadcast(50);
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS });
+        res.end(JSON.stringify({ ok: true, path: prdPath, appVersion: verSync.appVersion, versionCount: verSync.versions.length }));
+      } catch (err) {
+        const status = Number(err?.statusCode) || 500;
+        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
+        res.end(JSON.stringify({ ok: false, error: err?.message || "Failed to save PRD" }));
+      }
+      return;
+    }
+    if (reqPath === "/api/prototypes/approve" && req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        const screenId = typeof body?.screenId === "string" ? body.screenId.trim() : "";
+        if (!screenId) {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
+          res.end(JSON.stringify({ ok: false, error: "screenId is required." }));
+          return;
+        }
+        const resApprove = setPrototypeApproval(paths, screenId, Boolean(body?.approved));
+        scheduleBroadcast(50);
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS });
+        res.end(JSON.stringify(resApprove));
+      } catch (err) {
+        const status = Number(err?.statusCode) || 500;
+        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
+        res.end(JSON.stringify({ ok: false, error: err?.message || "Failed to update approval" }));
+      }
+      return;
+    }
+    if (reqPath === "/api/design/tokens" && req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        const resTokens = updateDesignTokens(paths, body?.tokens || body || {});
+        if (!resTokens.ok) {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
+          res.end(JSON.stringify(resTokens));
+          return;
+        }
+        scheduleBroadcast(50);
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS });
+        res.end(JSON.stringify(resTokens));
+      } catch (err) {
+        const status = Number(err?.statusCode) || 500;
+        res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS });
+        res.end(JSON.stringify({ ok: false, error: err?.message || "Failed to save design tokens" }));
+      }
+      return;
+    }
     if (reqPath.startsWith("/.stitch/designs/")) {
       if (serveDesignAsset("/.stitch/designs/", paths.stitchDesigns)) return;
     }
     if (reqPath.startsWith("/.figcraft/designs/")) {
       if (serveDesignAsset("/.figcraft/designs/", paths.figcraftDesigns)) return;
+    }
+    if (reqPath.startsWith("/prototypes/")) {
+      if (serveDesignAsset("/prototypes/", paths.prototypesDir)) return;
     }
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...SEC_HEADERS });
     res.end("Not found");

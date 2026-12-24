@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
-import { failExit, formatJsonOutput, nowIso, printVisualCard, readOptionalJson, RESOURCES_DIR } from "./common.mjs";
+import { failExit, formatJsonOutput, nowIso, printVisualCard, readOptionalJson, RESOURCES_DIR, writeFileAtomic } from "./common.mjs";
 
 function formatTokenName(raw) {
   return String(raw || "")
@@ -766,9 +766,9 @@ export function reviseDesignSection(paths, designPath, options) {
 export function cmdDesign(paths, flags, helpers = {}) {
   if (typeof flags.provider === "string") {
     const provider = flags.provider.trim().toLowerCase();
-    const allowed = new Set(["auto", "stitch", "figcraft", "manual"]);
+    const allowed = new Set(["auto", "canvas", "foldline", "stitch", "figcraft", "manual"]);
     if (!allowed.has(provider)) {
-      failExit(`Invalid --provider '${flags.provider}'. Use: auto, stitch, figcraft, or manual.`);
+      failExit(`Invalid --provider '${flags.provider}'. Use: auto, canvas, foldline, stitch, figcraft, or manual.`);
     }
     if (typeof helpers.setDesignProvider !== "function") {
       failExit("Design provider persistence helper is unavailable.");
@@ -780,7 +780,9 @@ export function cmdDesign(paths, flags, helpers = {}) {
       return;
     }
     const labelMap = {
-      auto: "Auto-detect (.figcraft/ and .stitch/)",
+      auto: "Auto-detect (.studio/prototypes/, .figcraft/, and .stitch/)",
+      canvas: "Studio Prototype Canvas (100% local/offline .studio/prototypes/)",
+      foldline: "Foldline MCP + Studio Prototype Canvas (local HTML + Foldline assets)",
       stitch: "Google Stitch MCP (cloud, consented)",
       figcraft: "FigCraft MCP (100% local/offline)",
       manual: "Manual local wireframes (signoff --stage 2a-manual)",
@@ -788,6 +790,37 @@ export function cmdDesign(paths, flags, helpers = {}) {
     printVisualCard("DESIGN PROVIDER UPDATED", paths.root, [
       `Provider : ${provider} — ${labelMap[provider]}`,
       `Saved To : ${paths.dirName}/tasks.json`,
+    ]);
+    return;
+  }
+
+  if (flags["sync-tokens"]) {
+    const res = syncPrototypeTokens(paths, { provider: typeof helpers.getDesignProvider === "function" ? helpers.getDesignProvider() : "canvas" });
+    if (typeof helpers.onChanged === "function") helpers.onChanged();
+    if (flags.json) {
+      console.log(formatJsonOutput(res));
+      return;
+    }
+    printVisualCard("PROTOTYPE TOKENS SYNCED", res.tokensPath, [
+      `Tokens   : ${res.tokenCount} CSS variables from ${res.designPath || "defaults"}`,
+      `Shell    : ${res.shellPath}`,
+      `Manifest : ${res.manifestPath} (${res.screenCount} screen(s))`,
+    ]);
+    return;
+  }
+
+  if (typeof flags["approve-screen"] === "string" || typeof flags["unapprove-screen"] === "string") {
+    const approve = typeof flags["approve-screen"] === "string";
+    const screenId = String(approve ? flags["approve-screen"] : flags["unapprove-screen"]).trim();
+    const res = setPrototypeApproval(paths, screenId, approve);
+    if (typeof helpers.onChanged === "function") helpers.onChanged();
+    if (flags.json) {
+      console.log(formatJsonOutput(res));
+      return;
+    }
+    printVisualCard(approve ? "PROTOTYPE APPROVED" : "PROTOTYPE UNAPPROVED", screenId, [
+      `Approved : ${res.approved ? "Yes" : "No"}`,
+      `Manifest : ${res.manifestPath}`,
     ]);
     return;
   }
@@ -934,4 +967,187 @@ export function cmdDesign(paths, flags, helpers = {}) {
     return;
   }
   console.log(designMd);
+}
+
+function cssVarSlug(raw) {
+  return String(raw || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "token";
+}
+
+function extractSimpleTokenGroup(raw, headingRe) {
+  const sections = parsePrdSections(String(raw || ""));
+  const sec = sections.find((s) => headingRe.test(s.rawTitle) || headingRe.test(s.title));
+  if (!sec) return [];
+  const items = [];
+  for (const line of sec.content.split(/\r?\n/)) {
+    const m = /^\s*[-*]\s+\*\*([^*]+)\*\*\s*:\s*(.+)$/.exec(line);
+    if (m) {
+      const val = m[2].replace(/`/g, "").trim();
+      if (val) items.push({ name: m[1].trim(), value: val });
+    }
+  }
+  return items;
+}
+
+/**
+ * Extracts structured color, typography, spacing, and radius tokens from DESIGN.md for the Design System editor.
+ */
+export function extractStructuredDesignTokens(designMd) {
+  const raw = String(designMd || "");
+  const colors = extractDesignPalette(raw).map((sw) => ({
+    key: cssVarSlug(sw.name),
+    name: sw.name,
+    hex: sw.hex,
+    role: sw.role || "",
+  }));
+  const typography = extractSimpleTokenGroup(raw, /typography|type|font/i).slice(0, 12);
+  const spacing = extractSimpleTokenGroup(raw, /spacing|layout|grid/i).slice(0, 12);
+  const radius = extractSimpleTokenGroup(raw, /radius|border|shape|component/i).slice(0, 12);
+  return { colors, typography, spacing, radius };
+}
+
+export function readPrototypesManifest(paths) {
+  const raw = readOptionalJson(paths.prototypesManifest, null);
+  const screens = Array.isArray(raw?.screens) ? raw.screens : [];
+  return {
+    schemaVersion: 1,
+    provider: raw?.provider || "canvas",
+    updatedAt: raw?.updatedAt || null,
+    screens,
+  };
+}
+
+/**
+ * Generates .studio/prototypes/tokens.css, shell.css, and manifest.json directly from DESIGN.md.
+ */
+export function syncPrototypeTokens(paths, options = {}) {
+  mkdirSync(paths.prototypesDir, { recursive: true });
+  const designPath = findDesignMdPath(paths);
+  const designMd = designPath ? readFileSync(designPath, "utf8").replace(/^\uFEFF/, "") : "";
+  const tokens = extractStructuredDesignTokens(designMd);
+
+  const rootLines = [
+    "/* Generated by Fullstack Studio (design --sync-tokens). Edit DESIGN.md or use board.html Design System editor. */",
+    ":root {",
+  ];
+  const seenKeys = new Set();
+  for (const c of tokens.colors) {
+    let key = c.key;
+    if (seenKeys.has(key)) key = `${key}-${seenKeys.size + 1}`;
+    seenKeys.add(key);
+    rootLines.push(`  --color-${key}: ${c.hex};`);
+  }
+  if (tokens.colors.length === 0) {
+    rootLines.push("  --color-canvas: #F8FAFC;");
+    rootLines.push("  --color-surface: #FFFFFF;");
+    rootLines.push("  --color-ink: #0F172A;");
+    rootLines.push("  --color-muted: #475569;");
+    rootLines.push("  --color-border: #CBD5E1;");
+    rootLines.push("  --color-accent: #0F766E;");
+  }
+  rootLines.push("  --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;");
+  rootLines.push("  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;");
+  rootLines.push("  --radius-sm: 6px;");
+  rootLines.push("  --radius-md: 10px;");
+  rootLines.push("  --radius-lg: 14px;");
+  rootLines.push("  --space-1: 4px;");
+  rootLines.push("  --space-2: 8px;");
+  rootLines.push("  --space-3: 12px;");
+  rootLines.push("  --space-4: 16px;");
+  rootLines.push("  --space-6: 24px;");
+  rootLines.push("}");
+  const tokensCss = rootLines.join("\n") + "\n";
+  writeFileAtomic(paths.prototypesTokens, tokensCss);
+
+  if (!existsSync(paths.prototypesShell)) {
+    const shellCss = [
+      "/* Shared minimal prototype reset and reduced-motion guardrails */",
+      "*, *::before, *::after { box-sizing: border-box; }",
+      "html, body { margin: 0; padding: 0; font-family: var(--font-sans, system-ui, sans-serif); background: var(--color-canvas, #F8FAFC); color: var(--color-ink, #0F172A); }",
+      "a { color: inherit; }",
+      "@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }",
+      "",
+    ].join("\n");
+    writeFileAtomic(paths.prototypesShell, shellCss);
+  }
+
+  const manifest = readPrototypesManifest(paths);
+  manifest.provider = options.provider || manifest.provider || "canvas";
+  manifest.updatedAt = nowIso();
+  writeFileAtomic(paths.prototypesManifest, JSON.stringify(manifest, null, 2) + "\n");
+
+  return {
+    ok: true,
+    designPath,
+    tokensPath: paths.prototypesTokens,
+    shellPath: paths.prototypesShell,
+    manifestPath: paths.prototypesManifest,
+    tokenCount: Math.max(tokens.colors.length, 6),
+    screenCount: manifest.screens.length,
+    tokens,
+  };
+}
+
+/**
+ * Persists approval state for a Studio Prototype Canvas screen inside .studio/prototypes/manifest.json.
+ */
+export function setPrototypeApproval(paths, screenId, approved) {
+  const id = String(screenId || "").trim();
+  if (!id) failExit("Provide a screen id with --approve-screen <id> or --unapprove-screen <id>.");
+  mkdirSync(paths.prototypesDir, { recursive: true });
+  const manifest = readPrototypesManifest(paths);
+  let entry = manifest.screens.find((s) => s && (s.id === id || s.file === id || basename(String(s.file || ""), ".html") === id));
+  if (!entry) {
+    entry = { id, title: id.replace(/[-_]+/g, " "), deviceType: "DESKTOP", file: `${id}.html` };
+    manifest.screens.push(entry);
+  }
+  entry.approved = Boolean(approved);
+  entry.approvedAt = approved ? nowIso() : null;
+  manifest.updatedAt = nowIso();
+  writeFileAtomic(paths.prototypesManifest, JSON.stringify(manifest, null, 2) + "\n");
+  return {
+    ok: true,
+    screenId: entry.id,
+    approved: entry.approved,
+    approvedAt: entry.approvedAt,
+    manifestPath: paths.prototypesManifest,
+  };
+}
+
+/**
+ * Updates color hex values inside DESIGN.md and regenerates .studio/prototypes/tokens.css atomically.
+ */
+export function updateDesignTokens(paths, patch = {}) {
+  const designPath = findDesignMdPath(paths);
+  if (!designPath || !existsSync(designPath)) {
+    return { ok: false, error: "DESIGN.md not found. Run design --init first." };
+  }
+  let raw = readFileSync(designPath, "utf8").replace(/^\uFEFF/, "");
+  const colorUpdates = Array.isArray(patch?.colors) ? patch.colors : [];
+  let updatedCount = 0;
+
+  for (const item of colorUpdates) {
+    const targetName = String(item?.name || "").trim();
+    const nextHex = expandShortHex(item?.hex || "");
+    if (!targetName || !/^#[0-9A-F]{6}$/.test(nextHex)) continue;
+    const escapedName = targetName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const lineRe = new RegExp(`(^\\s*[-*]\\s+\\*\\*${escapedName}\\*\\*[^\\n]*?)#[0-9a-fA-F]{3,6}\\b`, "im");
+    if (lineRe.test(raw)) {
+      raw = raw.replace(lineRe, `$1${nextHex}`);
+      updatedCount++;
+    }
+  }
+  if (updatedCount > 0) {
+    writeFileAtomic(designPath, raw);
+    appendDesignRevision(paths, {
+      action: "tokens",
+      target: "Color Palette",
+      note: `Updated ${updatedCount} color token(s) via Design System editor`,
+    });
+  }
+  const syncRes = syncPrototypeTokens(paths);
+  return { ok: true, updatedCount, path: designPath, tokens: syncRes.tokens, tokensPath: syncRes.tokensPath };
 }

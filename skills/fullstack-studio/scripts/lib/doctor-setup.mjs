@@ -74,6 +74,31 @@ function checkJsonHasFigcraft(filePath) {
   return false;
 }
 
+function checkTomlHasFoldline(filePath) {
+  if (!existsSync(filePath)) return false;
+  try {
+    const raw = readFileSync(filePath, "utf8");
+    return /foldline|\[mcp_servers\.[^/\]]*foldline/i.test(raw);
+  } catch {
+    return false;
+  }
+}
+
+function checkJsonHasFoldline(filePath) {
+  const servers = extractMcpServersMap(readJsonObjectSafe(filePath));
+  if (!servers) return false;
+  for (const [serverName, cfg] of Object.entries(servers)) {
+    const lowerName = serverName.toLowerCase();
+    const urlText = String(cfg?.serverUrl || cfg?.httpUrl || cfg?.url || "").toLowerCase();
+    const cmdText = String(cfg?.command || "").toLowerCase();
+    const argsText = Array.isArray(cfg?.args) ? cfg.args.join(" ").toLowerCase() : "";
+    if (lowerName.includes("foldline") || urlText.includes("foldline") || cmdText.includes("foldline") || argsText.includes("foldline")) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function checkTomlHasSupermemory(filePath) {
   if (!existsSync(filePath)) return false;
   try {
@@ -133,6 +158,7 @@ export function inspectDependencies(options = {}) {
 
   const stitchSources = [];
   const figcraftSources = [];
+  const foldlineSources = [];
   const supermemorySources = [];
   for (const target of mcpTargets) {
     const found = target.kind === "toml" ? checkTomlHasStitch(target.path) : checkJsonHasStitch(target.path);
@@ -142,6 +168,10 @@ export function inspectDependencies(options = {}) {
     const foundFigcraft = target.kind === "toml" ? checkTomlHasFigcraft(target.path) : checkJsonHasFigcraft(target.path);
     if (foundFigcraft && !figcraftSources.includes(target.label)) {
       figcraftSources.push(target.label);
+    }
+    const foundFoldline = target.kind === "toml" ? checkTomlHasFoldline(target.path) : checkJsonHasFoldline(target.path);
+    if (foundFoldline && !foldlineSources.includes(target.label)) {
+      foldlineSources.push(target.label);
     }
     const foundMemory = target.kind === "toml" ? checkTomlHasSupermemory(target.path) : checkJsonHasSupermemory(target.path);
     if (foundMemory && !supermemorySources.includes(target.label)) {
@@ -243,6 +273,16 @@ export function inspectDependencies(options = {}) {
     note: "100% local vector/frame design tool (.figcraft/.fig); no API key or cloud upload required.",
   };
 
+  const foldlineMcp = {
+    id: "foldline-mcp",
+    name: "Foldline MCP (DESIGN.md & Reference Templates)",
+    required: false,
+    stage: "1C/2A",
+    configured: foldlineSources.length > 0,
+    sources: foldlineSources,
+    note: "Optional design-system & template accelerator paired with Studio Prototype Canvas (.studio/prototypes/).",
+  };
+
   const antiSlop = {
     id: "anti-slop",
     name: "anti-slop Companion Skills (miqdadbadjuber/anti-slop)",
@@ -277,20 +317,22 @@ export function inspectDependencies(options = {}) {
 
   const recommendations = [];
   if (!stitchMcp.configured) {
-    if (figcraftMcp.configured) {
+    if (figcraftMcp.configured || foldlineMcp.configured) {
       recommendations.push({
         id: "stitch-mcp",
         priority: "optional",
-        message: "FigCraft MCP is configured for local Stage 2A prototyping. Configure Stitch MCP only if you also want cloud UI generation.",
+        message: foldlineMcp.configured
+          ? "Foldline MCP / Studio Prototype Canvas is ready for local Stage 2A prototyping. Configure Stitch MCP only if you also want cloud generation."
+          : "FigCraft MCP is configured for local Stage 2A prototyping. Configure Stitch MCP only if you also want cloud UI generation.",
         command: stitchMcp.installCommand,
       });
     } else {
       recommendations.push({
         id: "stitch-mcp",
-        priority: "required",
+        priority: "optional",
         message: envKeyPresent
-          ? "STITCH_API_KEY is set in env, but no Stitch MCP server entry was found in editor config. Run setup --with-stitch."
-          : "Get an API key at https://stitch.withgoogle.com, set STITCH_API_KEY, and run the 1-command installer or setup --with-stitch.",
+          ? "Optional cloud fallback: STITCH_API_KEY is set, run setup --with-stitch if desired. Studio Prototype Canvas works locally without Stitch."
+          : "Optional cloud fallback: Studio Prototype Canvas (.studio/prototypes/) runs locally without Stitch. Set STITCH_API_KEY only if you want Google Stitch MCP.",
         command: stitchMcp.installCommand,
       });
       recommendations.push({
@@ -323,6 +365,7 @@ export function inspectDependencies(options = {}) {
     catalogPath: join(RESOURCES_DIR, "dependencies.json"),
     stitchMcp,
     figcraftMcp,
+    foldlineMcp,
     antiSlop,
     duplicateSkills,
     optionalCompanions,
@@ -354,10 +397,15 @@ export function cmdDoctor(flags) {
   const figcraftLabel = report.figcraftMcp?.configured
     ? `Configured (${report.figcraftMcp.sources.join(", ")}) — local/offline`
     : "Not detected (optional local Stage 2A alternative)";
+  const foldlineLabel = report.foldlineMcp?.configured
+    ? `Configured (${report.foldlineMcp.sources.join(", ")}) — DESIGN.md & templates`
+    : "Not detected (optional accelerator for Studio Prototype Canvas)";
   const lines = [
     `Node.js     : v${report.nodeVersion} (OK)`,
-    `Stitch MCP  : ${stitchLabel}`,
+    `Canvas      : Studio Prototype Canvas (.studio/prototypes/) — built-in local/offline`,
+    `Foldline MCP: ${foldlineLabel}`,
     `FigCraft MCP: ${figcraftLabel}`,
+    `Stitch MCP  : ${stitchLabel}`,
     `anti-slop   : ${report.antiSlop.installedCount}/${report.antiSlop.totalCount} skills installed${report.antiSlop.configured ? " (OK)" : " (Recommended for Stage 1.6+)"}`,
     `Skill Copy  : ${skillCopyLabel}`,
     `Optional    : ${optionalLabel}`,

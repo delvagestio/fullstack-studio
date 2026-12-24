@@ -165,7 +165,8 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
 
   const stage2aManualSignoff = data?.signoffs?.stage2aManual || null;
   const manual2aAllowed = Boolean(stage2aManualSignoff?.approvedAt) && Boolean(designCheck.ready) && (designSync.missingScreens || []).length === 0;
-  const protoOk = (proto.total > 0 ? proto.pending === 0 : designPages.length > 0) || manual2aAllowed;
+  const canvasApprovedCount = designPages.filter((p) => (p.provider === "canvas" || p.provider === "foldline") && Boolean(p.approved)).length;
+  const protoOk = (proto.total > 0 ? proto.pending === 0 : designPages.length > 0) || canvasApprovedCount > 0 || manual2aAllowed;
   const gate2bAdvisory = [];
   if (manual2aAllowed && (proto.total > 0 ? proto.pending > 0 : designPages.length === 0)) {
     gate2bAdvisory.push(`Manual/local Stage 2A prototype sign-off recorded by ${stage2aManualSignoff.approvedBy}; external prototype screens remain absent and are NOT marked verified.`);
@@ -173,7 +174,7 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   const gate2b = needsUiDesign
     ? buildGate("2b", "Quality Gate 2B: Stage 2A Prototype -> Stage 2B Frontend Code", [
         { ok: gate2a.ready, message: "Stage 2A Planning prerequisites must pass first" },
-        { ok: protoOk, message: proto.total > 0 ? `${proto.pending} prototype sub-task(s) remain unfinished (or sign off local/manual prototype: signoff --stage 2a-manual --by "<human-name>" --note "...")` : 'Export FigCraft screens into .figcraft/designs/ or download Stitch screens into .stitch/designs/ (or record manual local design approval via: signoff --stage 2a-manual --by "<human-name>" --note "...")' },
+        { ok: protoOk, message: proto.total > 0 ? `${proto.pending} prototype sub-task(s) remain unfinished (or approve screens in Studio Prototype Canvas / signoff --stage 2a-manual)` : 'Create prototypes in .studio/prototypes/ (Studio Prototype Canvas / Foldline MCP), export FigCraft/Stitch screens, or record manual sign-off via: signoff --stage 2a-manual --by "<human-name>" --note "..."' },
         { ok: (designSync.missingScreens || []).length === 0, message: `${(designSync.missingScreens || []).length} prototype screen(s) listed in metadata.json are missing on disk` },
       ], gate2bAdvisory)
     : buildGate(

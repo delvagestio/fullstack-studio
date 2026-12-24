@@ -64,7 +64,8 @@ test("v2.1.0 Quiet auto-watch-hook: no-hook opt-out, quiet reuse, and concurrent
     assert.equal(startedCount, 1, `Expected exactly 1 startup notice across concurrent hooks, got: ${outA} | ${outB}`);
 
     const lockAfter = JSON.parse(readFileSync(join(dir, ".studio", ".watch.json"), "utf8"));
-    assert.equal(lockAfter.pluginVersion, "2.1.0");
+    const pkgVer = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8")).version;
+    assert.equal(lockAfter.pluginVersion, pkgVer);
     assert.ok(Number.isInteger(lockAfter.pid) && lockAfter.pid > 0);
     assert.equal(existsSync(join(dir, ".studio", ".watch.hook.lock")), false);
     assert.equal(existsSync(join(dir, ".studio", ".watch.starting.lock")), false);
@@ -75,7 +76,7 @@ test("v2.1.0 Quiet auto-watch-hook: no-hook opt-out, quiet reuse, and concurrent
     const statusJson = JSON.parse(statusRaw);
     assert.equal(statusJson.running, true);
     assert.equal(statusJson.pid, lockAfter.pid);
-    assert.equal(statusJson.pluginVersion, "2.1.0");
+    assert.equal(statusJson.pluginVersion, pkgVer);
 
     // 4. Subsequent session while healthy returns {} quietly
     const repeatRaw = await runHookAsync({ workspacePaths: [dir], cwd: dir }, hookEnv);

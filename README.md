@@ -6,7 +6,7 @@
 
 **Local-first, six-stage engineering workflow and interactive dashboard for AI coding agents.**
 
-[![Version](https://img.shields.io/badge/version-2.1.0-0f7b6c?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.2.0-0f7b6c?style=flat-square)](./CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Local-First](https://img.shields.io/badge/state-local--first-1e293b?style=flat-square)](#single-source-project-layout)
 [![License](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](./LICENSE)
@@ -21,7 +21,7 @@ Works with **Antigravity**, **Claude Code**, **Codex**, and **Cursor**.
 
 Fullstack Studio turns an idea, rebuild, or existing repository into a structured, verifiable build without leaving your machine:
 
-- **Plan before coding:** Structured discovery interviews, 7-layer architecture consultation, commented ERD, ADRs, and anti-slop `DESIGN.md` tokens locked before feature code starts.
+- **Plan before coding:** Structured discovery interviews yielding a concise PRD (with diff, inline edit, and Multi-Plan archiving), modular 5x4 starter templates or unrestricted 7-layer architecture consultation, commented ERD, ADRs, and anti-slop `DESIGN.md` tokens locked before feature code starts.
 - **Single source of truth:** Canonical state lives in `.studio/*.json`, `.studio/PRD.md`, `.studio/adr/*.md`, and `.studio/wiki/*.md`, rendered live into `.studio/board.html` (zero bloated auto-generated `.md` mirrors; static export stays opt-in via `board --export-md`).
 - **Token-efficient by design:** Lean on-demand stage guides, compact CLI output (`--compact`), layer-filtered Context Packs (`context <ref>`), and metadata-only `prd-versions.json`.
 - **Safe parallel execution:** Exclusive file locking and disjoint `files[]` checks let up to 4 subagents execute simultaneously without overwriting each other.
@@ -51,7 +51,7 @@ Running `node studio.mjs watch` starts a quiet real-time SSE dashboard at `http:
 - **Dual-Track Workflow (Flow Graph + BPMN):** Toggle **App Flow** (live code scan updating on revisions) and **Existing Flow (As-Is)** (`.studio/workflow.json`), switch **Flow Graph** vs. **BPMN Lanes**, and trace steps via `Run Flow`.
 - **C4 Architecture View:** Sequential left-to-right runtime pipeline (`Frontend -> [Edge & Ingress] -> API -> Auth -> Backend -> Database`) with a dedicated dashed bottom **Foundation** band (`Testing & Deploy`) and non-clipping wire labels.
 - **ERD Explorer:** Cluster-colored tables, PK/FK integrity audit, comments, and SQL DDL preview.
-- **Docs & Governance:** Live viewer for `PRD.md`, `DESIGN.md`, FigCraft/Stitch prototypes, ADRs, Wiki, Scope Contracts, Checklists, and Enterprise Specs with two-way review notes.
+- **Docs & Governance:** Live viewer for `PRD.md` (with `Diff` & `Edit` controls), **Studio Prototype Canvas** (`.studio/prototypes/` HTML previews with Canvas/Focus, Desktop/Tablet/Mobile, zoom, approve toggles, and Color Token Editor), optional Foldline/FigCraft/Stitch integrations, ADRs, Wiki, Scope Contracts, Checklists, and Enterprise Specs.
 
 ---
 
@@ -131,12 +131,14 @@ node "$STUDIO" watch --open
 
 ---
 
-## Stage 2A Design Options (FigCraft MCP vs. Stitch MCP vs. Manual)
+## Stage 2A Design Options (Studio Prototype Canvas + Optional Foldline / FigCraft / Stitch)
 
-Core planning, CLI state, and `board.html` work completely offline. Pick the Stage 2A prototype tool that fits your workflow (or mix both in `hybrid` mode):
+Core planning, CLI state, `board.html`, and the built-in **Studio Prototype Canvas** (`.studio/prototypes/`) work completely offline. Optionally accelerate `DESIGN.md` and reference layouts with your own **Foldline MCP** account, or switch to **FigCraft MCP**, **Google Stitch MCP**, or manual wireframes:
 
 | Option | Runs | Needs API Key? | Output Directory | Best For |
 | --- | --- | --- | --- | --- |
+| **Studio Prototype Canvas** (`--provider canvas`, *default*) | 100% local/offline | No | `.studio/prototypes/` | Standalone HTML previews linked to `tokens.css` with Canvas/Focus zoom, approvals, and notes |
+| **Foldline MCP** (`--provider foldline`) | User MCP + local Canvas | User account | `.studio/prototypes/` | Curated `DESIGN.md`, `reference`/`as-is` layouts, and reduced-motion backgrounds |
 | **FigCraft MCP** (`--provider figcraft`) | 100% local/offline | No | `.figcraft/designs/` | Private vector/frame editing (`.figcraft`/`.fig`), reusable components, `design.audit`, and `compare_design` visual checks |
 | **Google Stitch MCP** (`--provider stitch`) | Cloud (user consent) | Yes (`STITCH_API_KEY`) | `.stitch/designs/` | Rapid AI-generated multi-screen HTML prototypes from sanitized `DESIGN.md` |
 | **Manual Fallback** (`--provider manual`) | 100% local/offline | No | Local wireframes | Offline sign-off via `node "$STUDIO" signoff --stage 2a-manual --by "<name>"` |
@@ -164,7 +166,7 @@ Pass `--compact` (or set `FULLSTACK_STUDIO_COMPACT=1`) for token-saving 1-line o
 
 | Group | Commands |
 | --- | --- |
-| **Setup & Planning** | `init`, `index`, `prd`, `design`, `workflow`, `techstack`, `erd`, `adr`, `vibepack`, `specs` |
+| **Setup & Planning** | `init`, `index [--changed]`, `prd [--diff]`, `plan [list\|new]`, `design [--sync-tokens]`, `workflow`, `techstack [templates\|apply-template]`, `erd`, `adr`, `vibepack`, `specs` |
 | **Backlog & Execution** | `backlog import`, `epic\|story\|subtask add`, `link`, `context`, `next`, `workers`, `get`, `start`, `complete`, `fail`, `retry`, `reset` |
 | **Verification & Governance** | `check --stage 1\|2a..6\|post-deploy --strict`, `gate`, `validate`, `readiness`, `audit`, `review`, `scope`, `scope-check`, `cr`, `checklist`, `signoff` |
 | **Dashboard & Utilities** | `status`, `roadmap`, `board [--export-md]`, `export-md`, `watch`, `stop`, `handoff`, `notes`, `lesson`, `doctor`, `setup` |

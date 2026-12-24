@@ -53,14 +53,23 @@ function copyTree(srcDir, destDir, rootCopy = false) {
   const existedBefore = existsSync(absDest);
   mkdirSync(absDest, { recursive: true });
   const entries = readdirSync(absSrc, { withFileTypes: true });
+  const srcNames = new Set();
   for (const entry of entries) {
     if (COPY_SKIP_DIRS.has(entry.name)) continue;
+    srcNames.add(entry.name);
     const srcPath = join(absSrc, entry.name);
     const destPath = join(absDest, entry.name);
     if (entry.isDirectory()) {
       copyTree(srcPath, destPath, false);
     } else if (entry.isFile()) {
       copyFileSync(srcPath, destPath);
+    }
+  }
+  // Prune stale files/dirs removed upstream while preserving COPY_SKIP_DIRS.
+  for (const existing of readdirSync(absDest, { withFileTypes: true })) {
+    if (COPY_SKIP_DIRS.has(existing.name)) continue;
+    if (!srcNames.has(existing.name)) {
+      rmSync(join(absDest, existing.name), { recursive: true, force: true });
     }
   }
   if (rootCopy) {
