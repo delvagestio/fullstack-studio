@@ -4,11 +4,11 @@ All notable changes to Fullstack Studio are documented in this file.
 
 ## [2.2.1] - 2026-12-24
 
-### Improved (Interactive Infinite Studio Prototype Canvas & Stitch Deduplication)
-- **Infinite Pan/Zoom Whiteboard (`render-studio-styles.mjs`, `render-studio-ui.mjs`):** Replaced the cramped 340px card grid in Studio Prototype Canvas with an infinite dotted whiteboard supporting pointer drag panning, cursor-centered mouse wheel zoom (20% to 200%), Fit-to-viewport centering without iframe reloads, and unclipped artboards sized to real viewport proportions.
+### Improved (Stitch / BikinPakeAI Whiteboard Studio Prototype Canvas & Stitch Deduplication)
+- **Horizontal Whiteboard Canvas (`render-studio-styles.mjs`, `render-studio-ui.mjs`):** Matched the exact dotted canvas background and bottom-left `.zoom-controls` stack used by Roadmap, Workflow, Tech Stack, and ERD tabs while arranging unclipped artboards in a clean horizontal strip with minimalist top labels, floating selection action bars, draggable per-screen positions (`localStorage`) with Auto-Align reset, cursor-centered mouse wheel zoom (18% to 200%), a floating bottom-center Tool Dock (`Select`, `Hand`, `Note`, `Focus`, `Full`), and a clickable bottom-right Minimap with live viewport indicator.
 - **Interactive Focus Mode (`render-studio-ui.mjs`, `render-studio-styles.mjs`):** Upgraded Focus mode to a centered full artboard with interactive iframe pointer events, screen-switcher pills, Prev/Next navigation, double-click entry from Canvas mode, inline revision notes, and approval toggles.
-- **Live `tokens.css` Injection & Stitch Deduplication (`studio.mjs`):** Inlined `.studio/prototypes/tokens.css` into preview `srcdoc` HTML so design tokens render consistently both online and offline. Prioritized `.studio/prototypes/` screens over legacy `.stitch/designs/` / `.figcraft/designs/` entries when `canvas` or `foldline` is selected, deduplicating migrated screens and suppressing stale Stitch sync banners.
-- **Regression Tests (`tests/v220-regressions.test.mjs`):** Added coverage for artboard canvas selectors, `.studio/prototypes/` prioritization over `.stitch/designs/`, and `data-studio-tokens` CSS injection.
+- **Live `tokens.css` Injection, PRD Scaffold & Stitch Deduplication (`studio.mjs`):** Inlined `.studio/prototypes/tokens.css` into preview `srcdoc` HTML so design tokens render consistently both online and offline, updated the default `PRD.md` Section 5 scaffold heading to `Studio Prototype Canvas`, prioritized `.studio/prototypes/` screens over legacy `.stitch/designs/` / `.figcraft/designs/` entries when `canvas` or `foldline` is selected, and suppressed stale Stitch sync banners.
+- **Regression Tests (`tests/v220-regressions.test.mjs`):** Added coverage for whiteboard tool dock, minimap, auto-align, artboard label selectors, `.studio/prototypes/` prioritization over `.stitch/designs/`, and `data-studio-tokens` CSS injection.
 
 ## [2.2.0] - 2026-12-24
 

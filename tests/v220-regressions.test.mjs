@@ -102,8 +102,12 @@ test("v2.2.0 Studio Prototype Canvas provider, tokens.css sync, approval, and bo
     const html = readFileSync(join(dir, ".studio", "board.html"), "utf8");
     assert.ok(html.includes("proto-canvas-stage"));
     assert.ok(html.includes("proto-artboard"));
+    assert.ok(html.includes("proto-artboard-label"));
     assert.ok(html.includes("protoCanvasStage"));
     assert.ok(html.includes("canvasZoomFitBtn"));
+    assert.ok(html.includes("canvasAutoAlignBtn"));
+    assert.ok(html.includes("proto-tool-dock"));
+    assert.ok(html.includes("proto-minimap"));
     assert.ok(html.includes("togglePrdDiffBtn"));
     assert.ok(html.includes("togglePrdEditBtn"));
     assert.ok(html.includes("saveDesignTokensBtn"));

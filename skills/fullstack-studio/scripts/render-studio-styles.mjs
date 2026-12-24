@@ -917,38 +917,57 @@ export function renderStudioStyles() {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
       gap: 10px; margin-bottom: 14px;
     }
-    /* Studio Prototype Canvas (v2.2.0) */
+    /* Studio Prototype Canvas (v2.2.1 Stitch/BikinPakeAI whiteboard) */
     .canvas-toolbar {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
-      margin-bottom: 14px; padding: 10px 14px; background: var(--card); border: 1px solid var(--border-strong);
+      margin-bottom: 12px; padding: 8px 12px; background: var(--card); border: 1px solid var(--border-strong);
       border-radius: var(--r-lg);
     }
     .canvas-toolbar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .proto-canvas-stage {
       position: relative; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--r-lg);
       background-color: var(--bg);
-      background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 70%, transparent) 1px, transparent 1px);
+      background-image: radial-gradient(circle, var(--canvas-dot) 1.25px, transparent 1.25px);
       background-size: 20px 20px;
     }
     .proto-canvas-stage.mode-canvas {
-      height: clamp(540px, 76dvh, 880px); cursor: grab; touch-action: none; user-select: none;
+      height: clamp(580px, 78dvh, 900px); touch-action: none; user-select: none;
     }
+    .proto-canvas-stage.mode-canvas.tool-hand { cursor: grab; }
+    .proto-canvas-stage.mode-canvas.tool-select { cursor: default; }
     .proto-canvas-stage.mode-canvas.dragging { cursor: grabbing; }
     .proto-canvas-stage.mode-canvas .proto-canvas-inner {
       position: absolute; top: 0; left: 0; transform-origin: 0 0;
-      display: grid; grid-template-columns: repeat(3, max-content); gap: 44px; padding: 48px;
+      display: flex; flex-direction: row; align-items: flex-start; gap: 72px; padding: 96px 120px;
       width: max-content; will-change: transform;
     }
     .proto-artboard {
-      display: flex; flex-direction: column; gap: 10px; width: max-content;
+      position: relative; display: flex; flex-direction: column; gap: 10px; width: max-content;
     }
+    .proto-artboard-label {
+      display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600;
+      color: var(--text); opacity: 0.92; white-space: nowrap; cursor: grab; padding: 2px 0;
+      user-select: none;
+    }
+    .proto-canvas-stage.dragging .proto-artboard-label { cursor: grabbing; }
+    .proto-artboard-dot {
+      width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--border-strong);
+    }
+    .proto-artboard-dot.approved { background: var(--done); }
+    .proto-artboard-dot.has-note { background: var(--note); }
+    .proto-artboard-actions-float {
+      position: absolute; top: -42px; right: 0; display: none; align-items: center; gap: 6px;
+      padding: 4px 8px; background: var(--surface); border: 1px solid var(--control-border);
+      border-radius: var(--r-pill); box-shadow: var(--shadow); z-index: 6;
+    }
+    .proto-artboard.selected .proto-artboard-actions-float { display: flex; }
     .proto-artboard-head {
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
       padding: 6px 10px; background: var(--card); border: 1px solid var(--border-strong);
       border-radius: var(--r-md); box-shadow: var(--shadow-sm); user-select: text;
     }
     .proto-artboard-meta { min-width: 0; flex: 1; }
-    .proto-artboard-title { font-weight: 700; font-size: 13.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+    .proto-artboard-title { font-weight: 700; font-size: 13.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
     .proto-artboard-actions { display: flex; gap: 5px; align-items: center; flex-wrap: nowrap; }
     .proto-artboard-frame {
       position: relative; overflow: hidden; border: 1.5px solid var(--border-strong);
@@ -957,7 +976,12 @@ export function renderStudioStyles() {
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .proto-artboard-frame:hover {
-      border-color: var(--accent-fg); box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+      border-color: color-mix(in srgb, var(--accent-fg) 65%, var(--border-strong));
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+    }
+    .proto-artboard.selected .proto-artboard-frame {
+      border-color: var(--accent-fg);
+      box-shadow: 0 0 0 2px var(--accent-fg), 0 18px 44px rgba(15, 23, 42, 0.28);
     }
     .proto-artboard-frame .design-iframe-scaler {
       position: absolute; top: 0; left: 0; transform-origin: top left; border: 0; pointer-events: none;
@@ -967,17 +991,58 @@ export function renderStudioStyles() {
     }
     .proto-artboard-notes { max-width: 100%; user-select: text; }
     .proto-artboard-notes:empty { display: none; }
-    .proto-artboard-hint {
-      position: absolute; right: 12px; bottom: 12px; z-index: 4;
-      padding: 4px 10px; border-radius: var(--r-pill); font-size: 11px; font-weight: 600;
-      background: color-mix(in srgb, var(--card) 92%, transparent);
-      border: 1px solid var(--border-strong); color: var(--muted); pointer-events: none;
-      backdrop-filter: blur(6px);
+    .proto-zoom-pill {
+      position: absolute; left: 60px; bottom: 16px; z-index: 7;
+      padding: 6px 10px; border-radius: var(--r-md); font-size: 12px; font-weight: 700;
+      background: var(--surface); border: 1px solid var(--control-border); color: var(--text);
+      box-shadow: var(--shadow); font-variant-numeric: tabular-nums; pointer-events: none;
+    }
+    .proto-tool-dock {
+      position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 8;
+      display: flex; align-items: center; gap: 4px; padding: 5px 8px;
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+      border: 1px solid var(--control-border); border-radius: var(--r-pill);
+      box-shadow: var(--shadow); backdrop-filter: blur(8px);
+    }
+    .proto-tool-btn {
+      min-width: 34px; height: 34px; padding: 0 10px; border: 0; border-radius: var(--r-pill);
+      background: transparent; color: var(--muted); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      font-size: 12px; font-weight: 600; transition: background 0.14s ease, color 0.14s ease;
+    }
+    .proto-tool-btn svg { width: 16px; height: 16px; display: block; }
+    .proto-tool-btn:hover { background: var(--surface-hover); color: var(--text); }
+    .proto-tool-btn.active { background: var(--accent-soft); color: var(--accent-fg); }
+    .proto-tool-sep { width: 1px; height: 18px; background: var(--border-strong); margin: 0 3px; }
+    .proto-minimap {
+      position: absolute; right: 16px; bottom: 16px; z-index: 8;
+      width: 164px; height: 64px; border-radius: var(--r-md);
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      border: 1px solid var(--control-border); box-shadow: var(--shadow);
+      overflow: hidden; cursor: pointer; backdrop-filter: blur(8px);
+    }
+    .proto-minimap-strip {
+      position: relative; width: 100%; height: 100%; display: flex; align-items: center; gap: 4px;
+      padding: 10px 8px; box-sizing: border-box;
+    }
+    .proto-minimap-block {
+      flex: 1; min-width: 6px; height: 22px; border-radius: 2px;
+      background: var(--border-strong); opacity: 0.72; transition: background 0.15s ease, opacity 0.15s ease;
+    }
+    .proto-minimap-block.approved { background: var(--done); opacity: 0.85; }
+    .proto-minimap-block.selected { background: var(--accent-fg); opacity: 1; }
+    .proto-minimap-vp {
+      position: absolute; top: 4px; bottom: 4px; left: 4px; width: 32px;
+      border: 1.5px solid var(--accent-fg);
+      background: color-mix(in srgb, var(--accent-fg) 14%, transparent);
+      border-radius: 3px; pointer-events: none;
     }
     .proto-canvas-stage.mode-focus {
       overflow: auto; min-height: 620px; max-height: none; padding: 24px;
       display: flex; flex-direction: column; align-items: center; gap: 16px;
-      background-image: radial-gradient(color-mix(in srgb, var(--border-strong) 55%, transparent) 1px, transparent 1px);
+      background-color: var(--bg);
+      background-image: radial-gradient(circle, var(--canvas-dot) 1.25px, transparent 1.25px);
+      background-size: 20px 20px;
     }
     .proto-focus-shell {
       width: 100%; max-width: 1480px; display: flex; flex-direction: column; gap: 12px; align-items: center;

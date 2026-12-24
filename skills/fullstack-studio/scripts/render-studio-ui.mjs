@@ -380,7 +380,9 @@ ${renderStudioStyles()}
     let selectedDesignDevice = "ALL";
     let designCanvasMode = "canvas";
     let designCanvasZoom = 1;
-    let protoCanvasState = { panX: 24, panY: 24, zoom: 0.75, initialized: false };
+    let protoCanvasState = { panX: 24, panY: 24, zoom: 0.55, initialized: false };
+    let protoCanvasTool = "select";
+    let selectedProtoId = "";
     let designViewportPreset = "AUTO";
     let designFocusIndex = 0;
     let prdDiffOpen = false;
@@ -3734,6 +3736,7 @@ ${renderStudioStyles()}
           if (Object.prototype.hasOwnProperty.call(devCounts, d)) devCounts[d]++;
         });
         const isFocus = designCanvasMode === "focus";
+        const devTypesPresent = ["DESKTOP", "MOBILE", "TABLET"].filter((d) => devCounts[d] > 0);
         const filterButtonsHtml = pages.length
           ? '<div class="canvas-toolbar" role="toolbar" aria-label="Studio Prototype Canvas controls">' +
               '<div class="canvas-toolbar-group">' +
@@ -3741,12 +3744,14 @@ ${renderStudioStyles()}
                   '<button type="button" data-canvas-mode="canvas" class="' + (!isFocus ? "active" : "") + '">Canvas</button>' +
                   '<button type="button" data-canvas-mode="focus" class="' + (isFocus ? "active" : "") + '">Focus</button>' +
                 '</div>' +
-                ["ALL", "DESKTOP", "MOBILE", "TABLET"].filter((d) => d === "ALL" || devCounts[d] > 0).map((d) => {
-                  const act = selectedDesignDevice === d;
-                  return '<button type="button" class="design-filter-btn ' + (act ? "active" : "") + '" data-design-device="' + d + '" aria-pressed="' + (act ? "true" : "false") + '">' +
-                    esc(d + " (" + devCounts[d] + ")") +
-                  '</button>';
-                }).join("") +
+                (devTypesPresent.length > 1
+                  ? ["ALL"].concat(devTypesPresent).map((d) => {
+                      const act = selectedDesignDevice === d;
+                      return '<button type="button" class="design-filter-btn ' + (act ? "active" : "") + '" data-design-device="' + d + '" aria-pressed="' + (act ? "true" : "false") + '">' +
+                        esc(d + " (" + devCounts[d] + ")") +
+                      '</button>';
+                    }).join("")
+                  : '<span class="ref-txt" style="margin-left:4px;">' + esc(pages.length + " screen" + (pages.length === 1 ? "" : "s")) + '</span>') +
               '</div>' +
               '<div class="canvas-toolbar-group">' +
                 '<div class="segmented" role="group" aria-label="Viewport preset">' +
@@ -3759,10 +3764,7 @@ ${renderStudioStyles()}
                   ? '<button type="button" class="btn-sm" id="focusPrevBtn"' + (designFocusIndex <= 0 ? ' disabled' : '') + '>&larr; Prev</button>' +
                     '<span class="ref-txt">' + (filteredPages.length ? (designFocusIndex + 1) + " / " + filteredPages.length : "0 / 0") + '</span>' +
                     '<button type="button" class="btn-sm" id="focusNextBtn"' + (designFocusIndex >= filteredPages.length - 1 ? ' disabled' : '') + '>Next &rarr;</button>'
-                  : '<button type="button" class="btn-sm" id="canvasZoomOutBtn" aria-label="Zoom out">-</button>' +
-                    '<span class="ref-txt" id="canvasZoomLbl">' + Math.round(protoCanvasState.zoom * 100) + '%</span>' +
-                    '<button type="button" class="btn-sm" id="canvasZoomInBtn" aria-label="Zoom in">+</button>' +
-                    '<button type="button" class="btn-sm" id="canvasZoomFitBtn">Fit</button>') +
+                  : '') +
               '</div>' +
             '</div>'
           : '';
@@ -3771,6 +3773,22 @@ ${renderStudioStyles()}
         const visiblePages = isFocus && filteredPages.length > 0
           ? [filteredPages[designFocusIndex]]
           : filteredPages;
+
+        if (!isFocus && visiblePages.length > 0 && !visiblePages.some((p) => p.id === selectedProtoId)) {
+          selectedProtoId = "";
+        }
+
+        const protoPosKey = "fullstack-studio-proto-pos::" + PROJECT_KEY;
+        const loadProtoOffsets = () => {
+          try {
+            const raw = JSON.parse(localStorage.getItem(protoPosKey) || "{}");
+            return raw && typeof raw === "object" ? raw : {};
+          } catch { return {}; }
+        };
+        const saveProtoOffsets = (map) => {
+          try { localStorage.setItem(protoPosKey, JSON.stringify(map)); } catch {}
+        };
+        const protoOffsets = loadProtoOffsets();
 
         const focusNavHtml = isFocus && filteredPages.length > 1
           ? '<div class="canvas-toolbar-group" style="margin-bottom:10px;">' +
@@ -3787,9 +3805,21 @@ ${renderStudioStyles()}
             ? Number(designViewportPreset)
             : (Number(p.width) || (dev === "DESKTOP" ? 1440 : (dev === "TABLET" ? 768 : 390)));
           const h = Number(p.height) || (dev === "DESKTOP" ? 900 : (dev === "TABLET" ? 1024 : 844));
-          const artScale = dev === "DESKTOP" ? 0.45 : (dev === "TABLET" ? 0.55 : 0.72);
+          const artScale = dev === "DESKTOP" ? 0.5 : (dev === "TABLET" ? 0.58 : 0.72);
           return { dev, w, h, artScale };
         };
+
+        const minimapHtml = visiblePages.length > 0
+          ? '<div class="proto-minimap" id="protoMinimap" title="Click to jump across screens" aria-label="Canvas minimap">' +
+              '<div class="proto-minimap-strip">' +
+                visiblePages.map((mp) => {
+                  const cls = "proto-minimap-block" + (mp.approved ? " approved" : "") + (mp.id === selectedProtoId ? " selected" : "");
+                  return '<div class="' + cls + '" data-minimap-id="' + esc(mp.id) + '" title="' + esc(mp.title || mp.id) + '"></div>';
+                }).join("") +
+              '</div>' +
+              '<div class="proto-minimap-vp" id="protoMinimapVp"></div>' +
+            '</div>'
+          : '';
 
         const cardsHtml = visiblePages.length
           ? (isFocus
@@ -3818,7 +3848,7 @@ ${renderStudioStyles()}
                     '</div>';
                   }).join("") +
                 '</div>'
-              : '<div class="proto-canvas-stage mode-canvas" id="protoCanvasStage">' +
+              : '<div class="proto-canvas-stage mode-canvas ' + (protoCanvasTool === "hand" ? "tool-hand" : "tool-select") + '" id="protoCanvasStage">' +
                   '<div class="proto-canvas-inner" id="protoCanvasInner" style="transform:translate(' + protoCanvasState.panX + 'px,' + protoCanvasState.panY + 'px) scale(' + protoCanvasState.zoom.toFixed(3) + ');">' +
                     visiblePages.map((p, idx) => {
                       const provLabel = p.provider === "figcraft" ? "FigCraft" : p.provider === "foldline" ? "Foldline" : p.provider === "canvas" ? "Canvas" : "Stitch";
@@ -3826,26 +3856,48 @@ ${renderStudioStyles()}
                       const noteLabel = provLabel + " Screen: " + (p.title || p.id) + " (" + (p.deviceType || "SCREEN") + ")";
                       const hasNote = Boolean(notes[noteKey]);
                       const isApproved = Boolean(p.approved);
+                      const isSelected = p.id === selectedProtoId;
                       const m = getScreenMetrics(p);
-                      const noteHtml = renderInlineNoteBlock(noteKey, noteLabel, openDesignEditors, "Write UI/UX changes for this screen...");
+                      const isNoteOpen = openDesignEditors.has(noteKey);
+                      const noteHtml = isNoteOpen ? renderInlineNoteBlock(noteKey, noteLabel, openDesignEditors, "Write UI/UX changes for this screen...") : "";
                       const fw = Math.round(m.w * m.artScale);
                       const fh = Math.round(m.h * m.artScale);
-                      return '<article class="proto-artboard" data-artboard-idx="' + idx + '">' +
-                        '<div class="proto-artboard-head">' +
-                          '<div class="proto-artboard-meta"><div class="proto-artboard-title" title="' + esc(p.title || p.id) + '">' + formatMdInline(p.title, q) + '</div><div class="ref-txt">' + esc(provLabel + " · " + m.dev + " · " + m.w + "x" + m.h) + '</div></div>' +
-                          '<div class="proto-artboard-actions">' +
-                            '<button type="button" class="proto-approve-btn ' + (isApproved ? "approved" : "") + '" data-approve-id="' + esc(p.id) + '" data-approved="' + (isApproved ? "1" : "0") + '" aria-pressed="' + (isApproved ? "true" : "false") + '">' + (isApproved ? "Approved" : "Approve") + '</button>' +
-                            '<button type="button" class="design-note-btn ' + (hasNote || openDesignEditors.has(noteKey) ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' + (hasNote ? "Note" : "+ Note") + '</button>' +
-                            '<button type="button" class="btn-sm" data-focus-open="' + idx + '">Focus</button>' +
-                            '<button type="button" class="btn-sm primary" data-preview-idx="' + idx + '">Full</button>' +
-                          '</div>' +
+                      const off = protoOffsets[p.id] && Number.isFinite(protoOffsets[p.id].x) && Number.isFinite(protoOffsets[p.id].y)
+                        ? protoOffsets[p.id]
+                        : { x: 0, y: 0 };
+                      const dotCls = "proto-artboard-dot" + (isApproved ? " approved" : (hasNote ? " has-note" : ""));
+                      return '<article class="proto-artboard' + (isSelected ? " selected" : "") + '" data-artboard-id="' + esc(p.id) + '" data-artboard-idx="' + idx + '" style="transform:translate(' + off.x + 'px,' + off.y + 'px);">' +
+                        '<div class="proto-artboard-actions-float" role="toolbar" aria-label="Screen actions">' +
+                          '<button type="button" class="proto-approve-btn ' + (isApproved ? "approved" : "") + '" data-approve-id="' + esc(p.id) + '" data-approved="' + (isApproved ? "1" : "0") + '" aria-pressed="' + (isApproved ? "true" : "false") + '">' + (isApproved ? "Approved" : "Approve") + '</button>' +
+                          '<button type="button" class="design-note-btn ' + (hasNote || isNoteOpen ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' + (hasNote ? "Note" : "+ Note") + '</button>' +
+                          '<button type="button" class="btn-sm" data-focus-open="' + idx + '">Focus</button>' +
+                          '<button type="button" class="btn-sm primary" data-preview-idx="' + idx + '">Full</button>' +
+                        '</div>' +
+                        '<div class="proto-artboard-label" data-drag-handle="' + esc(p.id) + '" title="' + esc(p.title || p.id) + '">' +
+                          '<span class="' + dotCls + '" data-dot-id="' + esc(p.id) + '" aria-hidden="true"></span>' +
+                          '<span>' + formatMdInline(p.title, q) + '</span>' +
                         '</div>' +
                         (noteHtml ? '<div class="proto-artboard-notes" style="max-width:' + fw + 'px;">' + noteHtml + '</div>' : '') +
-                        '<div class="proto-artboard-frame" data-design-slot="' + idx + '" data-focus-dbl="' + idx + '" style="width:' + fw + 'px;height:' + fh + 'px;" title="Double-click to focus interactively"></div>' +
+                        '<div class="proto-artboard-frame" data-design-slot="' + idx + '" data-focus-dbl="' + idx + '" style="width:' + fw + 'px;height:' + fh + 'px;" title="Click to select · Double-click to focus"></div>' +
                       '</article>';
                     }).join("") +
                   '</div>' +
-                  '<div class="proto-artboard-hint">Drag to pan · Scroll to zoom · Double-click screen to focus</div>' +
+                  '<div class="zoom-controls" aria-label="Canvas zoom controls">' +
+                    '<button type="button" id="canvasZoomInBtn" title="Zoom in (+)" aria-label="Zoom in"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' +
+                    '<button type="button" id="canvasZoomOutBtn" title="Zoom out (-)" aria-label="Zoom out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>' +
+                    '<button type="button" id="canvasZoomFitBtn" title="Fit all screens" aria-label="Fit to screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/></svg></button>' +
+                    '<button type="button" class="align-btn" id="canvasAutoAlignBtn" title="Auto Align: Reset screen positions" aria-label="Auto Align"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></button>' +
+                  '</div>' +
+                  '<div class="proto-zoom-pill" id="canvasZoomLbl">' + Math.round(protoCanvasState.zoom * 100) + '%</div>' +
+                  '<div class="proto-tool-dock" role="toolbar" aria-label="Canvas tools">' +
+                    '<button type="button" class="proto-tool-btn' + (protoCanvasTool === "select" ? " active" : "") + '" data-proto-tool="select" title="Select and move screens" aria-label="Select tool" aria-pressed="' + (protoCanvasTool === "select" ? "true" : "false") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 9-6.5 1.8L9 20 5 3z"/></svg></button>' +
+                    '<button type="button" class="proto-tool-btn' + (protoCanvasTool === "hand" ? " active" : "") + '" data-proto-tool="hand" title="Hand tool (pan canvas)" aria-label="Hand tool" aria-pressed="' + (protoCanvasTool === "hand" ? "true" : "false") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8l-1.6-1.6a2 2 0 0 0-2.8 2.8L7 20.6A4 4 0 0 0 9.8 22H16a4 4 0 0 0 4-4v-5a2 2 0 0 0-2-2z"/></svg></button>' +
+                    '<span class="proto-tool-sep" aria-hidden="true"></span>' +
+                    '<button type="button" class="proto-tool-btn" id="dockNoteBtn" title="Add or edit revision note" aria-label="Revision note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Note</span></button>' +
+                    '<button type="button" class="proto-tool-btn" id="dockFocusBtn" title="Open interactive Focus mode" aria-label="Focus mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>Focus</span></button>' +
+                    '<button type="button" class="proto-tool-btn" id="dockFullBtn" title="Open Full Preview modal" aria-label="Full preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span>Full</span></button>' +
+                  '</div>' +
+                  minimapHtml +
                 '</div>')
           : (pages.length
               ? '<div class="drawer-box">No prototype screens match the active filter.</div>'
@@ -3906,54 +3958,132 @@ ${renderStudioStyles()}
         const stageEl = document.getElementById("protoCanvasStage");
         const innerEl = document.getElementById("protoCanvasInner");
         const zoomLbl = document.getElementById("canvasZoomLbl");
+        const minimapEl = document.getElementById("protoMinimap");
+        const minimapVpEl = document.getElementById("protoMinimapVp");
+
+        const updateProtoMinimap = () => {
+          if (!minimapEl || !minimapVpEl || !stageEl || !innerEl) return;
+          const mw = minimapEl.clientWidth || 164;
+          const sw = Math.max(1, innerEl.offsetWidth || innerEl.scrollWidth || 1200);
+          const vw = stageEl.clientWidth || 1000;
+          const visLeft = (-protoCanvasState.panX) / protoCanvasState.zoom;
+          const visWidth = vw / protoCanvasState.zoom;
+          const ratio = (mw - 12) / sw;
+          const leftPx = Math.max(4, Math.min(mw - 14, 6 + visLeft * ratio));
+          const widthPx = Math.max(14, Math.min(mw - leftPx - 4, visWidth * ratio));
+          minimapVpEl.style.left = leftPx.toFixed(1) + "px";
+          minimapVpEl.style.width = widthPx.toFixed(1) + "px";
+          minimapEl.querySelectorAll("[data-minimap-id]").forEach((b) => {
+            b.classList.toggle("selected", b.dataset.minimapId === selectedProtoId);
+          });
+        };
+
+        const selectArtboard = (id) => {
+          selectedProtoId = id || "";
+          if (innerEl) {
+            innerEl.querySelectorAll(".proto-artboard").forEach((el) => {
+              el.classList.toggle("selected", el.dataset.artboardId === selectedProtoId);
+            });
+          }
+          updateProtoMinimap();
+        };
+
         const applyProtoTransform = () => {
           if (innerEl) {
             innerEl.style.transform = "translate(" + protoCanvasState.panX.toFixed(1) + "px," + protoCanvasState.panY.toFixed(1) + "px) scale(" + protoCanvasState.zoom.toFixed(3) + ")";
           }
           if (zoomLbl) zoomLbl.textContent = Math.round(protoCanvasState.zoom * 100) + "%";
           designCanvasZoom = protoCanvasState.zoom;
+          updateProtoMinimap();
         };
-        const fitProtoCanvas = () => {
+
+        const fitProtoCanvas = (fitEntireStrip = false) => {
           if (!stageEl || !innerEl) return;
           const vw = stageEl.clientWidth || 1000;
           const vh = stageEl.clientHeight || 640;
           const sw = innerEl.offsetWidth || innerEl.scrollWidth || 1200;
           const sh = innerEl.offsetHeight || innerEl.scrollHeight || 800;
-          const z = Math.min(1, Math.max(0.25, Math.min((vw - 48) / sw, (vh - 48) / sh)));
-          protoCanvasState.zoom = +z.toFixed(3);
-          protoCanvasState.panX = Math.round((vw - sw * protoCanvasState.zoom) / 2);
-          protoCanvasState.panY = Math.max(16, Math.round((vh - sh * protoCanvasState.zoom) / 2));
+          if (!fitEntireStrip && sw > vw * 2.5) {
+            const z = Math.min(0.85, Math.max(0.42, (vh - 140) / sh));
+            protoCanvasState.zoom = +z.toFixed(3);
+            protoCanvasState.panX = 48;
+            protoCanvasState.panY = Math.max(12, Math.round((vh - sh * protoCanvasState.zoom) / 2));
+          } else {
+            const z = Math.min(1, Math.max(0.18, Math.min((vw - 64) / sw, (vh - 64) / sh)));
+            protoCanvasState.zoom = +z.toFixed(3);
+            protoCanvasState.panX = Math.round((vw - sw * protoCanvasState.zoom) / 2);
+            protoCanvasState.panY = Math.max(12, Math.round((vh - sh * protoCanvasState.zoom) / 2));
+          }
           protoCanvasState.initialized = true;
           applyProtoTransform();
         };
 
+        const getSelectedIndex = () => {
+          if (!filteredPages.length) return -1;
+          const found = filteredPages.findIndex((fp) => fp.id === selectedProtoId);
+          return found >= 0 ? found : 0;
+        };
+
         if (!isFocus && stageEl && innerEl) {
-          let dragging = false;
+          let dragMode = "";
+          let dragArtboardEl = null;
+          let dragArtboardId = "";
           let dragStartX = 0;
           let dragStartY = 0;
           let startPanX = 0;
           let startPanY = 0;
+          let startOffX = 0;
+          let startOffY = 0;
 
           stageEl.addEventListener("pointerdown", (e) => {
             if (e.button !== 0 && e.pointerType === "mouse") return;
-            if (e.target.closest("button, a, input, select, textarea, .proto-artboard-notes")) return;
-            dragging = true;
+            if (e.target.closest("button, a, input, select, textarea, .proto-artboard-notes, .zoom-controls, .proto-tool-dock, .proto-minimap")) return;
+            const artEl = e.target.closest(".proto-artboard");
+            if (artEl) {
+              selectArtboard(artEl.dataset.artboardId || "");
+            } else {
+              selectArtboard("");
+            }
             dragStartX = e.clientX;
             dragStartY = e.clientY;
-            startPanX = protoCanvasState.panX;
-            startPanY = protoCanvasState.panY;
+            if (protoCanvasTool === "select" && artEl) {
+              dragMode = "artboard";
+              dragArtboardEl = artEl;
+              dragArtboardId = artEl.dataset.artboardId || "";
+              const curOff = protoOffsets[dragArtboardId] || { x: 0, y: 0 };
+              startOffX = Number(curOff.x) || 0;
+              startOffY = Number(curOff.y) || 0;
+            } else {
+              dragMode = "pan";
+              startPanX = protoCanvasState.panX;
+              startPanY = protoCanvasState.panY;
+            }
             stageEl.classList.add("dragging");
             try { stageEl.setPointerCapture(e.pointerId); } catch {}
           });
           stageEl.addEventListener("pointermove", (e) => {
-            if (!dragging) return;
-            protoCanvasState.panX = startPanX + (e.clientX - dragStartX);
-            protoCanvasState.panY = startPanY + (e.clientY - dragStartY);
-            applyProtoTransform();
+            if (!dragMode) return;
+            const dx = e.clientX - dragStartX;
+            const dy = e.clientY - dragStartY;
+            if (dragMode === "artboard" && dragArtboardEl && dragArtboardId) {
+              const nx = Math.round(startOffX + dx / protoCanvasState.zoom);
+              const ny = Math.round(startOffY + dy / protoCanvasState.zoom);
+              protoOffsets[dragArtboardId] = { x: nx, y: ny };
+              dragArtboardEl.style.transform = "translate(" + nx + "px," + ny + "px)";
+            } else if (dragMode === "pan") {
+              protoCanvasState.panX = startPanX + dx;
+              protoCanvasState.panY = startPanY + dy;
+              applyProtoTransform();
+            }
           });
           const endDrag = (e) => {
-            if (!dragging) return;
-            dragging = false;
+            if (!dragMode) return;
+            if (dragMode === "artboard" && dragArtboardId) {
+              saveProtoOffsets(protoOffsets);
+            }
+            dragMode = "";
+            dragArtboardEl = null;
+            dragArtboardId = "";
             stageEl.classList.remove("dragging");
             try { stageEl.releasePointerCapture(e.pointerId); } catch {}
           };
@@ -3967,7 +4097,7 @@ ${renderStudioStyles()}
             const cy = e.clientY - rect.top;
             const prevZ = protoCanvasState.zoom;
             const factor = e.deltaY < 0 ? 1.12 : 0.89;
-            const nextZ = Math.min(2, Math.max(0.2, +(prevZ * factor).toFixed(3)));
+            const nextZ = Math.min(2, Math.max(0.18, +(prevZ * factor).toFixed(3)));
             if (nextZ === prevZ) return;
             const ratio = nextZ / prevZ;
             protoCanvasState.panX = cx - (cx - protoCanvasState.panX) * ratio;
@@ -3977,9 +4107,70 @@ ${renderStudioStyles()}
             applyProtoTransform();
           }, { passive: false });
 
-          if (!protoCanvasState.initialized) {
-            requestAnimationFrame(fitProtoCanvas);
+          if (minimapEl) {
+            minimapEl.addEventListener("click", (e) => {
+              const rect = minimapEl.getBoundingClientRect();
+              const frac = Math.max(0, Math.min(1, (e.clientX - rect.left - 6) / Math.max(1, rect.width - 12)));
+              const sw = innerEl.offsetWidth || innerEl.scrollWidth || 1200;
+              const vw = stageEl.clientWidth || 1000;
+              protoCanvasState.panX = Math.round(vw / 2 - frac * sw * protoCanvasState.zoom);
+              protoCanvasState.initialized = true;
+              applyProtoTransform();
+            });
           }
+
+          if (!protoCanvasState.initialized) {
+            requestAnimationFrame(() => fitProtoCanvas(false));
+          } else {
+            requestAnimationFrame(updateProtoMinimap);
+          }
+        }
+
+        container.querySelectorAll("[data-proto-tool]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            protoCanvasTool = btn.dataset.protoTool === "hand" ? "hand" : "select";
+            if (stageEl) {
+              stageEl.classList.toggle("tool-hand", protoCanvasTool === "hand");
+              stageEl.classList.toggle("tool-select", protoCanvasTool === "select");
+            }
+            container.querySelectorAll("[data-proto-tool]").forEach((b) => {
+              const act = b.dataset.protoTool === protoCanvasTool;
+              b.classList.toggle("active", act);
+              b.setAttribute("aria-pressed", act ? "true" : "false");
+            });
+          });
+        });
+
+        const dockNoteBtn = document.getElementById("dockNoteBtn");
+        if (dockNoteBtn) {
+          dockNoteBtn.addEventListener("click", () => {
+            const si = getSelectedIndex();
+            if (si < 0) return;
+            const p = filteredPages[si];
+            selectedProtoId = p.id;
+            const nk = "design:screen-" + p.id;
+            if (openDesignEditors.has(nk)) openDesignEditors.delete(nk);
+            else openDesignEditors.add(nk);
+            renderDesignView();
+          });
+        }
+        const dockFocusBtn = document.getElementById("dockFocusBtn");
+        if (dockFocusBtn) {
+          dockFocusBtn.addEventListener("click", () => {
+            const si = getSelectedIndex();
+            if (si < 0) return;
+            designFocusIndex = si;
+            designCanvasMode = "focus";
+            renderDesignView();
+          });
+        }
+        const dockFullBtn = document.getElementById("dockFullBtn");
+        if (dockFullBtn) {
+          dockFullBtn.addEventListener("click", () => {
+            const si = getSelectedIndex();
+            if (si < 0) return;
+            openDesignModal(filteredPages[si], filteredPages, si);
+          });
         }
 
         container.querySelectorAll("[data-focus-open]").forEach((btn) => {
@@ -4021,11 +4212,25 @@ ${renderStudioStyles()}
         const fnBtn = document.getElementById("focusNextBtn");
         if (fnBtn) fnBtn.addEventListener("click", () => { if (designFocusIndex < filteredPages.length - 1) { designFocusIndex++; renderDesignView(); } });
         const zOut = document.getElementById("canvasZoomOutBtn");
-        if (zOut) zOut.addEventListener("click", () => { protoCanvasState.zoom = Math.max(0.2, +(protoCanvasState.zoom - 0.1).toFixed(3)); applyProtoTransform(); });
+        if (zOut) zOut.addEventListener("click", () => { protoCanvasState.zoom = Math.max(0.18, +(protoCanvasState.zoom - 0.1).toFixed(3)); applyProtoTransform(); });
         const zIn = document.getElementById("canvasZoomInBtn");
         if (zIn) zIn.addEventListener("click", () => { protoCanvasState.zoom = Math.min(2, +(protoCanvasState.zoom + 0.1).toFixed(3)); applyProtoTransform(); });
         const zFit = document.getElementById("canvasZoomFitBtn");
-        if (zFit) zFit.addEventListener("click", () => { fitProtoCanvas(); });
+        if (zFit) zFit.addEventListener("click", () => { fitProtoCanvas(true); });
+        const zAlign = document.getElementById("canvasAutoAlignBtn");
+        if (zAlign) {
+          zAlign.addEventListener("click", () => {
+            try { localStorage.removeItem(protoPosKey); } catch {}
+            Object.keys(protoOffsets).forEach((k) => delete protoOffsets[k]);
+            if (innerEl) {
+              innerEl.querySelectorAll(".proto-artboard").forEach((el) => {
+                el.style.transform = "translate(0px,0px)";
+              });
+            }
+            fitProtoCanvas(false);
+            announce("Canvas screens auto-aligned.");
+          });
+        }
         container.querySelectorAll("[data-approve-id]").forEach((btn) => {
           btn.addEventListener("click", () => {
             const id = btn.dataset.approveId;
@@ -4046,6 +4251,12 @@ ${renderStudioStyles()}
                   btn.textContent = nextVal ? "Approved" : "Approve";
                   btn.classList.toggle("approved", nextVal);
                   btn.setAttribute("aria-pressed", nextVal ? "true" : "false");
+                  const dp = (DATA.designPages || []).find((x) => x.id === id);
+                  if (dp) dp.approved = nextVal;
+                  const dotEl = container.querySelector('[data-dot-id="' + cssEscapeAttr(id) + '"]');
+                  if (dotEl) dotEl.classList.toggle("approved", nextVal);
+                  const mbEl = container.querySelector('[data-minimap-id="' + cssEscapeAttr(id) + '"]');
+                  if (mbEl) mbEl.classList.toggle("approved", nextVal);
                   announce("Screen '" + id + "' marked " + (nextVal ? "approved." : "unapproved."));
                 }
               })
