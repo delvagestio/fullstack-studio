@@ -2,6 +2,13 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.3.0] - 2026-12-27
+
+- Optional Brand Identity: three-way local concept review, SVG audit and approved SVG exports. Optional Python helper; no third-party logo collection.
+- Hybrid premerge and Gate 6 checks: block recognized secrets and sensitive files; advise on size, tests and documentation drift. Use --base for committed changes.
+- Stack-aware engineering and security guidance, incremental major-version upgrade plans and recorded evidence validation.
+- Day-2 operating procedures for recovery, incident handling and maintenance. No automatic monitoring, deployment or changes to GitHub protections.
+
 ## [2.2.1] - 2026-12-24
 
 ### Improved (Stitch / BikinPakeAI Whiteboard Studio Prototype Canvas & Stitch Deduplication)

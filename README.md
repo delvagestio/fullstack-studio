@@ -6,7 +6,7 @@
 
 **Local-first, six-stage engineering workflow and interactive dashboard for AI coding agents.**
 
-[![Version](https://img.shields.io/badge/version-2.2.0-0f7b6c?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.3.0-0f7b6c?style=flat-square)](./CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Local-First](https://img.shields.io/badge/state-local--first-1e293b?style=flat-square)](#single-source-project-layout)
 [![License](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](./LICENSE)
@@ -130,6 +130,19 @@ node "$STUDIO" watch --open
 > Windows PowerShell: `$STUDIO = "$env:USERPROFILE\.gemini\config\plugins\fullstack-studio\skills\fullstack-studio\scripts\studio.mjs"`.
 
 ---
+
+## Hybrid engineering checks (v2.3.0)
+
+Run from the project Git root with `STUDIO` set to the absolute path to `skills/fullstack-studio/scripts/studio.mjs`.
+
+```sh
+node "$STUDIO" standards --stack "React,GraphQL,Rust,MariaDB"
+node "$STUDIO" premerge --base origin/main
+node "$STUDIO" gate --stage 6 --strict --base origin/main
+node "$STUDIO" upgrade --component Node --from 18 --to 20
+```
+
+`premerge` blocks detected credentials, sensitive filenames and incomplete Git scans. Large files, possible documentation drift and missing companion tests warn. Without `--base`, only staged changes are inspected. Use a fetched base on feature branches, or the previous release tag on main. Studio does not install hooks or change remote branch protection. See [Engineering & upgrades](skills/fullstack-studio/references/engineering.md) and [Day-2 operations](skills/fullstack-studio/references/operations.md). No new Node dependencies, monitoring or automatic upgrades.
 
 ## Optional Stage 2A.1: Brand Identity
 

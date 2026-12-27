@@ -47,6 +47,9 @@ import { cmdBacklog, cmdEpic, cmdFeature, cmdLink, cmdStory, cmdSubtask, cmdTask
 import { cmdDesign, auditDesignMd, extractStructuredDesignTokens, findDesignMdPath, readPrototypesManifest } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
+import { upgrade } from "./lib/upgrade.mjs";
+import { standards } from "./lib/standards.mjs";
+import { premerge } from "./lib/engineering.mjs";
 import { cmdGate, evaluateStageGates } from "./lib/gate.mjs";
 import {
   AI_SELF_APPROVAL_NAMES,
@@ -2675,6 +2678,9 @@ Backlog & Execution:
 Verification & Governance:
   check [--stage 1|2a|2b|3|4|5|6|post-deploy|6b | --readiness] [--strict] [--no-sync] [--skip-ui] [--compact] [--json]
                                     Unified check entry: Stage 1 artifact checks+sync, stage gates, or --readiness
+  standards [--stack "Rust,GraphQL"] [--json]
+  upgrade --component NAME --from MAJOR --to MAJOR [--verify]
+  premerge [--base REF] [--json]
   gate [--stage 2a|2b|3|4|5|6|post-deploy|6b] [--skip-ui] [--strict] [--json]
                                     Check readiness across workflow Quality Gates (including Post-Deploy 6B)
   validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html
@@ -2941,6 +2947,17 @@ async function main() {
       break;
     case "signoff":
       cmdSignoff(paths, flags);
+      break;
+    case "upgrade":
+      await upgrade(paths.root, flags);
+      break;
+    case "standards": {
+      const rules = standards(paths, flags);
+      console.log(flags.json ? JSON.stringify(rules) : rules.join("\n"));
+      break;
+    }
+    case "premerge":
+      premerge(paths.root, flags);
       break;
     case "gate":
       cmdGate(paths, flags, {

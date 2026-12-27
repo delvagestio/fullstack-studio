@@ -354,6 +354,7 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
 /**
  * CLI handler for `studio.mjs gate [--stage 2a|2b|3|4|5|6] [--skip-ui] [--strict] [--json]`.
  */
+import {inspect} from "./engineering.mjs";
 export function cmdGate(paths, flags, helpers) {
   const data = helpers.readTasks(paths);
   const validateErrors = helpers.validateData(data);
@@ -367,6 +368,20 @@ export function cmdGate(paths, flags, helpers) {
   const allGates = [...summary.gates, summary.postDeployGate].filter(Boolean);
   const focused = normalizedStage ? allGates.find((g) => g.id === normalizedStage) : null;
 
+  if (normalizedStage === "6" || !rawStage) {
+    const scan = inspect(paths.root, flags.base);
+    const release = summary.gates.find(g => g.id === "6");
+    const optional = !flags.base && scan.blockers[0]?.startsWith("GIT_SCAN") && !existsSync(join(paths.root,".git"));
+    summary.premerge = scan;
+    release.advisory = [...(release.advisory || []), ...scan.warnings];
+    if (optional) release.advisory.push("No Git checkout: premerge unavailable");
+    else if (scan.blockers.length) {
+      release.totalCount += scan.blockers.length;
+      release.blockers.push(...scan.blockers);
+      release.ready = false;
+      summary.allPassed = false;
+    }
+  }
   if (rawStage && !focused) {
     helpers.failExit(`Unknown --stage '${rawStage}'. Valid gates: 2a, 2b, 3, 4, 5, 6, post-deploy (6b).`);
   }
