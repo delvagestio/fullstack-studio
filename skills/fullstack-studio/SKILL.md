@@ -20,6 +20,8 @@ A six-stage engineering workflow from idea, rebuild, or existing repo to a relea
 2. **Single Source of Truth:** Canonical state lives in `.studio/*.json` plus `.studio/PRD.md`, `.studio/adr/*.md`, and `.studio/wiki/*.md`, rendered live in `.studio/board.html` (export static `.md` mirrors on demand via `board --export-md`).
 3. **ERD, ADRs & Techstack Order:** Run `erd set-engine`, author commented `.studio/erd.json`, revise PRD Ch. 6 first, log `adr add`, then `techstack --sync`.
 4. **Atomic Kanban & DoD:** Run one Sub-task at a time (`milestone -> layer -> epic -> position`). Close code tasks with `--test-cmd` (or `--test-proof` / `--skip-tests --skip-reason`). Max 2 auto-retries after `fail` before escalating.
+- **Logo / rebrand request only:** Before prototyping load [Stage 2A.1 Brand Identity](./references/brand-identity.md). Compare three original marks, stop for user choice, then export and sync the approved identity. Otherwise preserve existing branding.
+
 5. **Stage 2A Prototypes:** Default to **Studio Prototype Canvas** (`.studio/prototypes/` via `design --sync-tokens`, optionally accelerated by **Foldline MCP** `reference`/`as-is` templates). Keep **FigCraft MCP** (local), **Google Stitch MCP** (cloud, consented), or manual wireframes + `signoff --stage 2a-manual` as optional alternatives.
 6. **Security & Watch:** Never hardcode secrets, scan `.env*`, or alter live auth schemas without approval; respect `.studio/scope.json`. On `.studio/` repos, keep `watch --open` healthy.
 7. **Token Hygiene:** Pass `--compact` (or `FULLSTACK_STUDIO_COMPACT=1`), load only the active stage file below, and pass context via `context <ref>` + `handoff add`.

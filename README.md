@@ -131,6 +131,10 @@ node "$STUDIO" watch --open
 
 ---
 
+## Optional Stage 2A.1: Brand Identity
+
+Ask Studio to design a logo before prototyping. The agent develops three original directions and pauses for your choice. [Workflow and commands](skills/fullstack-studio/references/brand-identity.md) cover offline comparison, SVG audit and monochrome, brand, favicon and app-icon SVG export. The optional helper uses Python 3.8+ (standard library); the core CLI remains Node-only. Includes [MIT-licensed audit tools](skills/fullstack-studio/scripts/logo/LICENSE) from kaankiziltug, not the third-party logo library. No automatic trademark clearance.
+
 ## Stage 2A Design Options (Studio Prototype Canvas + Optional Foldline / FigCraft / Stitch)
 
 Core planning, CLI state, `board.html`, and the built-in **Studio Prototype Canvas** (`.studio/prototypes/`) work completely offline. Optionally accelerate `DESIGN.md` and reference layouts with your own **Foldline MCP** account, or switch to **FigCraft MCP**, **Google Stitch MCP**, or manual wireframes:
