@@ -2,6 +2,10 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.4.1] - 2026-12-28
+
+- Fix the Windows CRLF checkout size regression in SKILL.md without raising the 5800-character limit. Check CRLF size on all platforms.
+
 ## [2.4.0] - 2026-12-28
 
 - Home project map plus Plan, Design, Build and Ship navigation. Classic board views remain available.

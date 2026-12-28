@@ -6,7 +6,7 @@
 
 **Local-first, six-stage engineering workflow and interactive dashboard for AI coding agents.**
 
-[![Version](https://img.shields.io/badge/version-2.4.0-0f7b6c?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.4.1-0f7b6c?style=flat-square)](./CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Local-First](https://img.shields.io/badge/state-local--first-1e293b?style=flat-square)](#single-source-project-layout)
 [![License](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](./LICENSE)
