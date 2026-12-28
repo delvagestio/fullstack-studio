@@ -2,6 +2,14 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.4.0] - 2026-12-28
+
+- Home project map plus Plan, Design, Build and Ship navigation. Classic board views remain available.
+- Design canvas with draggable grouped frames, reference comparison, HTML snapshots, variations, linked previews and point-specific briefs. Watch mode queues agent notes and validates revision writes.
+- Content-bound approvals and module handoff. Re-review legacy approvals; global Gate 2B still checks required screens.
+- Optional local delivery and impact CLIs: starter files, test TODOs, UAT evidence, revision drafts and approved propagation of review flags.
+- Limits: no embedded model, framework installation, automatic assertion generation or source rewriting. Browser interactions require manual validation. See the [workspace guide](https://github.com/delvagestio/fullstack-studio/blob/v2.4.0/skills/fullstack-studio/references/workspace.md).
+
 ## [2.3.0] - 2026-12-27
 
 - Optional Brand Identity: three-way local concept review, SVG audit and approved SVG exports. Optional Python helper; no third-party logo collection.

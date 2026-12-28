@@ -89,6 +89,8 @@ import {
   normalizeRoleId,
   SPECIALIST_ROLES,
 } from "./lib/agents.mjs";
+import { readRevisionPages } from "./revisions.mjs";
+import { prototypeReadiness } from "./lib/prototype-review.mjs";
 import { renderStudioHtml } from "./render-studio-ui.mjs";
 
 function syncBoardIfTasksExist(paths) {
@@ -246,9 +248,9 @@ function loadDesignPages(paths, preferredProvider = "auto") {
   const figcraftFile = findFigcraftDocument(paths, figcraftMeta);
   const projectUrl = stitchMeta?.projectUrl || stitchMeta?.url || "";
 
-  const protoTokensCss = existsSync(paths.prototypesTokens)
-    ? (() => { try { return readFileSync(paths.prototypesTokens, "utf8").replace(/^\uFEFF/, ""); } catch { return ""; } })()
-    : "";
+  const protoTokensCss = [paths.prototypesTokens, join(paths.prototypesDir,"shell.css")].map(file => {
+    try { return readFileSync(file, "utf8").replace(/^\uFEFF/, ""); } catch { return ""; }
+  }).join("\n").trim();
   const injectProtoTokens = (html) => {
     if (!html || !protoTokensCss) return html;
     if (/data-studio-tokens/i.test(html)) return html;
@@ -260,15 +262,19 @@ function loadDesignPages(paths, preferredProvider = "auto") {
   const protoRawPages = existsSync(paths.prototypesDir)
     ? loadProviderPages(paths.prototypesDir, "prototypes", protoMeta, protoMeta?.provider === "foldline" ? "foldline" : "canvas")
     : [];
-  const protoMetaScreens = Array.isArray(protoMeta?.screens) ? protoMeta.screens : [];
+  const protoMetaScreens = prototypeReadiness(paths).screens;
+  const history = readRevisionPages(paths);
   const protoPages = protoRawPages
     .filter((p) => Boolean(p.html || p.imagePath))
     .map((p) => {
-      const m = protoMetaScreens.find((s) => s && (s.id === p.id || basename(String(s.file || ""), extname(String(s.file || ""))) === p.id));
+      const m = protoMetaScreens.find(s => s.id === p.id);
       return {
         ...p,
         html: p.html ? injectProtoTokens(p.html) : "",
-        approved: Boolean(m?.approved),
+        file: m?.file, module: m?.module, status: m?.status, version: m?.version,
+        contentHash: m?.contentHash, optional: m?.optional,
+        history: history.filter(row => row.file === m?.file).map(row => ({...row,html:injectProtoTokens(row.html)})),
+        approved: m?.status === "approved",
         approvedAt: m?.approvedAt || null,
       };
     });
@@ -2635,7 +2641,7 @@ Setup & Planning:
                                     Read, diff, audit, version, or revise the 7-chapter PRD
   plan [list | new --name "<Name>"] [--json]
                                     List or archive current plan and start Plan N+1 cleanly
-  design [--detect | --init [--studio] | --provider auto|canvas|foldline|stitch|figcraft|manual | --sync-tokens | --approve-screen <id> | --unapprove-screen <id> | --outline | --section <id> | --revise <id> | --check [--strict] | --history] [--json]
+  design [--detect | --init [--studio] | --provider auto|canvas|foldline|stitch|figcraft|manual | --sync-tokens | --approve-screen <id> [--hash HASH] | --unapprove-screen <id> | --skip-screen <id> --reason TEXT | --readiness | --handoff [--module ID] | --outline | --section <id> | --revise <id> | --check [--strict] | --history] [--json]
                                     Manage DESIGN.md, Studio Prototype Canvas tokens/approvals, Foldline/FigCraft/Stitch providers
   techstack [--detect | --sync | templates | apply-template --stack <id> --db <id>] [--json]
                                     Show, detect, sync, or apply modular 5x4 starter tech stack templates

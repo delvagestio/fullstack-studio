@@ -4,7 +4,8 @@ import { chmodSync, existsSync, readFileSync, realpathSync, statSync, unlinkSync
 import http, { createServer } from "node:http";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { failExit, formatJsonOutput, getPluginVersion, isPidAlive, nowIso, printVisualCard, readOptionalJson, readTasks, readTasksSafe, verifyWatchHealth, withFileLock, writeFileAtomic } from "./common.mjs";
-import { setPrototypeApproval, updateDesignTokens } from "./design.mjs";
+import { exchange } from "../exchange.mjs";
+import { updateDesignTokens } from "./design.mjs";
 import { computePrdDiff, resolvePrdPath, syncPrdVersions } from "./prd.mjs";
 
 const SEC_HEADERS = {
@@ -632,7 +633,7 @@ export async function cmdWatch(paths, flags, callbacks) {
       }
       return;
     }
-    if (reqPath === "/api/prototypes/approve" && req.method === "POST") {
+    if (["/api/prototypes/approve", "/api/prototypes/revision"].includes(reqPath) && req.method === "POST") {
       try {
         const body = await readJsonBody(req);
         const screenId = typeof body?.screenId === "string" ? body.screenId.trim() : "";
@@ -641,7 +642,7 @@ export async function cmdWatch(paths, flags, callbacks) {
           res.end(JSON.stringify({ ok: false, error: "screenId is required." }));
           return;
         }
-        const resApprove = setPrototypeApproval(paths, screenId, Boolean(body?.approved));
+        const resApprove = exchange(paths, req.headers, body, reqPath.split("/").pop());
         scheduleBroadcast(50);
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...SEC_HEADERS });
         res.end(JSON.stringify(resApprove));

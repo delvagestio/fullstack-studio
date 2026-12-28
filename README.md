@@ -6,7 +6,7 @@
 
 **Local-first, six-stage engineering workflow and interactive dashboard for AI coding agents.**
 
-[![Version](https://img.shields.io/badge/version-2.3.0-0f7b6c?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.4.0-0f7b6c?style=flat-square)](./CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Local-First](https://img.shields.io/badge/state-local--first-1e293b?style=flat-square)](#single-source-project-layout)
 [![License](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](./LICENSE)
@@ -130,6 +130,14 @@ node "$STUDIO" watch --open
 > Windows PowerShell: `$STUDIO = "$env:USERPROFILE\.gemini\config\plugins\fullstack-studio\skills\fullstack-studio\scripts\studio.mjs"`.
 
 ---
+
+## Visual workspaces (v2.4.0)
+
+Start with **Home → Plan → Design → Build → Ship** on the generated board. The project map routes to existing artifacts. The separate Design canvas groups screens, compares HTML snapshots, pins feedback, previews linked screens and hands off version-bound approvals. Static files support copied briefs; localhost watch adds note queues and revision actions. No paid provider is required.
+
+- [Canvas, CLI and migration](skills/fullstack-studio/references/workspace.md): older unbound approvals require fresh review. Use standalone HTML; scripts are disabled in the new preview.
+- [Delivery](skills/fullstack-studio/references/delivery.md): portable starter, acceptance-test outlines, guided UAT and revision drafts. Test outlines are not passing assertions.
+- [Change impact](skills/fullstack-studio/references/impact.md): local dependency graph, context snapshots and reviewed flags. Does not rewrite source documents.
 
 ## Hybrid engineering checks (v2.3.0)
 

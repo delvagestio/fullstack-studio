@@ -60,4 +60,5 @@ Run up to 4 concurrent subagents only for same `phase` + `layer`, zero unmet dep
 - **Plan:** `init`, `index [--changed]`, `prd [--diff]`, `plan [list|new]`, `design [--sync-tokens]`, `workflow`, `erd`, `techstack [templates|apply-template]`, `adr`, `vibepack`, `specs`
 - **Build:** `backlog import`, `epic|story|subtask add`, `link`, `context`, `next`, `start`, `complete`, `fail`, `retry`
 - [Engineering](./references/engineering.md): run `standards` after stack selection; before push resolve `premerge --base REF` blockers. [Ops](./references/operations.md) on request.
+- [Visual workspace, revisions, UAT and impact](./references/workspace.md) for design or delivery changes.
 - **Verify & Ops:** `check --stage 1|2a..6|post-deploy --strict`, `checklist --sync-from-specs`, `signoff`, `gate`, `audit`, `review`, `scope`, `cr`, `handoff`, `notes`, `lesson`, `watch --open|stop`, `board [--export-md]`, `status`, `doctor`, `setup`

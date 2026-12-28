@@ -1,3 +1,4 @@
+import { workspaceMarkup, workspaceScript } from "./workspace.mjs";
 import { basename } from "node:path";
 import { COORDINATOR_ROLE, SPECIALIST_ROLES } from "./lib/agents.mjs";
 import { BRAND_ICONS } from "./lib/brand-icons.mjs";
@@ -16,7 +17,7 @@ function escapeHtml(str) {
 }
 
 function safeJsonEmbed(obj) {
-  return JSON.stringify(obj).replace(/<\//g, "<\\/");
+  return JSON.stringify(obj).replace(/</g, "\\u003c");
 }
 
 function renderZoomControls(prefix, ariaLabel) {
@@ -128,6 +129,7 @@ ${renderStudioStyles()}
             <div class="brand-sub" id="projectSub"></div>
           </div>
         </div>
+        ${workspaceMarkup}
         <div class="top-actions">
           <nav class="segmented" id="mainSwitch" aria-label="Workspace views">
             <button type="button" data-view="roadmap" class="active" aria-current="page">Roadmap</button>
@@ -318,6 +320,7 @@ ${renderStudioStyles()}
 
   <script id="studio-data" type="application/json">${safeJsonEmbed(payload)}</script>
   <script>
+    let refreshDesk = () => {};
     let DATA = JSON.parse(document.getElementById("studio-data").textContent);
     const PROJECT_KEY = DATA.project || "default";
     const THEME_KEY = "fullstack-studio-theme";
@@ -482,7 +485,7 @@ ${renderStudioStyles()}
       }
     }
 
-    mergeWorkspaceNotes(DATA.workspaceNotes);
+    mergeWorkspaceNotes(DATA.workspaceNotes); refreshDesk();
 
     function getNoteText(key) {
       if (draftNotesMap.has(key)) return draftNotesMap.get(key);
@@ -4362,7 +4365,7 @@ ${renderStudioStyles()}
             fetch("/api/prototypes/approve", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ screenId: id, approved: nextVal }),
+              body: JSON.stringify({ screenId: id, approved: nextVal, hash: DATA.designPages.find(p=>p.id===id)?.contentHash }),
             })
               .then((r) => r.json())
               .then((res) => {
@@ -5891,7 +5894,7 @@ ${renderStudioStyles()}
             })
             .then((next) => {
               DATA = next;
-              mergeWorkspaceNotes(DATA.workspaceNotes);
+              mergeWorkspaceNotes(DATA.workspaceNotes); refreshDesk();
               syncHeaderAndCounts();
               rerenderCurrentView();
               markConnected();
@@ -5907,7 +5910,7 @@ ${renderStudioStyles()}
         es.addEventListener("state", (ev) => {
           try {
             DATA = JSON.parse(ev.data);
-            mergeWorkspaceNotes(DATA.workspaceNotes);
+            mergeWorkspaceNotes(DATA.workspaceNotes); refreshDesk();
             syncHeaderAndCounts();
             rerenderCurrentView();
             markConnected();
@@ -6159,6 +6162,7 @@ ${renderStudioStyles()}
     }
 
     boot();
+    ${workspaceScript}
   </script>
 </body>
 </html>

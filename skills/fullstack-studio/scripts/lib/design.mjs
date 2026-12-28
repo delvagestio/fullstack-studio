@@ -1,3 +1,4 @@
+import { inspectPrototypes, loadManifest, prototypeReport, prototypeReadiness } from "./prototype-review.mjs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import { failExit, formatJsonOutput, nowIso, printVisualCard, readOptionalJson, RESOURCES_DIR, writeFileAtomic } from "./common.mjs";
@@ -764,6 +765,12 @@ export function reviseDesignSection(paths, designPath, options) {
 }
 
 export function cmdDesign(paths, flags, helpers = {}) {
+  if (flags.readiness || flags.handoff) {
+    const report = prototypeReport(paths, flags.module, Boolean(flags.handoff));
+    console.log(formatJsonOutput(report));
+    if (flags.strict && !report.ready) process.exitCode = 1;
+    return;
+  }
   if (typeof flags.provider === "string") {
     const provider = flags.provider.trim().toLowerCase();
     const allowed = new Set(["auto", "canvas", "foldline", "stitch", "figcraft", "manual"]);
@@ -809,16 +816,20 @@ export function cmdDesign(paths, flags, helpers = {}) {
     return;
   }
 
-  if (typeof flags["approve-screen"] === "string" || typeof flags["unapprove-screen"] === "string") {
-    const approve = typeof flags["approve-screen"] === "string";
-    const screenId = String(approve ? flags["approve-screen"] : flags["unapprove-screen"]).trim();
-    const res = setPrototypeApproval(paths, screenId, approve);
+  const actions = ["approve-screen", "unapprove-screen", "skip-screen"].filter(key => flags[key] !== undefined);
+  if (actions.length) {
+    if (actions.length !== 1 || typeof flags[actions[0]] !== "string") failExit("Choose one screen action and give a screen id.");
+    const approve = actions[0] === "approve-screen";
+    const screenId = flags[actions[0]].trim();
+    const res = setPrototypeApproval(paths, screenId, approve, {
+      hash: flags.hash, version: flags.version, skip: actions[0] === "skip-screen", reason: flags.reason,
+    });
     if (typeof helpers.onChanged === "function") helpers.onChanged();
     if (flags.json) {
       console.log(formatJsonOutput(res));
       return;
     }
-    printVisualCard(approve ? "PROTOTYPE APPROVED" : "PROTOTYPE UNAPPROVED", screenId, [
+    printVisualCard(res.skipped ? "PROTOTYPE SKIPPED" : approve ? "PROTOTYPE APPROVED" : "PROTOTYPE UNAPPROVED", screenId, [
       `Approved : ${res.approved ? "Yes" : "No"}`,
       `Manifest : ${res.manifestPath}`,
     ]);
@@ -1010,14 +1021,8 @@ export function extractStructuredDesignTokens(designMd) {
 }
 
 export function readPrototypesManifest(paths) {
-  const raw = readOptionalJson(paths.prototypesManifest, null);
-  const screens = Array.isArray(raw?.screens) ? raw.screens : [];
-  return {
-    schemaVersion: 1,
-    provider: raw?.provider || "canvas",
-    updatedAt: raw?.updatedAt || null,
-    screens,
-  };
+  const result = prototypeReadiness(paths);
+  return { ...result.manifest, screens: result.screens };
 }
 
 /**
@@ -1074,7 +1079,7 @@ export function syncPrototypeTokens(paths, options = {}) {
     writeFileAtomic(paths.prototypesShell, shellCss);
   }
 
-  const manifest = readPrototypesManifest(paths);
+  const manifest = loadManifest(paths);
   manifest.provider = options.provider || manifest.provider || "canvas";
   manifest.updatedAt = nowIso();
   writeFileAtomic(paths.prototypesManifest, JSON.stringify(manifest, null, 2) + "\n");
@@ -1094,27 +1099,36 @@ export function syncPrototypeTokens(paths, options = {}) {
 /**
  * Persists approval state for a Studio Prototype Canvas screen inside .studio/prototypes/manifest.json.
  */
-export function setPrototypeApproval(paths, screenId, approved) {
+export function setPrototypeApproval(paths, screenId, approved, options = {}) {
   const id = String(screenId || "").trim();
-  if (!id) failExit("Provide a screen id with --approve-screen <id> or --unapprove-screen <id>.");
-  mkdirSync(paths.prototypesDir, { recursive: true });
-  const manifest = readPrototypesManifest(paths);
-  let entry = manifest.screens.find((s) => s && (s.id === id || s.file === id || basename(String(s.file || ""), ".html") === id));
-  if (!entry) {
-    entry = { id, title: id.replace(/[-_]+/g, " "), deviceType: "DESKTOP", file: `${id}.html` };
-    manifest.screens.push(entry);
+  const { manifest, screens } = inspectPrototypes(paths);
+  const matches = screens.filter(s => s.id === id || s.file === id || basename(s.file, ".html") === id);
+  if (matches.length !== 1) throw new Error(`Unknown or ambiguous prototype: ${id}`);
+  const screen = matches[0];
+  if (options.hash !== undefined && options.hash !== screen.contentHash) throw new Error(`Stale approval: ${id}`);
+  if (options.version !== undefined && String(screen.version) !== options.version) throw new Error(`Stale version: ${id}`);
+  if (approved && screen.status === "missing") throw new Error(`Missing prototype: ${id}`);
+  const skip = options.skip === true;
+  if (skip && (!screen.optional || approved || typeof options.reason !== "string" || !options.reason.trim())) {
+    throw new Error("Only optional screens can be skipped with --reason <text>.");
   }
+  const { contentHash, status, ...entry } = screen;
+  entry.skipped = skip;
+  entry.skipReason = skip ? options.reason.trim() : null;
+  entry.skippedAt = skip ? nowIso() : null;
+  entry.skippedVersion = skip ? entry.version : null;
+  entry.skippedHash = skip ? contentHash : null;
   entry.approved = Boolean(approved);
   entry.approvedAt = approved ? nowIso() : null;
+  entry.approvedVersion = approved ? entry.version : null;
+  entry.approvedHash = approved ? contentHash : null;
+  const index = screens.indexOf(screen);
+  if (index < manifest.screens.length) manifest.screens[index] = entry;
+  else manifest.screens.push(entry);
   manifest.updatedAt = nowIso();
   writeFileAtomic(paths.prototypesManifest, JSON.stringify(manifest, null, 2) + "\n");
-  return {
-    ok: true,
-    screenId: entry.id,
-    approved: entry.approved,
-    approvedAt: entry.approvedAt,
-    manifestPath: paths.prototypesManifest,
-  };
+  return { ok: true, screenId: entry.id, approved: entry.approved, approvedAt: entry.approvedAt,
+    approvedVersion: entry.approvedVersion, skipped: entry.skipped, manifestPath: paths.prototypesManifest };
 }
 
 /**
