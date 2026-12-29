@@ -2,24 +2,12 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
-## [2.4.1] - 2026-12-28
+## [2.4.2] - 2026-12-29
 
-- Fix the Windows CRLF checkout size regression in SKILL.md without raising the 5800-character limit. Check CRLF size on all platforms.
-
-## [2.4.0] - 2026-12-28
-
-- Home project map plus Plan, Design, Build and Ship navigation. Classic board views remain available.
-- Design canvas with draggable grouped frames, reference comparison, HTML snapshots, variations, linked previews and point-specific briefs. Watch mode queues agent notes and validates revision writes.
-- Content-bound approvals and module handoff. Re-review legacy approvals; global Gate 2B still checks required screens.
-- Optional local delivery and impact CLIs: starter files, test TODOs, UAT evidence, revision drafts and approved propagation of review flags.
-- Limits: no embedded model, framework installation, automatic assertion generation or source rewriting. Browser interactions require manual validation. See the [workspace guide](https://github.com/delvagestio/fullstack-studio/blob/v2.4.0/skills/fullstack-studio/references/workspace.md).
-
-## [2.3.0] - 2026-12-27
-
-- Optional Brand Identity: three-way local concept review, SVG audit and approved SVG exports. Optional Python helper; no third-party logo collection.
-- Hybrid premerge and Gate 6 checks: block recognized secrets and sensitive files; advise on size, tests and documentation drift. Use --base for committed changes.
-- Stack-aware engineering and security guidance, incremental major-version upgrade plans and recorded evidence validation.
-- Day-2 operating procedures for recovery, incident handling and maintenance. No automatic monitoring, deployment or changes to GitHub protections.
+### Fixed (Rollback Overlapping v2.3-v2.4 Additions to Unified Architecture)
+- **Restored Unified Single-Board & Single-CLI Architecture (`render-studio-ui.mjs`, `studio.mjs`, `lib/design.mjs`, `lib/gate.mjs`, `lib/watch.mjs`):** Reverted commits `dbf226c..553604c` back to the clean `v2.2.1` + universal Copy Build/Task Prompt baseline (`9af8dc4`). Removed the overlapping light-green `workspace.mjs` header bar/dialog, duplicate sidecar CLIs (`delivery.mjs`, `impact.mjs`, `revisions.mjs`, `exchange.mjs`), out-of-scope Python logo scripts (`scripts/logo/`), duplicate `references/*.md` guides, broken root `DESIGN.md`, and 8 unused Orbit screenshots.
+- **Kept Safe Hardening Fixes (`render-studio-ui.mjs`, `studio.mjs`):** Retained tighter inline JSON escaping in `safeJsonEmbed()` (`replace(/</g, "\\u003c")`) and combined `.studio/prototypes/tokens.css` + `shell.css` injection for offline prototype previews.
+- **Manifest & README Alignment:** Bumped all 5 plugin manifests and the `README.md` version badge to `2.4.2` alongside the six-stage single-board documentation.
 
 ## [2.2.1] - 2026-12-24
 

@@ -4,8 +4,6 @@ Load this guide during active coding. Keep changes inside the active Sub-task's 
 
 ## Stage 2A — Frontend Prototype (`DESIGN.md` -> Studio Prototype Canvas + Optional Foldline / FigCraft / Stitch)
 
-For an explicit logo or rebrand request run [Stage 2A.1 Brand Identity](./brand-identity.md) first. This optional checkpoint does not replace screen approval.
-
 > **Privacy & Offline First:** Core CLI, `.studio/board.html`, **Studio Prototype Canvas** (`.studio/prototypes/`), and **FigCraft MCP** run 100% locally offline. **Foldline MCP** accelerates `DESIGN.md` and reference layouts using the user's own account. **Google Stitch MCP** is an optional cloud fallback requiring explicit consent.
 
 1. **Verify & Sync Tokens:** Run `node $STUDIO design --check --strict --compact` and `node $STUDIO design --sync-tokens --compact`. Set provider with `node $STUDIO design --provider canvas|foldline|figcraft|stitch|manual --compact`.

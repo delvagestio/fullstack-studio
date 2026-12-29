@@ -47,9 +47,6 @@ import { cmdBacklog, cmdEpic, cmdFeature, cmdLink, cmdStory, cmdSubtask, cmdTask
 import { cmdDesign, auditDesignMd, extractStructuredDesignTokens, findDesignMdPath, readPrototypesManifest } from "./lib/design.mjs";
 import { cmdDoctor, cmdSetup } from "./lib/doctor-setup.mjs";
 import { auditErd, cmdErd, exportErdSql } from "./lib/erd.mjs";
-import { upgrade } from "./lib/upgrade.mjs";
-import { standards } from "./lib/standards.mjs";
-import { premerge } from "./lib/engineering.mjs";
 import { cmdGate, evaluateStageGates } from "./lib/gate.mjs";
 import {
   AI_SELF_APPROVAL_NAMES,
@@ -89,8 +86,6 @@ import {
   normalizeRoleId,
   SPECIALIST_ROLES,
 } from "./lib/agents.mjs";
-import { readRevisionPages } from "./revisions.mjs";
-import { prototypeReadiness } from "./lib/prototype-review.mjs";
 import { renderStudioHtml } from "./render-studio-ui.mjs";
 
 function syncBoardIfTasksExist(paths) {
@@ -248,9 +243,14 @@ function loadDesignPages(paths, preferredProvider = "auto") {
   const figcraftFile = findFigcraftDocument(paths, figcraftMeta);
   const projectUrl = stitchMeta?.projectUrl || stitchMeta?.url || "";
 
-  const protoTokensCss = [paths.prototypesTokens, join(paths.prototypesDir,"shell.css")].map(file => {
-    try { return readFileSync(file, "utf8").replace(/^\uFEFF/, ""); } catch { return ""; }
-  }).join("\n").trim();
+  const protoTokensCss = [paths.prototypesTokens, join(paths.prototypesDir, "shell.css")]
+    .map((file) => {
+      if (!existsSync(file)) return "";
+      try { return readFileSync(file, "utf8").replace(/^\uFEFF/, ""); } catch { return ""; }
+    })
+    .filter(Boolean)
+    .join("\n")
+    .trim();
   const injectProtoTokens = (html) => {
     if (!html || !protoTokensCss) return html;
     if (/data-studio-tokens/i.test(html)) return html;
@@ -262,19 +262,15 @@ function loadDesignPages(paths, preferredProvider = "auto") {
   const protoRawPages = existsSync(paths.prototypesDir)
     ? loadProviderPages(paths.prototypesDir, "prototypes", protoMeta, protoMeta?.provider === "foldline" ? "foldline" : "canvas")
     : [];
-  const protoMetaScreens = prototypeReadiness(paths).screens;
-  const history = readRevisionPages(paths);
+  const protoMetaScreens = Array.isArray(protoMeta?.screens) ? protoMeta.screens : [];
   const protoPages = protoRawPages
     .filter((p) => Boolean(p.html || p.imagePath))
     .map((p) => {
-      const m = protoMetaScreens.find(s => s.id === p.id);
+      const m = protoMetaScreens.find((s) => s && (s.id === p.id || basename(String(s.file || ""), extname(String(s.file || ""))) === p.id));
       return {
         ...p,
         html: p.html ? injectProtoTokens(p.html) : "",
-        file: m?.file, module: m?.module, status: m?.status, version: m?.version,
-        contentHash: m?.contentHash, optional: m?.optional,
-        history: history.filter(row => row.file === m?.file).map(row => ({...row,html:injectProtoTokens(row.html)})),
-        approved: m?.status === "approved",
+        approved: Boolean(m?.approved),
         approvedAt: m?.approvedAt || null,
       };
     });
@@ -2641,7 +2637,7 @@ Setup & Planning:
                                     Read, diff, audit, version, or revise the 7-chapter PRD
   plan [list | new --name "<Name>"] [--json]
                                     List or archive current plan and start Plan N+1 cleanly
-  design [--detect | --init [--studio] | --provider auto|canvas|foldline|stitch|figcraft|manual | --sync-tokens | --approve-screen <id> [--hash HASH] | --unapprove-screen <id> | --skip-screen <id> --reason TEXT | --readiness | --handoff [--module ID] | --outline | --section <id> | --revise <id> | --check [--strict] | --history] [--json]
+  design [--detect | --init [--studio] | --provider auto|canvas|foldline|stitch|figcraft|manual | --sync-tokens | --approve-screen <id> | --unapprove-screen <id> | --outline | --section <id> | --revise <id> | --check [--strict] | --history] [--json]
                                     Manage DESIGN.md, Studio Prototype Canvas tokens/approvals, Foldline/FigCraft/Stitch providers
   techstack [--detect | --sync | templates | apply-template --stack <id> --db <id>] [--json]
                                     Show, detect, sync, or apply modular 5x4 starter tech stack templates
@@ -2684,9 +2680,6 @@ Backlog & Execution:
 Verification & Governance:
   check [--stage 1|2a|2b|3|4|5|6|post-deploy|6b | --readiness] [--strict] [--no-sync] [--skip-ui] [--compact] [--json]
                                     Unified check entry: Stage 1 artifact checks+sync, stage gates, or --readiness
-  standards [--stack "Rust,GraphQL"] [--json]
-  upgrade --component NAME --from MAJOR --to MAJOR [--verify]
-  premerge [--base REF] [--json]
   gate [--stage 2a|2b|3|4|5|6|post-deploy|6b] [--skip-ui] [--strict] [--json]
                                     Check readiness across workflow Quality Gates (including Post-Deploy 6B)
   validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html
@@ -2953,17 +2946,6 @@ async function main() {
       break;
     case "signoff":
       cmdSignoff(paths, flags);
-      break;
-    case "upgrade":
-      await upgrade(paths.root, flags);
-      break;
-    case "standards": {
-      const rules = standards(paths, flags);
-      console.log(flags.json ? JSON.stringify(rules) : rules.join("\n"));
-      break;
-    }
-    case "premerge":
-      premerge(paths.root, flags);
       break;
     case "gate":
       cmdGate(paths, flags, {

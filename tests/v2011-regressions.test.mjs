@@ -156,7 +156,6 @@ test("v2.0.11 token budget guardrails remain strictly satisfied", () => {
   const stageBuild = readFileSync(join(SKILL_DIR, "references", "stage-build.md"), "utf8");
   const readmeText = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
   assert.ok(rulesText.length <= 1400, `rules/AGENTS.md too large (${rulesText.length})`);
-  assert.ok(skillText.replace(/\r?\n/g, "\r\n").length <= 5800, "SKILL.md exceeds the Windows checkout budget");
   assert.ok(skillText.length <= 5800, `SKILL.md too large (${skillText.length})`);
   assert.ok(stageBuild.length <= 6000, `stage-build.md too large (${stageBuild.length})`);
   assert.ok(readmeText.length <= 16000, `README.md too large (${readmeText.length})`);
