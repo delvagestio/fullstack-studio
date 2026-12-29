@@ -8,7 +8,7 @@
 
 [Overview](#overview) · [Preview](#preview) · [Workflow](#six-stage-workflow) · [Quick Start](#quick-start) · [Scaffolding](#starter-scaffolding--erd-detection) · [Design Canvas](#design-canvas--optional-providers-stage-2a) · [Profiles](#profiles-standard-vs-enterprise) · [CLI](#cli-reference) · [Verification](#verification--contributing)
 
-[![Version](https://img.shields.io/badge/version-2.4.2-0f7b6c?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.5.0-0f7b6c?style=flat-square)](./CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square)](./LICENSE)
 
@@ -100,7 +100,7 @@ Enterprise governance rules (`--profile enterprise`) reside in [enterprise-gover
 
 ### 1. Install
 
-Installs the plugin, auto-watch hooks, optional companions, and the local `fstudio` CLI shim (`~/.local/bin/fstudio`):
+Installs the plugin, auto-watch hooks, optional companions, and the local `fstudio` CLI shim (`~/.local/bin/fstudio`), or hand [INSTALL-FOR-AGENTS.md](./INSTALL-FOR-AGENTS.md) to your AI coding agent:
 
 ```bash
 npx --yes github:delvagestio/fullstack-studio
@@ -219,10 +219,10 @@ Pass `--compact` (or set `FULLSTACK_STUDIO_COMPACT=1`) for single-line output, o
 
 | Group | Commands |
 | --- | --- |
-| **Setup & Planning** | `init`, `index [--changed]`, `prd [--diff]`, `plan [list\|new]`, `design [--sync-tokens]`, `workflow`, `techstack [templates\|apply-template\|scaffold]`, `scaffold`, `erd`, `adr`, `vibepack`, `specs` |
+| **Setup & Planning** | `init [--scenario]`, `index [--changed]`, `prd [--diff]`, `plan`, `design [--sync-tokens]`, `workflow`, `techstack`, `scaffold`, `erd`, `adr`, `vibepack`, `specs` |
 | **Backlog & Execution** | `backlog import`, `epic\|story\|subtask add`, `link`, `context`, `next`, `workers`, `get`, `start`, `complete`, `fail`, `retry`, `reset` |
-| **Verify & Governance** | `check --stage 1\|2a..6\|post-deploy --strict`, `gate`, `validate`, `readiness`, `audit`, `review`, `scope`, `scope-check`, `cr`, `checklist`, `signoff` |
-| **Dashboard & Utils** | `status`, `roadmap`, `board [--export-md]`, `export-md`, `watch`, `stop`, `handoff`, `notes`, `lesson`, `doctor`, `setup` |
+| **Verify & Governance** | `check --stage 1\|2a..6\|post-deploy --strict`, `gate`, `validate`, `readiness`, `audit [--staged\|--freshness]`, `review`, `scope`, `scope-check`, `cr`, `checklist`, `signoff` |
+| **Dashboard & Utils** | `status`, `roadmap`, `board [--export-md]`, `export-md`, `watch`, `stop`, `handoff`, `notes`, `lesson`, `doctor [--verify-integrity]`, `setup` |
 
 ---
 
@@ -230,8 +230,9 @@ Pass `--compact` (or set `FULLSTACK_STUDIO_COMPACT=1`) for single-line output, o
 
 ```bash
 npm run check                  # Syntax checks across all scripts & tests
-npm test                       # Automated unit, regression & board DOM smoke tests (81 tests)
+npm test                       # Automated unit, regression & board DOM smoke tests (86 tests)
 agy plugin validate --strict . # Strict Antigravity manifest validation
+fstudio doctor --verify-integrity --compact # Verify MANIFEST.sha256 plugin integrity
 ```
 
 Automated verification covers syntax validation, CLI lifecycle and regression suites, multi-ORM ERD parsing, starter scaffolding, installer/uninstaller round-trips, and an isolated VM/DOM smoke test of `board.html` (Quick Search, Copy Prompts, stale SHA-256 UI). Live browser layout checks and screenshot refreshes remain manual QA steps.

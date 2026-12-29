@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { failExit, formatJsonOutput, printVisualCard, readJsonObjectSafe, RESOURCES_DIR, SCRIPT_DIR } from "./common.mjs";
 
 export const ANTI_SLOP_SKILLS = [
@@ -373,11 +375,62 @@ export function inspectDependencies(options = {}) {
   };
 }
 
+/**
+ * Verifies plugin files against MANIFEST.sha256 using LF-normalized SHA-256 digests.
+ */
+export function verifyPluginIntegrity(pluginRoot = null) {
+  const root = pluginRoot ? resolve(pluginRoot) : resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+  const manifestPath = join(root, "MANIFEST.sha256");
+  if (!existsSync(manifestPath)) {
+    return {
+      checked: false,
+      ok: true,
+      manifestPath,
+      totalFiles: 0,
+      modified: [],
+      missing: [],
+      note: "MANIFEST.sha256 not found",
+    };
+  }
+  const modified = [];
+  const missing = [];
+  let totalFiles = 0;
+  const lines = readFileSync(manifestPath, "utf8").split(/\r?\n/).filter(Boolean);
+  for (const line of lines) {
+    const m = /^([a-f0-9]{64})\s+(.+)$/i.exec(line.trim());
+    if (!m) continue;
+    const expectedHash = m[1].toLowerCase();
+    const relPath = m[2].replace(/\\/g, "/");
+    totalFiles++;
+    const fullPath = join(root, relPath);
+    if (!existsSync(fullPath)) {
+      missing.push(relPath);
+      continue;
+    }
+    const raw = readFileSync(fullPath, "utf8").replace(/\r\n/g, "\n");
+    const actualHash = createHash("sha256").update(raw, "utf8").digest("hex");
+    if (actualHash !== expectedHash) {
+      modified.push(relPath);
+    }
+  }
+  return {
+    checked: true,
+    ok: modified.length === 0 && missing.length === 0,
+    manifestPath,
+    totalFiles,
+    modified,
+    missing,
+  };
+}
+
 export function cmdDoctor(flags) {
   const mcpFiles = typeof flags["mcp-file"] === "string" ? [flags["mcp-file"]] : undefined;
   const report = inspectDependencies({ mcpFiles });
+  const integrity = verifyPluginIntegrity(typeof flags["plugin-root"] === "string" ? flags["plugin-root"] : null);
+  report.integrity = integrity;
   if (flags.json) {
     console.log(formatJsonOutput(report));
+    if (flags["verify-integrity"] && !integrity.ok) process.exit(1);
     return;
   }
   const stitchLabel = report.stitchMcp.configured
@@ -400,8 +453,14 @@ export function cmdDoctor(flags) {
   const foldlineLabel = report.foldlineMcp?.configured
     ? `Configured (${report.foldlineMcp.sources.join(", ")}) — DESIGN.md & templates`
     : "Not detected (optional accelerator for Studio Prototype Canvas)";
+  const integrityLabel = !integrity.checked
+    ? "Not checked (MANIFEST.sha256 missing)"
+    : integrity.ok
+      ? `PASS (${integrity.totalFiles} files verified)`
+      : `DRIFT DETECTED (${integrity.modified.length} modified, ${integrity.missing.length} missing)`;
   const lines = [
     `Node.js     : v${report.nodeVersion} (OK)`,
+    `Integrity   : ${integrityLabel}`,
     `Canvas      : Studio Prototype Canvas (.studio/prototypes/) — built-in local/offline`,
     `Foldline MCP: ${foldlineLabel}`,
     `FigCraft MCP: ${figcraftLabel}`,
@@ -412,14 +471,21 @@ export function cmdDoctor(flags) {
     `Catalog     : ${report.catalogPath}`,
   ];
   printVisualCard("DEPENDENCY DOCTOR", "Fullstack Studio Environment Check", lines);
+  if (!integrity.ok) {
+    if (integrity.modified.length > 0) console.log(`  Modified files: ${integrity.modified.join(", ")}`);
+    if (integrity.missing.length > 0) console.log(`  Missing files : ${integrity.missing.join(", ")}`);
+  }
   if (report.recommendations.length > 0) {
     console.log("Recommended Setup Actions:");
     for (const rec of report.recommendations) {
       console.log(`  - [${rec.priority.toUpperCase()}] ${rec.id}: ${rec.message}`);
       console.log(`    Run: ${rec.command}`);
     }
-  } else {
+  } else if (integrity.ok) {
     console.log("All required and recommended resources are installed.");
+  }
+  if (flags["verify-integrity"] && !integrity.ok) {
+    process.exit(1);
   }
 }
 

@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { detectSecretLeaks, failExit, formatJsonOutput, printVisualCard, withTasksLock } from "./common.mjs";
 import { findDesignMdPath } from "./design.mjs";
 import { resolvePrdPath } from "./prd.mjs";
 import { isExceptionActive, loadReviews, summarizeBehavioralReviews } from "./reviews.mjs";
+import { checkScopeAccess, loadScope } from "./scope.mjs";
 import { evaluateTraceability, extractRequirementsCatalog } from "./traceability.mjs";
 
 const NEEDS_CLARIFICATION_RE = /\[NEEDS\s+CLARIFICATION(?:\s*:\s*([^\]]*))?\]/gi;
@@ -535,22 +536,213 @@ export function appendConvergeTasks(paths, data, gaps, helpers) {
   return created;
 }
 
+const STAGED_SECRET_RE = /(AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|glpat-[A-Za-z0-9_-]{20}|xox[abprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{20,}|sk_live_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|API_KEY|ACCESS_KEY|TOKEN)[A-Z0-9_]*\s*[:=]\s*["']?[^"'\s$<{]{8,}["']?)/i;
+const STAGED_PLACEHOLDER_RE = /(change-me|local_dev_only|local_root_only|replace_with_|your[-_](?:api[-_])?key|example|dummy|placeholder|sample|fixture|test[-_]token|fake[-_]|\$\{|<[^>]+>)/i;
+const FORBIDDEN_STAGED_RE = /(?:^|\/)(?:\.agents\/|id_rsa|id_ed25519|credentials\.[^/]+$)|\.(?:pem|key|p12|pfx)$/i;
+const AI_ATTRIBUTION_RE = /(?:co-authored-by:.*(?:claude|cursor|codex|copilot|antigravity|gemini|chatgpt)|generated\s+with\s+(?:claude|ai|copilot|codex|cursor))/i;
+
+function runGitSafe(cwd, args) {
+  try {
+    return execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch {
+    return null;
+  }
+}
+
+function scanAddedDiffLines(diffText, sourceLabel, secretHits) {
+  if (!diffText) return;
+  let currentFile = sourceLabel;
+  for (const line of String(diffText).split(/\r?\n/)) {
+    if (line.startsWith("+++ b/")) {
+      currentFile = line.slice(6).trim();
+      continue;
+    }
+    if (!line.startsWith("+") || line.startsWith("+++")) continue;
+    const added = line.slice(1);
+    if (!STAGED_SECRET_RE.test(added)) continue;
+    if (STAGED_PLACEHOLDER_RE.test(added)) continue;
+    secretHits.push({ file: currentFile, preview: added.trim().slice(0, 80) });
+  }
+}
+
 /**
- * CLI handler for `studio.mjs audit [--consistency | --converge | --traceability | --security | --all] [--create-tasks] [--strict] [--json]`.
+ * Pre-commit guard: checks staged files for forbidden paths, .env leaks, secrets, Scope Contract violations, and AI commit attribution.
+ */
+export function auditStaged(paths, options = {}) {
+  const hasGit = existsSync(join(paths.root, ".git"));
+  if (!hasGit) {
+    return {
+      ok: true,
+      hasGit: false,
+      stagedFiles: [],
+      forbiddenFiles: [],
+      scopeViolations: [],
+      secretHits: [],
+      attributionHits: [],
+      warnings: ["Not a git repository; skipped staged check."],
+    };
+  }
+
+  const stagedOut = runGitSafe(paths.root, ["diff", "--cached", "--name-only", "--diff-filter=ACMR"]);
+  const stagedFiles = stagedOut
+    ? stagedOut.split(/\r?\n/).map((s) => s.trim().replace(/\\/g, "/")).filter(Boolean)
+    : [];
+
+  const forbiddenFiles = [];
+  for (const rel of stagedFiles) {
+    const base = rel.split("/").pop() || rel;
+    if (TRACKED_ENV_BASENAME_RE.test(base) && !SAFE_ENV_TEMPLATE_RE.test(base)) {
+      forbiddenFiles.push({ file: rel, reason: "Sensitive .env file" });
+      continue;
+    }
+    if (FORBIDDEN_STAGED_RE.test(rel)) {
+      forbiddenFiles.push({ file: rel, reason: "Forbidden sensitive or agent path" });
+    }
+  }
+
+  let scopeViolations = [];
+  if (stagedFiles.length > 0 && existsSync(paths.scopeJson)) {
+    const scopeData = loadScope(paths);
+    const access = checkScopeAccess(scopeData, stagedFiles);
+    if (!access.allowed) scopeViolations = access.violations;
+  }
+
+  const secretHits = [];
+  const stagedDiff = runGitSafe(paths.root, ["diff", "--cached", "--no-color", "-U0"]);
+  scanAddedDiffLines(stagedDiff, "staged", secretHits);
+
+  const hasHead = runGitSafe(paths.root, ["rev-parse", "--verify", "--quiet", "HEAD"]) !== null;
+  const hasUpstream = hasHead && runGitSafe(paths.root, ["rev-parse", "--verify", "--quiet", "@{u}"]) !== null;
+  if (hasUpstream) {
+    const unpushedDiff = runGitSafe(paths.root, ["log", "-p", "--no-color", "--format=", "@{u}..HEAD"]);
+    scanAddedDiffLines(unpushedDiff, "unpushed", secretHits);
+  }
+
+  const attributionHits = [];
+  if (hasHead) {
+    const rangeArgs = hasUpstream ? ["log", "--format=%h%x09%B%x1e", "@{u}..HEAD"] : ["log", "-n", "5", "--format=%h%x09%B%x1e"];
+    const logRaw = runGitSafe(paths.root, rangeArgs);
+    if (logRaw) {
+      for (const entry of logRaw.split("\x1e")) {
+        const trimmed = entry.trim();
+        if (!trimmed) continue;
+        const tabIdx = trimmed.indexOf("\t");
+        const hash = tabIdx === -1 ? "HEAD" : trimmed.slice(0, tabIdx);
+        const msg = tabIdx === -1 ? trimmed : trimmed.slice(tabIdx + 1);
+        if (AI_ATTRIBUTION_RE.test(msg)) {
+          attributionHits.push({ commit: hash, match: msg.split(/\r?\n/).find((l) => AI_ATTRIBUTION_RE.test(l))?.trim() || "AI attribution" });
+        }
+      }
+    }
+  }
+
+  const failAttribution = Boolean(options.noAiAttribution) && attributionHits.length > 0;
+  const ok = forbiddenFiles.length === 0 && scopeViolations.length === 0 && secretHits.length === 0 && !failAttribution;
+  const warnings = [];
+  if (!options.noAiAttribution && attributionHits.length > 0) {
+    warnings.push(`${attributionHits.length} recent commit(s) contain AI attribution (pass --no-ai-attribution to enforce).`);
+  }
+
+  return {
+    ok,
+    hasGit: true,
+    stagedFiles,
+    forbiddenFiles,
+    scopeViolations,
+    secretHits,
+    attributionHits,
+    warnings,
+  };
+}
+
+/**
+ * Checks whether .studio/ planning/board state lags behind the latest Git commit touching non-.studio/ source files.
+ */
+export function auditFreshness(paths) {
+  const hasGit = existsSync(join(paths.root, ".git"));
+  if (!hasGit) {
+    return {
+      ok: true,
+      hasGit: false,
+      latestCommit: null,
+      newestStudioAt: null,
+      lagSeconds: 0,
+      stale: false,
+      recommendation: "",
+    };
+  }
+
+  const logLine = runGitSafe(paths.root, ["log", "-1", "--format=%ct|%h|%s"]);
+  if (!logLine || !logLine.trim()) {
+    return {
+      ok: true,
+      hasGit: true,
+      latestCommit: null,
+      newestStudioAt: null,
+      lagSeconds: 0,
+      stale: false,
+      recommendation: "",
+    };
+  }
+  const [ctStr, hash, ...subjectParts] = logLine.trim().split("|");
+  const commitEpochSec = Number(ctStr) || 0;
+  const latestCommit = { hash, subject: subjectParts.join("|"), committedAt: new Date(commitEpochSec * 1000).toISOString() };
+
+  const changedRaw = runGitSafe(paths.root, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "HEAD"]);
+  const changedFiles = changedRaw ? changedRaw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
+  const touchedSource = changedFiles.some((f) => !f.startsWith(`${paths.dirName}/`) && !f.startsWith(".studio/"));
+
+  let newestStudioMs = 0;
+  for (const candidate of [paths.tasks, paths.prd, paths.workflowJson, paths.boardHtml]) {
+    if (candidate && existsSync(candidate)) {
+      try {
+        newestStudioMs = Math.max(newestStudioMs, statSync(candidate).mtimeMs);
+      } catch {}
+    }
+  }
+  const newestStudioAt = newestStudioMs > 0 ? new Date(newestStudioMs).toISOString() : null;
+  const lagSeconds = newestStudioMs > 0 ? Math.max(0, Math.round(commitEpochSec - newestStudioMs / 1000)) : commitEpochSec;
+  const stale = (!existsSync(paths.tasks)) || (touchedSource && lagSeconds > 300);
+
+  return {
+    ok: !stale,
+    hasGit: true,
+    latestCommit,
+    touchedSource,
+    newestStudioAt,
+    lagSeconds,
+    stale,
+    recommendation: stale
+      ? "Run: fstudio workflow scan --compact && fstudio board --compact (and update tasks/PRD if needed)."
+      : "",
+  };
+}
+
+/**
+ * CLI handler for `studio.mjs audit [--consistency | --converge | --traceability | --security | --staged | --freshness | --all] [--no-ai-attribution] [--create-tasks] [--strict] [--json]`.
  */
 export function cmdAudit(paths, flags, helpers = {}) {
   const data = typeof helpers.readTasksSafe === "function" ? helpers.readTasksSafe(paths) : null;
   const extras = typeof helpers.loadWorkspaceExtras === "function" ? helpers.loadWorkspaceExtras(paths, data) : {};
 
   const wantAll = Boolean(flags.all);
+  const wantStaged = Boolean(flags.staged) || wantAll;
+  const wantFreshness = Boolean(flags.freshness) || wantAll;
   const wantTraceability = Boolean(flags.traceability) || wantAll;
-  const wantConsistency = Boolean(flags.consistency) || wantAll || (!flags.converge && !flags.security && !flags.traceability);
+  const wantConsistency = Boolean(flags.consistency) || wantAll || (!flags.converge && !flags.security && !flags.traceability && !flags.staged && !flags.freshness);
   const wantConverge = Boolean(flags.converge) || wantAll;
   const wantSecurity = Boolean(flags.security) || wantAll;
 
   const consistency = wantConsistency ? auditConsistency(paths, data, extras) : null;
   const converge = wantConverge ? auditConverge(paths, data, extras) : null;
   const traceability = wantTraceability ? evaluateTraceability(paths, data, extras) : null;
+  const staged = wantStaged ? auditStaged(paths, { noAiAttribution: Boolean(flags["no-ai-attribution"]) }) : null;
+  const freshness = wantFreshness ? auditFreshness(paths) : null;
 
   let createdTasks = [];
   if (converge && flags["create-tasks"] && converge.gaps.length > 0) {
@@ -582,10 +774,12 @@ export function cmdAudit(paths, flags, helpers = {}) {
     (consistency ? consistency.ok : true)
     && (converge ? converge.ok : true)
     && (securityFindings ? securityFindings.ok : true)
-    && (traceability ? brokenTraceCount === 0 : true);
+    && (traceability ? brokenTraceCount === 0 : true)
+    && (staged ? staged.ok : true)
+    && (freshness && flags.freshness ? freshness.ok : true);
 
   if (flags.json) {
-    console.log(formatJsonOutput({ ok: overallOk, consistency, converge, traceability, security: securityFindings, createdTasks }));
+    console.log(formatJsonOutput({ ok: overallOk, consistency, converge, traceability, security: securityFindings, staged, freshness, createdTasks }));
   } else {
     const details = [];
     if (consistency) {
@@ -621,6 +815,18 @@ export function cmdAudit(paths, flags, helpers = {}) {
       const trackedCount = securityFindings.trackedEnvFiles?.length || 0;
       const gitignoreGap = securityFindings.missingEnvGitignore ? 1 : 0;
       details.push(`Security    : ${securityFindings.ok ? "PASS" : "SECRET LEAKS DETECTED"} (${securityFindings.secretLeaks.length} leak(s), ${trackedCount} tracked env, ${gitignoreGap} gitignore gap)`);
+    }
+    if (staged) {
+      details.push(`StagedGuard : ${staged.ok ? "PASS" : "BLOCKED"} (${staged.stagedFiles.length} staged, ${staged.forbiddenFiles.length} forbidden, ${staged.secretHits.length} secret(s), ${staged.scopeViolations.length} scope violation(s), ${staged.attributionHits.length} AI attribution)`);
+      for (const f of staged.forbiddenFiles.slice(0, 5)) details.push(`  [!] forbidden: ${f.file} (${f.reason})`);
+      for (const s of staged.secretHits.slice(0, 5)) details.push(`  [!] secret: ${s.file}`);
+      for (const v of staged.scopeViolations.slice(0, 5)) details.push(`  [!] scope(${v.rule}): ${v.file}`);
+      for (const w of staged.warnings) details.push(`  [~] ${w}`);
+    }
+    if (freshness) {
+      const commitTxt = freshness.latestCommit ? `${freshness.latestCommit.hash} (${freshness.lagSeconds}s lag)` : "no commits";
+      details.push(`Freshness   : ${freshness.ok ? "FRESH" : "STALE"} (HEAD ${commitTxt})`);
+      if (freshness.recommendation) details.push(`  [~] ${freshness.recommendation}`);
     }
     printVisualCard(overallOk ? "AUDIT CHECKS PASSED" : "AUDIT FINDINGS", paths.dirName, details);
   }

@@ -539,6 +539,16 @@ function cmdInit(paths, flags) {
     saveScope(paths, existingScope);
   }
 
+  const VALID_SCENARIOS = new Set(["new", "existing", "revamp", "merger", "maintenance", "upgrade"]);
+  let scenario = profile.projectType;
+  if (typeof flags.scenario === "string" && flags.scenario.trim()) {
+    const sc = flags.scenario.trim().toLowerCase();
+    if (!VALID_SCENARIOS.has(sc)) {
+      failExit(`Invalid --scenario '${flags.scenario}'. Use: ${[...VALID_SCENARIOS].join(", ")}.`);
+    }
+    scenario = sc;
+  }
+
   let requestedProvider = null;
   if (typeof flags["design-provider"] === "string" && flags["design-provider"].trim()) {
     const prov = flags["design-provider"].trim().toLowerCase();
@@ -554,6 +564,7 @@ function cmdInit(paths, flags) {
         version: 2,
         project: projectName,
         projectType: profile.projectType,
+        scenario,
         docProfile: profile.docProfile,
         hasUi: profile.hasUi,
         ...(requestedProvider ? { designProvider: requestedProvider } : {}),
@@ -568,6 +579,8 @@ function cmdInit(paths, flags) {
     } else {
       const existing = readTasks(paths);
       if (!existing.projectType) existing.projectType = profile.projectType;
+      if (typeof flags.scenario === "string" && flags.scenario.trim()) existing.scenario = scenario;
+      else if (!existing.scenario) existing.scenario = scenario;
       if (!existing.docProfile) existing.docProfile = profile.docProfile;
       if (existing.hasUi === undefined) existing.hasUi = profile.hasUi;
       if (requestedProvider) {
@@ -580,7 +593,7 @@ function cmdInit(paths, flags) {
   });
 
   printVisualCard("INIT", `Fullstack Studio ready in ${paths.dirName}/`, [
-    `Mode      : ${profile.projectType} (${profile.projectType === "existing" ? "reverse-planning" : "greenfield"}) | Profile: ${profile.docProfile} | UI: ${profile.hasUi ? "enabled" : "disabled (API/CLI)"}`,
+    `Mode      : ${profile.projectType} | Scenario: ${scenario} | Profile: ${profile.docProfile} | UI: ${profile.hasUi ? "enabled" : "disabled (API/CLI)"}`,
     `PRD       : ${paths.dirName}/${PRD_FILE}`,
     `TechStack : ${paths.dirName}/${TECHSTACK_JSON_FILE}`,
     `ERD       : ${paths.dirName}/${ERD_JSON_FILE}`,
@@ -2003,7 +2016,7 @@ function printHelp() {
 Usage: node studio.mjs <command> [args] [options]
 
 Setup & Planning:
-  init [--name "App"] [--mode new|existing] [--profile standard|enterprise] [--design-provider auto|canvas|foldline|stitch|figcraft|manual] [--protect-existing] [--no-ui | --api-only] [--with-samples] [--force]
+  init [--name "App"] [--mode new|existing] [--scenario new|existing|revamp|merger|maintenance|upgrade] [--profile standard|enterprise] [--design-provider auto|canvas|foldline|stitch|figcraft|manual] [--protect-existing] [--no-ui | --api-only] [--with-samples] [--force]
                                     Create .studio/ (PRD, Tasks, Roadmap, Board, Wiki; enterprise adds Scope, Checklists, Handoffs & docs/specs/)
   index [--if-changed | --changed] [--json]
                                     Stage 1 local code scan into .studio/pending.json (secret-free; --changed scopes to Git diffs)
@@ -2060,8 +2073,8 @@ Verification & Governance:
                                     Check readiness across workflow Quality Gates (including Post-Deploy 6B)
   validate [--strict]               Validate tasks.json + PRD check & render all MD + board.html
   readiness [--json]                Evaluate lightweight Definition of Ready across active tasks
-  audit [--consistency | --converge | --traceability | --security | --all] [--create-tasks] [--strict] [--json]
-                                    Audit doc markers/links/traceability, artifact convergence (appends CT-xx), and secret leaks
+  audit [--consistency | --converge | --traceability | --security | --staged | --freshness | --all] [--no-ai-attribution] [--create-tasks] [--strict] [--json]
+                                    Audit doc markers/links/traceability, convergence, secrets, staged pre-commit guard, and freshness
   review [add|exception|list] [--req <ID>] [--status satisfied|partial|missing|contradicts|unverifiable] [--impl "..."] [--test-refs "..."] [--notes "..."] [--reviewer "..."] [--critical] [--by "<approver>"] (--expires "YYYY-MM-DD" | --no-expiry) [--json]
                                     Record behavioral convergence attestations and policy-checked exceptions (.studio/reviews.json)
   scope [--init [--protect-existing] [--force]] [--show] [--add-in-scope|--add-readonly|--remove-readonly|--add-allowed|--remove-allowed|--add-forbidden ...] [--json]
@@ -2086,7 +2099,8 @@ Dashboard & Utilities:
   notes [--clear <key> | --clear-all] [--json]
                                     Inspect or clear feedback notes synced from board.html (.studio/notes.json)
   lesson add|list [options]         Log reusable AI preferences/guardrails to .studio/lessons.json
-  doctor [--json]                   Check Node.js, Stitch/FigCraft MCP, anti-slop skills, and duplicate skill installs
+  doctor [--verify-integrity] [--json]
+                                    Check Node.js, MANIFEST.sha256 integrity, Canvas/Foldline/FigCraft/Stitch MCP, anti-slop, and duplicates
   setup [--hook-target antigravity|cursor|claude|codex] [--with-stitch]
         [--stitch-target antigravity|cursor|claude|codex] [--use-env-ref]
         [--with-antislop] [--remove] [--hooks-file <path>] [--json]

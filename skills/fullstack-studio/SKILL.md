@@ -23,6 +23,7 @@ A six-stage engineering workflow from idea, rebuild, or existing repo to a relea
 5. **Stage 2A Prototypes:** Default to **Studio Prototype Canvas** (`.studio/prototypes/` via `design --sync-tokens`, optionally accelerated by **Foldline MCP** `reference`/`as-is` templates). Keep **FigCraft MCP** (local), **Google Stitch MCP** (cloud, consented), or manual wireframes + `signoff --stage 2a-manual` as optional alternatives.
 6. **Security & Watch:** Never hardcode secrets, scan `.env*`, or alter live auth schemas without approval; respect `.studio/scope.json`. On `.studio/` repos, keep `watch --open` healthy.
 7. **Token & Model Hygiene:** Pass `--compact`, load only the active stage file, refresh session at ~60–70% context via `handoff add` + `context <ref>`, and pair UI-strong models with 2A vs reasoning models with 3–5.
+8. **Working Modes:** Discussion (advise only, zero edits), Analysis Only (read-only audit), Execution (default loop), Autopilot (run queue; pause for auth/prod/destructive gates).
 
 ## The 6-Stage Reference Map (Load On Demand)
 
@@ -57,4 +58,4 @@ Run up to 4 concurrent subagents only for same `phase` + `layer`, zero unmet dep
 
 - **Plan:** `init`, `index [--changed]`, `prd [--diff]`, `plan [list|new]`, `design [--sync-tokens]`, `workflow`, `erd`, `techstack [templates|apply-template]`, `scaffold`, `adr`, `vibepack`, `specs`
 - **Build:** `backlog import`, `epic|story|subtask add`, `link`, `context`, `next`, `start`, `complete`, `fail`, `retry`
-- **Verify & Ops:** `check --stage 1|2a..6|post-deploy --strict`, `checklist --sync-from-specs`, `signoff`, `gate`, `audit`, `review`, `scope`, `cr`, `handoff`, `notes`, `lesson`, `watch --open|stop`, `board [--export-md]`, `status`, `doctor`, `setup`
+- **Verify & Ops:** `check --stage 1|2a..6|post-deploy --strict`, `audit [--staged|--freshness]`, `checklist`, `signoff`, `gate`, `review`, `scope`, `cr`, `handoff`, `notes`, `lesson`, `watch`, `board [--export-md]`, `doctor [--verify-integrity]`

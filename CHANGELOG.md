@@ -2,6 +2,19 @@
 
 All notable changes to Fullstack Studio are documented in this file.
 
+## [2.5.0] - 2026-12-29
+
+### Added
+- **Modular Core Architecture (`lib/design-loader.mjs`, `lib/board-export.mjs`, `ui/prompts.mjs`, `ui/quick-search.mjs`):** Extracted design loading/sync and Markdown/HTML export helpers out of `studio.mjs` (-630+ lines), and modularized prompt builders and global Quick Search out of `render-studio-ui.mjs`.
+- **SHA-256 Prototype Approvals (`lib/design.mjs`, `lib/design-loader.mjs`, `lib/gate.mjs`, `render-studio-ui.mjs`):** Approving a Studio Prototype Canvas screen records its HTML SHA-256 hash; subsequent edits automatically mark the screen `Changed · Re-approve` and emit a Gate 2B advisory.
+- **Runnable 5x4 Starter Scaffolding (`lib/scaffold.mjs`, `fstudio scaffold`):** Generates starter auth guards, Drizzle/SQLx schemas, `docker-compose.yml`, `.env.example`, dev-only `seed:dev`, `dev:lan` (`0.0.0.0`), and CI workflows without overwriting existing files.
+- **Multi-ORM ERD Auto-Detection (`lib/erd.mjs`):** Added Rust SQLx (`Cargo.toml` feature detection + SQL migrations), Python Django & SQLAlchemy models, and Laravel PHP migrations alongside Prisma, Drizzle, and raw SQL.
+- **Global `Ctrl+K` Quick Search & Universal Prompt Suite (`ui/quick-search.mjs`, `ui/prompts.mjs`):** Added keyboard-driven workspace search across Epics, Sub-tasks, ERD tables, PRD chapters, Design screens, Tech Stack layers, ADRs, and Wiki pages, plus universal **Copy Design Prompt** (1-Anchor-Screen-First), **Copy Test Prompt** (PRD-driven desktop/mobile QA + demo account + LAN preview), and context-rot 60–70% session-handoff guidance.
+- **Short CLI & Clean Uninstall (`scripts/studio-bin.mjs`, `scripts/install.mjs`):** Exposed `fstudio` via `package.json` `bin` and local `~/.local/bin/fstudio` shims, and added `--uninstall` that cleans plugin directories, Studio-managed hooks (preserving user hooks), and shims.
+- **Pre-Commit & Integrity Guards (`lib/audit.mjs`, `scripts/generate-manifest.mjs`, `lib/doctor-setup.mjs`):** Added `audit --staged` (`.env`/forbidden/secret/Scope Contract/optional `--no-ai-attribution` guard), `audit --freshness` (Git-vs-`.studio/` drift check), and LF-normalized `MANIFEST.sha256` verification via `doctor --verify-integrity`.
+- **Working Modes, Scenarios & Agent Install Guide (`SKILL.md`, `stage-1a-discovery.md`, `INSTALL-FOR-AGENTS.md`):** Documented the 4 Working Modes (`Discussion`, `Analysis Only`, `Execution`, `Autopilot`), added `init --scenario new|existing|revamp|merger|maintenance|upgrade` with the Graduated Stack Upgrade protocol, and added `INSTALL-FOR-AGENTS.md`.
+- **Automated `board.html` DOM/VM Smoke Tests (`tests/v250-improvements.test.mjs`):** Added automated checks covering SHA-256 approvals, multi-ORM ERD detection, starter scaffolding, `fstudio` install/uninstall, `audit --staged`, `audit --freshness`, `doctor --verify-integrity`, `--scenario`, plugin manifest parity, token budgets, and inline `board.html` VM/DOM behavior.
+
 ## [2.4.2] - 2026-12-29
 
 ### Fixed (Rollback Overlapping v2.3-v2.4 Additions to Unified Architecture)

@@ -25,6 +25,23 @@ Whenever the user is rebuilding, replacing, or migrating an existing application
 5. **Existing Data Policy:** Is old data untouched, exported manually, or migrated? Never alter, re-hash, reset, or drop live user/account schemas or databases without explicit user approval.
 6. **Migration Safety (only if migration is in scope):** Require verified backup + 0-error restore drill, non-destructive migration rehearsal, rollback plan, and explicit cutover approval.
 
+## 1A.1c Advanced Scenarios & Graduated Stack Upgrade
+
+Pass `--scenario new|existing|revamp|merger|maintenance|upgrade` to `init` to record project intent in `.studio/tasks.json`:
+
+- `new` / `existing`: standard greenfield or reverse-planning repository workflows.
+- `revamp`: 1:1 rewrite of a legacy app (pair with `scope --add-readonly` on legacy paths).
+- `merger`: N:1 consolidation of multiple legacy apps with overlap and data-mapping audit first.
+- `maintenance`: production maintenance — take and verify a backup before applying scoped fixes.
+- `upgrade`: in-place framework, runtime, or database platform upgrade.
+
+**Graduated Stack Upgrade Protocol (`--scenario upgrade`):**
+
+1. Plan first and verify official upgrade guides and release notes for every crossed version (never rely on memory).
+2. Upgrade **one major version per step** (for example `10 -> 11 -> 12`) with a green test build and Git rollback checkpoint/tag after each step.
+3. Preserve exact existing behavior — zero new features, UI redesigns, or database engine swaps mixed into an upgrade branch.
+4. Never alter live user/auth tables or production data without verified backup, restore drill, and explicit user approval.
+
 ## 1A.2 Structured PRD Discovery Interview Protocol (`.studio/PRD.md`)
 
 Draft [resources/prd-template.md](../resources/prd-template.md) Chapters **1–4 and 7** first (Chapters **6** and **5** are completed after Phases **1B** and **1C**). Follow the calibrated interview cadence below (optionally using a `grilling` skill if installed):

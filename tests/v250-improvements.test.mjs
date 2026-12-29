@@ -11,6 +11,8 @@ import { getPaths } from "../skills/fullstack-studio/scripts/lib/common.mjs";
 import { setPrototypeApproval } from "../skills/fullstack-studio/scripts/lib/design.mjs";
 import { loadDesignPages } from "../skills/fullstack-studio/scripts/lib/design-loader.mjs";
 import { detectErdFromCode } from "../skills/fullstack-studio/scripts/lib/erd.mjs";
+import { auditFreshness, auditStaged } from "../skills/fullstack-studio/scripts/lib/audit.mjs";
+import { verifyPluginIntegrity } from "../skills/fullstack-studio/scripts/lib/doctor-setup.mjs";
 import { scaffoldProject } from "../skills/fullstack-studio/scripts/lib/scaffold.mjs";
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));
@@ -340,4 +342,119 @@ test("v2.5 All plugin manifests align with Studio Prototype Canvas and token bud
     const len = readFileSync(join(REPO_ROOT, rel), "utf8").length;
     assert.ok(len <= max, `${rel} exceeded budget: ${len} > ${max}`);
   }
+});
+
+function gitRun(cwd, args) {
+  return spawnSync("git", args, { cwd, encoding: "utf8" });
+}
+
+test("v2.5 audit --staged blocks .env, secrets, read-only scope violations, and optional AI attribution", () => {
+  const dir = makeTempDir("studio-audit-staged");
+  try {
+    assert.equal(runNode(STUDIO_CLI, ["init", "--name", "GuardApp", "--compact"], dir).status, 0);
+    assert.equal(runNode(STUDIO_CLI, ["scope", "--init", "--compact"], dir).status, 0);
+    assert.equal(runNode(STUDIO_CLI, ["scope", "--add-readonly", "prisma/schema.prisma", "--compact"], dir).status, 0);
+
+    assert.equal(gitRun(dir, ["init"]).status, 0);
+    assert.equal(gitRun(dir, ["config", "user.name", "Tester"]).status, 0);
+    assert.equal(gitRun(dir, ["config", "user.email", "tester@example.com"]).status, 0);
+
+    mkdirSync(join(dir, "prisma"), { recursive: true });
+    writeFileSync(join(dir, ".env"), "APP_MODE=local\n", "utf8");
+    writeFileSync(join(dir, "prisma", "schema.prisma"), "// locked\n", "utf8");
+    const fakeTok = ["ghp", "1234567890abcdef1234567890abcdef1234"].join("_");
+    writeFileSync(join(dir, "app.js"), `const token = "${fakeTok}";\n`, "utf8");
+    assert.equal(gitRun(dir, ["add", ".env", "prisma/schema.prisma", "app.js"]).status, 0);
+
+    const res = auditStaged(getPaths(dir), { noAiAttribution: false });
+    assert.equal(res.ok, false);
+    assert.ok(res.forbiddenFiles.some((f) => f.file === ".env"));
+    assert.ok(res.scopeViolations.some((v) => v.file === "prisma/schema.prisma"));
+    assert.ok(res.secretHits.some((s) => s.file === "app.js"));
+
+    // Clean stage + commit with AI attribution trailer
+    gitRun(dir, ["reset"]);
+    writeFileSync(join(dir, "clean.js"), "export const ok = true;\n", "utf8");
+    assert.equal(gitRun(dir, ["add", "clean.js"]).status, 0);
+    assert.equal(gitRun(dir, ["commit", "-m", "feat: add clean\n\nCo-Authored-By: Claude <noreply@anthropic.com>"]).status, 0);
+    assert.equal(auditStaged(getPaths(dir), { noAiAttribution: false }).ok, true);
+    const strictAttr = auditStaged(getPaths(dir), { noAiAttribution: true });
+    assert.equal(strictAttr.ok, false);
+    assert.ok(strictAttr.attributionHits.length >= 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("v2.5 audit --freshness detects stale .studio state relative to newer source commit", () => {
+  const dir = makeTempDir("studio-audit-freshness");
+  try {
+    assert.equal(runNode(STUDIO_CLI, ["init", "--name", "FreshApp", "--compact"], dir).status, 0);
+    assert.equal(gitRun(dir, ["init"]).status, 0);
+    assert.equal(gitRun(dir, ["config", "user.name", "Tester"]).status, 0);
+    assert.equal(gitRun(dir, ["config", "user.email", "tester@example.com"]).status, 0);
+    writeFileSync(join(dir, "index.js"), "console.log(1);\n", "utf8");
+    assert.equal(gitRun(dir, ["add", "index.js"]).status, 0);
+    // Commit with timestamp safely in the future (> 300s newer than .studio/)
+    const futureEnv = {
+      ...process.env,
+      GIT_AUTHOR_DATE: "2099-01-01T00:00:00Z",
+      GIT_COMMITTER_DATE: "2099-01-01T00:00:00Z",
+    };
+    assert.equal(spawnSync("git", ["commit", "-m", "feat: source ahead"], { cwd: dir, env: futureEnv, encoding: "utf8" }).status, 0);
+
+    const staleRes = auditFreshness(getPaths(dir));
+    assert.equal(staleRes.stale, true);
+    assert.equal(staleRes.ok, false);
+    assert.match(staleRes.recommendation, /workflow scan/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("v2.5 verifyPluginIntegrity validates MANIFEST.sha256 and detects modified plugin files", () => {
+  const rootCheck = verifyPluginIntegrity(REPO_ROOT);
+  assert.equal(rootCheck.checked, true);
+  assert.equal(rootCheck.ok, true, `Modified: ${rootCheck.modified.join(", ")} Missing: ${rootCheck.missing.join(", ")}`);
+  assert.ok(rootCheck.totalFiles >= 20);
+
+  const tmpPlugin = makeTempDir("studio-integrity-tamper");
+  try {
+    writeFileSync(join(tmpPlugin, "a.txt"), "hello\n", "utf8");
+    const manifestLine = readFileSync(join(REPO_ROOT, "MANIFEST.sha256"), "utf8").split(/\r?\n/)[0];
+    const [hash, rel] = manifestLine.split(/\s+/);
+    const full = join(tmpPlugin, rel);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(join(tmpPlugin, "MANIFEST.sha256"), `${hash}  ${rel}\n`, "utf8");
+    writeFileSync(full, "tampered-content\n", "utf8");
+    const bad = verifyPluginIntegrity(tmpPlugin);
+    assert.equal(bad.ok, false);
+    assert.deepEqual(bad.modified, [rel]);
+  } finally {
+    rmSync(tmpPlugin, { recursive: true, force: true });
+  }
+});
+
+test("v2.5 init --scenario upgrade records scenario cleanly in .studio/tasks.json", () => {
+  const dir = makeTempDir("studio-init-scenario");
+  try {
+    const r = runNode(STUDIO_CLI, ["init", "--name", "UpgradeApp", "--scenario", "upgrade", "--compact"], dir);
+    assert.equal(r.status, 0, r.stderr);
+    const tasks = JSON.parse(readFileSync(join(dir, ".studio", "tasks.json"), "utf8"));
+    assert.equal(tasks.scenario, "upgrade");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("v2.5 INSTALL-FOR-AGENTS.md and SKILL.md working modes are present", () => {
+  const installGuide = readFileSync(join(REPO_ROOT, "INSTALL-FOR-AGENTS.md"), "utf8");
+  assert.match(installGuide, /approves the plan/i);
+  assert.match(installGuide, /--verify-integrity/);
+  const skill = readFileSync(join(REPO_ROOT, "skills", "fullstack-studio", "SKILL.md"), "utf8");
+  assert.match(skill, /Working Modes/);
+  assert.match(skill, /Discussion/);
+  assert.match(skill, /Analysis Only/);
+  assert.match(skill, /Execution/);
+  assert.match(skill, /Autopilot/);
 });

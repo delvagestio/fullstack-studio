@@ -1,6 +1,6 @@
 {
   "name": "fullstack-studio",
-  "version": "2.4.2",
+  "version": "2.5.0",
   "description": "Local-first six-stage fullstack engineering workflow with Studio Prototype Canvas (SHA-256 approvals + optional Foldline/FigCraft/Stitch), 5x4 starter scaffolding, multi-ORM ERD detection, Ctrl+K Quick Search, universal Copy Prompts, enterprise specs, Scope Guard, and live SSE dashboard.",
   "author": {
     "name": "delvagestio",
