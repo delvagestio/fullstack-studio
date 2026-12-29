@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,10 +38,110 @@ Options:
   --no-stitch        Skip automatic Google Stitch MCP configuration even if STITCH_API_KEY is set
   --dedupe-skills    Remove redundant standalone skill copies when a plugin install is active
   --use-env-ref      For OpenAI Codex, write env_http_headers referencing STITCH_API_KEY
+  --no-bin           Skip creating ~/.local/bin/fstudio short CLI shim
+  --uninstall        Remove installed Fullstack Studio files, hooks, and fstudio shim cleanly
   --dry-run          Preview installation and skip running external npx anti-slop command
   --json             Output structured JSON summary
   --help             Show this help message
 `);
+}
+
+function getBinShimPaths(home) {
+  const binDir = join(home, ".local", "bin");
+  return {
+    binDir,
+    sh: join(binDir, "fstudio"),
+    cmd: join(binDir, "fstudio.cmd"),
+    ps1: join(binDir, "fstudio.ps1"),
+  };
+}
+
+function resolveInstalledStudioCli(home, installedAgents) {
+  for (const entry of installedAgents || []) {
+    if (entry.pluginPath) {
+      const candidate = join(entry.pluginPath, "skills", "fullstack-studio", "scripts", "studio.mjs");
+      if (existsSync(candidate)) return candidate;
+    }
+    if (entry.skillPath) {
+      const candidate = join(entry.skillPath, "scripts", "studio.mjs");
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  const fallbacks = [
+    join(home, ".gemini", "config", "plugins", "fullstack-studio", "skills", "fullstack-studio", "scripts", "studio.mjs"),
+    join(home, ".codex", "plugins", "fullstack-studio", "skills", "fullstack-studio", "scripts", "studio.mjs"),
+    join(home, ".claude", "plugins", "fullstack-studio", "skills", "fullstack-studio", "scripts", "studio.mjs"),
+    join(home, ".cursor", "plugins", "local", "fullstack-studio", "skills", "fullstack-studio", "scripts", "studio.mjs"),
+    join(home, ".agents", "skills", "fullstack-studio", "scripts", "studio.mjs"),
+  ];
+  return fallbacks.find((p) => existsSync(p)) || join(REPO_ROOT, "skills", "fullstack-studio", "scripts", "studio.mjs");
+}
+
+function writeBinShims(home, studioCliPath, dryRun) {
+  const shims = getBinShimPaths(home);
+  if (dryRun) return { status: "dry_run", binDir: shims.binDir, target: studioCliPath };
+  mkdirSync(shims.binDir, { recursive: true });
+  const posixTarget = studioCliPath.replace(/\\/g, "/");
+  writeFileSync(shims.sh, `#!/bin/sh\nexec node "${posixTarget}" "$@"\n`, "utf8");
+  try { chmodSync(shims.sh, 0o755); } catch {}
+  if (process.platform === "win32") {
+    writeFileSync(shims.cmd, `@echo off\r\nnode "${studioCliPath}" %*\r\n`, "utf8");
+    writeFileSync(shims.ps1, `& node "${studioCliPath}" @args\r\n`, "utf8");
+  }
+  return { status: "installed", binDir: shims.binDir, target: studioCliPath };
+}
+
+function runUninstall(home, targets, dryRun, jsonMode) {
+  const removed = [];
+  const candidateDirs = [
+    join(home, ".gemini", "config", "plugins", "fullstack-studio"),
+    join(home, ".gemini", "config", "skills", "fullstack-studio"),
+    join(home, ".codex", "plugins", "fullstack-studio"),
+    join(home, ".claude", "plugins", "fullstack-studio"),
+    join(home, ".claude", "skills", "fullstack-studio"),
+    join(home, ".cursor", "plugins", "local", "fullstack-studio"),
+    join(home, ".agents", "skills", "fullstack-studio"),
+  ];
+  for (const dir of [...new Set(candidateDirs)]) {
+    if (!existsSync(dir)) continue;
+    if (!dryRun) rmSync(dir, { recursive: true, force: true });
+    removed.push({ kind: "dir", path: dir, status: dryRun ? "dry_run_remove" : "removed" });
+  }
+
+  const hookResults = [];
+  for (const agent of targets) {
+    if (dryRun) {
+      hookResults.push({ agent, status: "dry_run_remove" });
+      continue;
+    }
+    try {
+      const res = setupAutoWatchHook({ "hook-target": agent, remove: true }, { home });
+      hookResults.push({ agent, status: res.action || "ok" });
+    } catch (err) {
+      hookResults.push({ agent, status: "skipped", reason: err.message });
+    }
+  }
+
+  const shims = getBinShimPaths(home);
+  for (const shimFile of [shims.sh, shims.cmd, shims.ps1]) {
+    if (!existsSync(shimFile)) continue;
+    if (!dryRun) rmSync(shimFile, { force: true });
+    removed.push({ kind: "bin", path: shimFile, status: dryRun ? "dry_run_remove" : "removed" });
+  }
+
+  const payload = { version: PKG_VERSION, home, dryRun, uninstall: true, removed, hooks: hookResults };
+  if (jsonMode) {
+    console.log(JSON.stringify(payload, null, 2));
+    return;
+  }
+  printVisualCard(
+    dryRun ? "FULLSTACK STUDIO UNINSTALL PREVIEW" : "FULLSTACK STUDIO UNINSTALLED",
+    `${removed.length} item(s) processed -> ${home}`,
+    [
+      ...removed.map((r) => `  - [${r.kind}] ${r.status}: ${r.path}`),
+      `Hooks : ${hookResults.map((h) => `${h.agent}:${h.status}`).join(", ") || "none"}`,
+    ],
+  );
 }
 
 function copyTree(srcDir, destDir, rootCopy = false) {
@@ -274,6 +374,11 @@ function main() {
   const useEnvRef = Boolean(flags["use-env-ref"]);
   const { targets, fallbackUsed } = resolveTargetAgents(flags.agent, home);
 
+  if (flags.uninstall) {
+    runUninstall(home, targets, dryRun, Boolean(flags.json));
+    return;
+  }
+
   const installedAgents = targets.map((agent) => installForAgent(agent, home, dryRun, dedupeSkills));
   let universalSkillFallback = null;
   const universalDest = join(home, ".agents", "skills", "fullstack-studio");
@@ -351,6 +456,10 @@ function main() {
     });
   }
 
+  const cliShim = flags["no-bin"]
+    ? { status: "skipped" }
+    : writeBinShims(home, resolveInstalledStudioCli(home, installedAgents), dryRun);
+
   const postDeps = inspectDependencies({ home, cwd: home });
   const payload = {
     version: PKG_VERSION,
@@ -360,6 +469,7 @@ function main() {
     installedAgents,
     universalSkillFallback,
     dedupedSkills,
+    cliShim,
     antiSlop: antiSlopResult,
     stitchMcp: stitchResults,
     optionalCompanions: postDeps.optionalCompanions,
@@ -372,6 +482,7 @@ function main() {
 
   const cardLines = [
     `Agents     : ${installedAgents.map((a) => `${a.agent} (${a.status})`).join(", ")}`,
+    `CLI Shim   : ${cliShim.status}${cliShim.binDir ? ` (${cliShim.binDir}/fstudio)` : ""}`,
     `anti-slop  : ${antiSlopResult.status}${antiSlopResult.installedCount ? ` (${antiSlopResult.installedCount}/${antiSlopResult.totalCount})` : ""}`,
     `Stitch MCP : ${stitchResults.map((s) => s.target ? `${s.target}:${s.status}` : s.status).join(", ")}`,
     ...(dedupedSkills.length > 0 ? [`Deduped    : ${dedupedSkills.map((d) => `${d.status} ${d.path}`).join(", ")}`] : []),

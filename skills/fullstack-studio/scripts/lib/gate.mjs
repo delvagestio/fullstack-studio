@@ -161,13 +161,17 @@ export function evaluateStageGates(paths, data, extras, validateErrors = [], opt
   } else {
     gate2aAdvisory.push("Skipped DESIGN.md check (non-UI or backend-only existing project).");
   }
-  const gate2a = buildGate("2a", "Quality Gate 2A: Stage 1 Planning -> Stage 2A Prototype (FigCraft / Stitch)", gate2aChecks, gate2aAdvisory);
+  const gate2a = buildGate("2a", "Quality Gate 2A: Stage 1 Planning -> Stage 2A Prototype (Canvas / Foldline / FigCraft / Stitch)", gate2aChecks, gate2aAdvisory);
 
   const stage2aManualSignoff = data?.signoffs?.stage2aManual || null;
   const manual2aAllowed = Boolean(stage2aManualSignoff?.approvedAt) && Boolean(designCheck.ready) && (designSync.missingScreens || []).length === 0;
   const canvasApprovedCount = designPages.filter((p) => (p.provider === "canvas" || p.provider === "foldline") && Boolean(p.approved)).length;
+  const staleCanvasScreens = designPages.filter((p) => (p.provider === "canvas" || p.provider === "foldline") && Boolean(p.staleApproval));
   const protoOk = (proto.total > 0 ? proto.pending === 0 : designPages.length > 0) || canvasApprovedCount > 0 || manual2aAllowed;
   const gate2bAdvisory = [];
+  if (staleCanvasScreens.length > 0) {
+    gate2bAdvisory.push(`${staleCanvasScreens.length} approved prototype screen(s) changed since approval (SHA-256 mismatch): ${staleCanvasScreens.map((p) => p.id).join(", ")}. Re-approve in board.html or via design --approve-screen.`);
+  }
   if (manual2aAllowed && (proto.total > 0 ? proto.pending > 0 : designPages.length === 0)) {
     gate2bAdvisory.push(`Manual/local Stage 2A prototype sign-off recorded by ${stage2aManualSignoff.approvedBy}; external prototype screens remain absent and are NOT marked verified.`);
   }

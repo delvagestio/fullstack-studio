@@ -8,13 +8,15 @@ Load this guide during testing, failure recovery, release gating, deployment, an
    - `typecheck`, `lint`, and clean production `build`.
    - Automated unit + integration tests.
    - Web quality audit (performance, accessibility, SEO, security — optional `web-quality-audit` / Lighthouse).
-   - Real-flow browser QA (**ask user permission first**; use `agent-browser`, Playwright, or native browser).
-2. **Optional (by scale/sensitivity):** `k6` load testing on local/staging and basic security checklist (secret leaks, IDOR, SQLi, XSS, CSP/CORS, rate limits).
-3. **Convergence & Web Launch Checklist:**
+   - Real-flow browser QA (**ask user permission first**; use `agent-browser`, Playwright, or native browser). Derive **desktop (1280px) + mobile viewport (390px)** test scenarios directly from `.studio/PRD.md` Ch. 4, fix discovered defects within scope, and re-verify affected flows before advancing.
+2. **Pre-Manual QA Readiness Helper (Dev-Only, Never Ship Fake Rows to Prod):**
+   - Provide a local demo account, run a dev-only dummy seed (`npm run seed:dev` or `scripts/seed-dev.sql` guarded against `NODE_ENV=production`), and expose a LAN Wi-Fi preview URL (`HOST=0.0.0.0` / `npm run dev:lan`) so the user can test directly on a phone before deploy.
+3. **Optional (by scale/sensitivity):** `k6` load testing on local/staging and basic security checklist (secret leaks, IDOR, SQLi, XSS, CSP/CORS, rate limits).
+4. **Convergence & Web Launch Checklist:**
    - Run `node $STUDIO audit --converge --create-tasks --compact` and `audit --traceability --compact`. Skipped tests (`--skip-tests --skip-reason`) stay visible risks and never count as passing.
    - On UI projects, complete Web Launch Readiness (`WL-01..WL-20`) via `node $STUDIO checklist --pass <IDs> --evidence "<proof>" --compact` (auto-`N/A` on `--no-ui`).
    - Enterprise behavioral reviews (`review add`) and Scope Diff rules (`scope-check`): see [enterprise-governance.md](./enterprise-governance.md).
-4. **Gate 5:** Pass `node $STUDIO check --stage 5 --strict --compact` before Stage 6.
+5. **Gate 5:** Pass `node $STUDIO check --stage 5 --strict --compact` before Stage 6.
 
 ## Bounded Failed-Task Recovery & AI Self-Learning
 

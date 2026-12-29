@@ -8,8 +8,8 @@ Load this guide during active coding. Keep changes inside the active Sub-task's 
 
 1. **Verify & Sync Tokens:** Run `node $STUDIO design --check --strict --compact` and `node $STUDIO design --sync-tokens --compact`. Set provider with `node $STUDIO design --provider canvas|foldline|figcraft|stitch|manual --compact`.
 2. **Primary — Studio Prototype Canvas (+ Optional Foldline MCP):**
-   - Generate standalone HTML screens inside `.studio/prototypes/<screen>.html` linked to `tokens.css` and `shell.css` (zero framework boilerplate). Optionally invoke Foldline MCP (`install_design` with `use: "reference"` for brand adaptation or `use: "as-is"`, plus `install_background` honoring `prefers-reduced-motion`).
-   - Run `node $STUDIO board --compact`, review in `board.html` (Canvas/Focus, Desktop/Tablet/Mobile, inline notes), and approve screens via the UI toggle or `design --approve-screen <id>`.
+   - **1-Anchor-Screen-First:** build and approve 1 primary screen in `.studio/prototypes/<screen>.html` (with a domain-matched reference, linked to `tokens.css` + `shell.css`) before generating remaining screens. Optional Foldline MCP: `install_design`/`install_background`.
+   - Run `node $STUDIO board --compact`, review in `board.html` (Canvas/Focus, Desktop/Tablet/Mobile, inline notes), and approve screens via UI toggle or `design --approve-screen <id>` (SHA-256 tracked). Refresh session (`handoff add`) at ~60–70% context or when shifting from UI models (2A) to backend models (3).
 3. **Optional — FigCraft MCP / Stitch MCP / Manual Fallback:**
    - **FigCraft MCP (Local):** Open `.figcraft/<project>.figcraft`, build frames, run `design.audit`, export PNGs to `.figcraft/designs/`, update `.figcraft/metadata.json`, run `board`.
    - **Google Stitch MCP (Cloud, Consented):** Push sanitized `DESIGN.md`, download HTML to `.stitch/designs/`, match `.stitch/metadata.json`, run `board`.

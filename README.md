@@ -4,10 +4,9 @@
 
 # Fullstack Studio
 
-**Plan, prototype, build, and ship real fullstack apps with your AI coding agent.**<br />
-No guesswork, no bloated docs, all local.
+**Structured, local-first six-stage engineering workflow and live dashboard for AI coding agents.**
 
-[Why](#why-fullstack-studio) · [Preview](#preview) · [Workflow](#how-the-6-stage-workflow-works) · [Quick Start](#quick-start) · [Design Canvas](#design-canvas--optional-providers-stage-2a) · [Profiles](#standard-vs-enterprise-profile) · [CLI](#cli-cheatsheet) · [Changelog](./CHANGELOG.md)
+[Overview](#overview) · [Preview](#preview) · [Workflow](#six-stage-workflow) · [Quick Start](#quick-start) · [Scaffolding](#starter-scaffolding--erd-detection) · [Design Canvas](#design-canvas--optional-providers-stage-2a) · [Profiles](#profiles-standard-vs-enterprise) · [CLI](#cli-reference) · [Verification](#verification--contributing)
 
 [![Version](https://img.shields.io/badge/version-2.4.2-0f7b6c?style=flat-square)](./CHANGELOG.md)
 [![Node.js](https://img.shields.io/badge/node-%E2%89%A518-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
@@ -22,51 +21,51 @@ No guesswork, no bloated docs, all local.
 
 ---
 
-## Why Fullstack Studio?
+## Overview
 
-Jumping straight into coding prompts usually burns tokens on rewrites, produces generic UI, and buries architecture decisions in chat history. Fullstack Studio keeps your PRD, stack choices, ERD, HTML prototypes, and Kanban board in one local `.studio/` folder with a live dashboard.
+Fullstack Studio brings disciplined software engineering to AI-assisted development. Rather than issuing ad-hoc coding prompts that scatter architecture decisions across chat logs and inflate token usage, every project maintains a single canonical `.studio/` workspace rendered in real time to an interactive browser dashboard.
 
-- **Plan before writing code:** Guided interviews yield a 7-chapter PRD (`Diff`, `Edit`, Multi-Plan), 5x4 stack templates or open 7-layer choices, commented ERD, ADRs, and `DESIGN.md` tokens before coding starts.
-- **One local source of truth:** Canonical state lives in `.studio/*.json`, `.studio/PRD.md`, `.studio/adr/*.md`, and `.studio/wiki/*.md`, rendered live into `.studio/board.html`. Static Markdown exports stay opt-in via `board --export-md`.
-- **Built to save tokens:** Stage guides load on demand, `--compact` shrinks CLI output to one line, `context <ref>` packs only layer context, and `prd-versions.json` keeps metadata only.
-- **Works with any coding agent:** Native installs for Antigravity, Claude Code, Codex, and Cursor, plus one-click universal **Copy Build Prompt** and **Copy Task Prompt** buttons in `board.html` and file-locked parallel runs for up to 4 subagents.
+- **Specification-First Planning:** Guided discovery interviews produce a concise 7-chapter PRD (`Diff`, inline `Edit`, and Multi-Plan archiving), modular 5x4 starter stacks or unrestricted 7-layer architecture consultation, a commented ERD, ADRs, and `DESIGN.md` tokens before feature code begins.
+- **Single Local Source of Truth:** Project state resides in `.studio/*.json`, `.studio/PRD.md`, `.studio/adr/*.md`, and `.studio/wiki/*.md`, served live to `.studio/board.html` over Server-Sent Events (SSE). Static Markdown mirrors remain opt-in via `board --export-md`.
+- **Context & Token Discipline:** Stage references load strictly on demand, `--compact` compresses CLI output to one line, `context <ref>` exports layer-filtered task packs, and session-hygiene guidance prompts clean `handoff add` transitions around 60–70% context utilization.
+- **Agent-Agnostic Execution:** Native hooks and plugins support Antigravity, Claude Code, Codex, and Cursor, alongside universal **Copy Design Prompt**, **Copy Build Prompt**, **Copy Task Prompt**, and **Copy Test Prompt** controls inside `board.html`. Disjoint sub-tasks execute safely across up to 4 concurrent subagents with exclusive file locks.
 
 ---
 
 ## Preview
 
-Run `node "$STUDIO" watch --open` to open the live SSE dashboard at `http://127.0.0.1:4173` with no build step.
+Launch the live workspace with `fstudio watch --open` (or `node "$STUDIO" watch --open`) at `http://127.0.0.1:4173`. Screenshots below reflect the v2.0.x UI baseline and will be refreshed after live browser QA.
 
 <p align="center">
   <img src="./assets/screenshots/01-roadmap.png" alt="Fullstack Studio Roadmap Dashboard" width="900" />
   <br />
-  <sub>Milestone-by-layer Roadmap with live progress tracking and links to every artifact.</sub>
+  <sub>Milestone-by-layer Roadmap displaying live task progress and artifact links.</sub>
 </p>
 
 <details>
-<summary><b>Explore more dashboard views</b> (Workflow, Architecture, ERD, Kanban, PRD, Design, Wiki, Light Mode &amp; Governance)</summary>
+<summary><b>View additional dashboard screens</b> (Workflow, Architecture, ERD, Kanban, PRD, Design System, Wiki, Light Theme &amp; Governance)</summary>
 
 <br />
 
 <table>
 <tr>
 <td width="50%" align="center"><img src="./assets/screenshots/02-workflow.png" alt="Dual-Track Workflow" /><br /><sub><b>Dual-Track Workflow</b> — App Flow vs. Existing Flow (Graph &amp; BPMN).</sub></td>
-<td width="50%" align="center"><img src="./assets/screenshots/03-architecture.png" alt="C4 Architecture" /><br /><sub><b>C4 Architecture</b> — Runtime pipeline plus Foundation band.</sub></td>
+<td width="50%" align="center"><img src="./assets/screenshots/03-architecture.png" alt="C4 Architecture" /><br /><sub><b>C4 Architecture</b> — Runtime pipeline with Foundation band.</sub></td>
 </tr>
 <tr>
 <td width="50%" align="center"><img src="./assets/screenshots/04-erd.png" alt="ERD Explorer" /><br /><sub><b>ERD Explorer</b> — Clusters, PK/FK audit, comments, and SQL DDL.</sub></td>
-<td width="50%" align="center"><img src="./assets/screenshots/05-kanban-swarm.png" alt="Kanban & Subagents" /><br /><sub><b>Kanban &amp; Subagents</b> — Track active workers and task states.</sub></td>
+<td width="50%" align="center"><img src="./assets/screenshots/05-kanban-swarm.png" alt="Kanban & Subagents" /><br /><sub><b>Kanban &amp; Subagents</b> — Live worker status and task states.</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><img src="./assets/screenshots/06-prd-versions.png" alt="PRD Versions" /><br /><sub><b>PRD &amp; Versions</b> — Read chapters, diffs, and archived plans.</sub></td>
-<td width="50%" align="center"><img src="./assets/screenshots/08-design-system.png" alt="Design System" /><br /><sub><b>Design System</b> — `DESIGN.md` tokens, type, and contrast.</sub></td>
+<td width="50%" align="center"><img src="./assets/screenshots/06-prd-versions.png" alt="PRD Versions" /><br /><sub><b>PRD &amp; Revisions</b> — Chapter viewer, diffs, and archived plans.</sub></td>
+<td width="50%" align="center"><img src="./assets/screenshots/08-design-system.png" alt="Design System" /><br /><sub><b>Design System</b> — `DESIGN.md` tokens, typography, and contrast.</sub></td>
 </tr>
 <tr>
 <td width="50%" align="center"><img src="./assets/screenshots/09-wiki-adr.png" alt="Wiki & ADRs" /><br /><sub><b>Wiki &amp; ADRs</b> — Module summaries and architecture decisions.</sub></td>
-<td width="50%" align="center"><img src="./assets/screenshots/10-light-theme-drawer.png" alt="Light Mode & Drawer" /><br /><sub><b>Light Mode &amp; Drawer</b> — Theme toggle and slide-over logs.</sub></td>
+<td width="50%" align="center"><img src="./assets/screenshots/10-light-theme-drawer.png" alt="Light Theme & Drawer" /><br /><sub><b>Light Theme &amp; Drawer</b> — Dual themes and detail drawer logs.</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><img src="./assets/screenshots/11-governance-verification.png" alt="Governance & Checklists" /><br /><sub><b>Governance</b> — Stage gates, scope rules, and checklists.</sub></td>
+<td width="50%" align="center"><img src="./assets/screenshots/11-governance-verification.png" alt="Governance & Checklists" /><br /><sub><b>Governance</b> — Stage gates, scope guard, and checklists.</sub></td>
 <td width="50%" align="center"><img src="./assets/screenshots/12-behavioral-reviews.png" alt="Behavioral Reviews" /><br /><sub><b>Behavioral Reviews</b> — Requirement attestations and exceptions.</sub></td>
 </tr>
 </table>
@@ -75,31 +74,25 @@ Run `node "$STUDIO" watch --open` to open the live SSE dashboard at `http://127.
 
 ---
 
-## How the 6-Stage Workflow Works
+## Six-Stage Workflow
 
-Each stage loads its Markdown guide only when active, keeping context lean across long builds.
-
-| Stage | What Happens | Guide |
+| Stage | Scope & Deliverable | Reference |
 | --- | --- | --- |
-| **1A. Discovery** | Repo scan, rebuild boundaries, PRD Ch. 1–4 & 7 | [stage-1a-discovery.md](./skills/fullstack-studio/references/stage-1a-discovery.md) |
-| **1B. Architecture** | Stack & hosting choices, commented ERD, ADRs, PRD Ch. 6 | [stage-1b-architecture.md](./skills/fullstack-studio/references/stage-1b-architecture.md) |
-| **1C. Design** | Taste dials, WCAG-AA palette, UI/icon picks, `DESIGN.md` | [stage-1c-design.md](./skills/fullstack-studio/references/stage-1c-design.md) |
+| **1A. Discovery** | Repository scan, rebuild boundaries, PRD Ch. 1–4 & 7 | [stage-1a-discovery.md](./skills/fullstack-studio/references/stage-1a-discovery.md) |
+| **1B. Architecture** | 5x4 templates or 7-layer stack, hosting, ERD, ADRs, PRD Ch. 6 | [stage-1b-architecture.md](./skills/fullstack-studio/references/stage-1b-architecture.md) |
+| **1C. Design** | Reference/taste dials, WCAG-AA tokens, `DESIGN.md`, Anchor-Screen-First | [stage-1c-design.md](./skills/fullstack-studio/references/stage-1c-design.md) |
 | **1D. Backlog** | Epics -> User Stories -> atomic Sub-tasks, `check --stage 1` | [stage-1d-backlog.md](./skills/fullstack-studio/references/stage-1d-backlog.md) |
 | **2–4. Build** | Prototypes (2A), mock UI (2B), backend (3), integration (4) | [stage-build.md](./skills/fullstack-studio/references/stage-build.md) |
-| **5–6. Verify & Release** | Testing, recovery, Web Launch, `SEC-*`/`PD-*`, handoff | [stage-verify-release.md](./skills/fullstack-studio/references/stage-verify-release.md) |
+| **5–6. Verify & Release** | PRD-driven QA, pre-manual demo/LAN helper, `SEC-*`/`PD-*`, handoff | [stage-verify-release.md](./skills/fullstack-studio/references/stage-verify-release.md) |
 
-Enterprise rules (`--profile enterprise`) live in [enterprise-governance.md](./skills/fullstack-studio/references/enterprise-governance.md).
+Enterprise governance rules (`--profile enterprise`) reside in [enterprise-governance.md](./skills/fullstack-studio/references/enterprise-governance.md).
 
----
+### Key Dashboard Capabilities
 
-## Live Dashboard Highlights
-
-- **Kanban & Roadmap:** Milestone-by-layer matrix, dependencies, live subagent monitor, and universal **Copy Build Prompt** / **Copy Task Prompt** buttons.
-- **Dual-Track Workflow:** Toggle **App Flow** (live code scan) vs. **Existing Flow (As-Is)** (`.studio/workflow.json`), switch **Flow Graph** / **BPMN Lanes**, and trace via `Run Flow`.
-- **C4 Architecture:** Left-to-right runtime pipeline (`Frontend -> [Edge & Ingress] -> API -> Auth -> Backend -> Database`) over a dashed **Foundation** band (`Testing & Deploy`).
-- **ERD Explorer:** Color-coded clusters, PK/FK integrity audit, column comments, and SQL DDL export.
-- **Studio Prototype Canvas:** Preview `.studio/prototypes/` HTML with Canvas/Focus, Desktop/Tablet/Mobile, zoom, approve toggles, notes, and Color Token Editor.
-- **Docs & Governance:** Built-in viewers for `PRD.md` (`Diff` & `Edit`), Multi-Plan archive, ADRs, Wiki, Scope Contracts, Checklists, and Enterprise Specs.
+- **Global Quick Search (`Ctrl+K` / `Cmd+K`):** Jump immediately across Epics, Sub-tasks, ERD tables/columns, PRD chapters, Design screens, Tech Stack layers, ADRs, and Wiki entries.
+- **Content-Hashed Approvals (`SHA-256`):** Approving a Studio Prototype Canvas screen records its HTML hash; subsequent edits automatically flag `Changed · Re-approve` and raise a Gate 2B advisory.
+- **Universal Prompt Controls:** Copy context-aware prompts for Design (Anchor-Screen-First), Build, individual Tasks, and PRD-driven automated/pre-manual QA testing into any AI coding agent.
+- **Visual Topology & Data Views:** Dual-track Workflow (Graph/BPMN + `Run Flow`), C4 Architecture with Foundation band, and cluster-colored ERD Explorer with SQL DDL export.
 
 ---
 
@@ -107,88 +100,78 @@ Enterprise rules (`--profile enterprise`) live in [enterprise-governance.md](./s
 
 ### 1. Install
 
+Installs the plugin, auto-watch hooks, optional companions, and the local `fstudio` CLI shim (`~/.local/bin/fstudio`):
+
 ```bash
 npx --yes github:delvagestio/fullstack-studio
 ```
 
-Common flags:
+Selected options:
 
 ```bash
-# Specific agents + prune duplicate standalone skills
+# Target specific agents and remove duplicate standalone skill copies
 npx --yes github:delvagestio/fullstack-studio --agent antigravity,codex --dedupe-skills
 
-# Skip optional Stitch MCP or anti-slop setup, or dry-run
-npx --yes github:delvagestio/fullstack-studio --no-stitch --no-antislop --dry-run
+# Skip optional Stitch MCP, anti-slop setup, or fstudio shim; or preview with --dry-run
+npx --yes github:delvagestio/fullstack-studio --no-stitch --no-antislop --no-bin --dry-run
+
+# Cleanly remove installed plugin files, Studio hooks, and fstudio shims
+npx --yes github:delvagestio/fullstack-studio --uninstall
 ```
 
-### 2. Initialize & Open the Live Board
-
-macOS / Linux:
+### 2. Initialize & Launch Live Board
 
 ```bash
-STUDIO="$HOME/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs"
-node "$STUDIO" init --name "My App" --compact
-node "$STUDIO" watch --open
+fstudio init --name "My App" --compact
+fstudio watch --open
 ```
 
-Windows PowerShell:
+Without `~/.local/bin` on `PATH`, invoke `node "$STUDIO"` directly (`~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs`).
 
-```powershell
-$STUDIO = "$env:USERPROFILE\.gemini\config\plugins\fullstack-studio\skills\fullstack-studio\scripts\studio.mjs"
-node "$STUDIO" init --name "My App" --compact
-node "$STUDIO" watch --open
-```
+---
 
-### 3. Pick a Starter Stack (Optional)
+## Starter Scaffolding & ERD Detection
 
-Use the 5x4 template matrix or skip templates for an open 7-layer consultation in Stage 1B:
+Apply architectural metadata to `.studio/techstack.json` or generate runnable starter files (auth guard, Drizzle/SQLx schema, Docker Compose, `.env.example`, dev-only `seed:dev`, `dev:lan`, and CI workflow) without overwriting existing files:
 
 ```bash
-node "$STUDIO" techstack templates
-node "$STUDIO" techstack apply-template --stack nextjs-fullstack --db mariadb
+fstudio techstack templates
+fstudio scaffold --stack rust-hybrid --db mariadb --compact
 ```
 
-- **Stacks (5):** `nextjs-fullstack`, `tanstack-monorepo`, `mobile-monorepo`, `rust-hybrid`, `rust-pure`
+- **Stack Presets (5):** `nextjs-fullstack`, `tanstack-monorepo`, `mobile-monorepo`, `rust-hybrid`, `rust-pure`
 - **Databases (4):** `mariadb`, `postgresql`, `sqlite`, `none`
+- **Multi-ORM ERD Detection (`fstudio erd --detect`):** Prisma, Drizzle, raw SQL & Rust SQLx (`Cargo.toml` feature detection), Python Django/SQLAlchemy models, and Laravel PHP migrations.
 
 ---
 
 ## Design Canvas & Optional Providers (Stage 2A)
 
-Core CLI, `board.html`, and **Studio Prototype Canvas** run locally with no account required. Foldline, FigCraft, and Stitch are optional:
+Core planning, CLI state, `board.html`, and **Studio Prototype Canvas** execute locally without external accounts. External design providers remain optional:
 
-| Provider | Runs | Key? | Output | Best For |
+| Provider | Execution | Key Required | Output Directory | Primary Use Case |
 | --- | --- | --- | --- | --- |
-| **Studio Prototype Canvas** (`--provider canvas`, *default*) | Local | No | `.studio/prototypes/` | Standalone HTML previews sharing `tokens.css` with zoom, approvals, and notes |
+| **Studio Prototype Canvas** (`--provider canvas`, *default*) | Local | No | `.studio/prototypes/` | Standalone HTML previews sharing `tokens.css`, SHA-256 approvals, notes |
 | **Foldline MCP** (`--provider foldline`) | User MCP | Account | `.studio/prototypes/` | Curated `DESIGN.md`, `reference`/`as-is` layouts, reduced-motion backgrounds |
-| **FigCraft MCP** (`--provider figcraft`) | Local | No | `.figcraft/designs/` | Private vector frames, components, `design.audit`, `compare_design` |
+| **FigCraft MCP** (`--provider figcraft`) | Local | No | `.figcraft/designs/` | Vector frames, components, `design.audit`, `compare_design` visual diff |
 | **Google Stitch MCP** (`--provider stitch`) | Cloud | Yes | `.stitch/designs/` | AI multi-screen HTML prototypes from sanitized `DESIGN.md` |
-| **Manual Fallback** (`--provider manual`) | Local | No | Local wireframes | Offline approval via `signoff --stage 2a-manual --by "<name>"` |
+| **Manual Fallback** (`--provider manual`) | Local | No | Local wireframes | Offline approval via `fstudio signoff --stage 2a-manual --by "<name>"` |
 
 <details>
-<summary><b>Setup: FigCraft MCP (local)</b></summary>
+<summary><b>Provider Setup: FigCraft MCP &amp; Google Stitch MCP</b></summary>
 
-1. Connect FigCraft MCP in your editor and run `node "$STUDIO" doctor --compact`.
-2. Switch provider: `node "$STUDIO" design --provider figcraft --compact` (or `init --design-provider figcraft`).
-3. Create `.figcraft/<project>.figcraft`, run `design.configure`, build frames, and run `design.audit`.
-4. Export previews to `.figcraft/designs/<screen>.png`, write `.figcraft/metadata.json`, and run `node "$STUDIO" board --compact`.
-5. In Stage 2B, read tokens via `design_context` and compare captures via `compare_design`.
-
-</details>
-
-<details>
-<summary><b>Setup: Google Stitch MCP (optional cloud)</b></summary>
-
-```bash
-export STITCH_API_KEY="<your-key>"
-node "$STUDIO" setup --with-stitch --stitch-target antigravity --use-env-ref
-```
+- **FigCraft (local):** Connect the FigCraft MCP server, verify with `fstudio doctor --compact`, select `fstudio design --provider figcraft --compact`, export PNGs to `.figcraft/designs/`, write `.figcraft/metadata.json`, and run `fstudio board --compact`.
+- **Google Stitch (cloud, optional):**
+  ```bash
+  export STITCH_API_KEY="<your-key>"
+  fstudio setup --with-stitch --stitch-target antigravity --use-env-ref
+  ```
 
 </details>
 
 ---
 
-## Standard vs. Enterprise Profile
+## Profiles: Standard vs. Enterprise
 
 | Capability | `standard` *(default)* | `enterprise` (`--profile enterprise`) |
 | --- | --- | --- |
@@ -212,7 +195,7 @@ your-project/
 │   ├── techstack.json         # C4 runtime pipeline + Foundation topology
 │   ├── erd.json               # Commented relational schema & SQL DDL source
 │   ├── workflow.json          # Existing Flow (As-Is) & live App Flow scan
-│   ├── board.html             # Live interactive dashboard
+│   ├── board.html             # Live dashboard (Ctrl+K search, SHA-256 approvals)
 │   ├── prototypes/            # Canvas HTML, tokens.css & manifest.json
 │   ├── adr/                   # Architecture Decision Records (ADR-xxx.md)
 │   ├── wiki/                  # Existing-repo architecture & module notes
@@ -226,17 +209,17 @@ your-project/
     └── 03-ops-release.md      # Test + Deploy + Runbook + DRP (SD-07)
 ```
 
-Static Markdown mirrors (`BOARD.md`, `ROADMAP.md`, `ERD.md`, etc.) export on demand via `node "$STUDIO" board --export-md`. Legacy 8-file `docs/specs/` projects remain readable automatically.
+Export static Markdown mirrors (`BOARD.md`, `ROADMAP.md`, `ERD.md`, etc.) on demand via `fstudio board --export-md`. Legacy 8-file `docs/specs/` directories remain readable automatically.
 
 ---
 
-## CLI Cheatsheet
+## CLI Reference
 
-Pass `--compact` (or `FULLSTACK_STUDIO_COMPACT=1`) for one-line output, or `--json` for machine output. Run `node "$STUDIO" --help` for all flags.
+Pass `--compact` (or set `FULLSTACK_STUDIO_COMPACT=1`) for single-line output, or `--json` for structured JSON. Run `fstudio --help` for the complete flag matrix.
 
 | Group | Commands |
 | --- | --- |
-| **Setup & Planning** | `init`, `index [--changed]`, `prd [--diff]`, `plan [list\|new]`, `design [--sync-tokens]`, `workflow`, `techstack [templates\|apply-template]`, `erd`, `adr`, `vibepack`, `specs` |
+| **Setup & Planning** | `init`, `index [--changed]`, `prd [--diff]`, `plan [list\|new]`, `design [--sync-tokens]`, `workflow`, `techstack [templates\|apply-template\|scaffold]`, `scaffold`, `erd`, `adr`, `vibepack`, `specs` |
 | **Backlog & Execution** | `backlog import`, `epic\|story\|subtask add`, `link`, `context`, `next`, `workers`, `get`, `start`, `complete`, `fail`, `retry`, `reset` |
 | **Verify & Governance** | `check --stage 1\|2a..6\|post-deploy --strict`, `gate`, `validate`, `readiness`, `audit`, `review`, `scope`, `scope-check`, `cr`, `checklist`, `signoff` |
 | **Dashboard & Utils** | `status`, `roadmap`, `board [--export-md]`, `export-md`, `watch`, `stop`, `handoff`, `notes`, `lesson`, `doctor`, `setup` |
@@ -246,12 +229,12 @@ Pass `--compact` (or `FULLSTACK_STUDIO_COMPACT=1`) for one-line output, or `--js
 ## Verification & Contributing
 
 ```bash
-npm run check                  # Syntax checks across scripts & tests
-npm test                       # Unit & regression suite (75 tests)
-agy plugin validate --strict . # Strict Antigravity manifest check
+npm run check                  # Syntax checks across all scripts & tests
+npm test                       # Automated unit, regression & board DOM smoke tests (81 tests)
+agy plugin validate --strict . # Strict Antigravity manifest validation
 ```
 
-Automated checks cover CLI syntax, unit/regression logic (75 tests), and plugin manifest validation. Visual checks in `board.html` and rendered GitHub pages stay manual in a browser.
+Automated verification covers syntax validation, CLI lifecycle and regression suites, multi-ORM ERD parsing, starter scaffolding, installer/uninstaller round-trips, and an isolated VM/DOM smoke test of `board.html` (Quick Search, Copy Prompts, stale SHA-256 UI). Live browser layout checks and screenshot refreshes remain manual QA steps.
 
 ## License
 

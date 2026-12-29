@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import { failExit, formatJsonOutput, nowIso, printVisualCard, readOptionalJson, RESOURCES_DIR, writeFileAtomic } from "./common.mjs";
@@ -1092,7 +1093,47 @@ export function syncPrototypeTokens(paths, options = {}) {
 }
 
 /**
- * Persists approval state for a Studio Prototype Canvas screen inside .studio/prototypes/manifest.json.
+ * Computes a deterministic SHA-256 hex hash for a prototype HTML file (BOM-normalized).
+ */
+export function computePrototypeFileHash(filePath) {
+  if (!filePath || !existsSync(filePath)) return null;
+  try {
+    const content = readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    return createHash("sha256").update(content, "utf8").digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the absolute path to a prototype screen HTML file inside .studio/prototypes/.
+ */
+export function resolvePrototypeScreenFile(paths, screenId, entry = null) {
+  const candidates = [];
+  if (entry?.file) candidates.push(String(entry.file).replace(/^prototypes\//i, ""));
+  if (screenId) {
+    const clean = String(screenId).trim().replace(/^prototypes\//i, "");
+    candidates.push(clean.endsWith(".html") || clean.endsWith(".htm") ? clean : `${clean}.html`);
+  }
+  for (const rel of candidates) {
+    const abs = join(paths.prototypesDir, rel);
+    if (existsSync(abs)) return abs;
+  }
+  if (existsSync(paths.prototypesDir) && screenId) {
+    try {
+      const targetStem = basename(String(screenId), ".html").toLowerCase();
+      for (const f of readdirSync(paths.prototypesDir, { withFileTypes: true })) {
+        if (f.isFile() && /\.(?:html|htm)$/i.test(f.name) && basename(f.name, ".html").toLowerCase() === targetStem) {
+          return join(paths.prototypesDir, f.name);
+        }
+      }
+    } catch {}
+  }
+  return null;
+}
+
+/**
+ * Persists approval state (and SHA-256 content hash) for a Studio Prototype Canvas screen inside .studio/prototypes/manifest.json.
  */
 export function setPrototypeApproval(paths, screenId, approved) {
   const id = String(screenId || "").trim();
@@ -1104,8 +1145,11 @@ export function setPrototypeApproval(paths, screenId, approved) {
     entry = { id, title: id.replace(/[-_]+/g, " "), deviceType: "DESKTOP", file: `${id}.html` };
     manifest.screens.push(entry);
   }
+  const htmlFile = resolvePrototypeScreenFile(paths, entry.id, entry);
+  const approvedHash = approved ? computePrototypeFileHash(htmlFile) : null;
   entry.approved = Boolean(approved);
   entry.approvedAt = approved ? nowIso() : null;
+  entry.approvedHash = approvedHash;
   manifest.updatedAt = nowIso();
   writeFileAtomic(paths.prototypesManifest, JSON.stringify(manifest, null, 2) + "\n");
   return {
@@ -1113,6 +1157,7 @@ export function setPrototypeApproval(paths, screenId, approved) {
     screenId: entry.id,
     approved: entry.approved,
     approvedAt: entry.approvedAt,
+    approvedHash: entry.approvedHash,
     manifestPath: paths.prototypesManifest,
   };
 }

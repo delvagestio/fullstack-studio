@@ -1,7 +1,7 @@
 {
   "name": "fullstack-studio",
   "version": "2.4.2",
-  "description": "100% local, offline six-stage fullstack engineering workflow with enterprise specification suite, Scope Guard & CR-xx, consistency/convergence audits, security & web launch checklists, Post-Deploy Gate, offline handoffs, interactive Roadmap/Tech Stack/ERD/Kanban/FigCraft+Stitch board, and real-time SSE watch.",
+  "description": "Local-first six-stage fullstack engineering workflow with Studio Prototype Canvas (SHA-256 approvals + optional Foldline/FigCraft/Stitch), 5x4 starter scaffolding, multi-ORM ERD detection, Ctrl+K Quick Search, universal Copy Prompts, enterprise specs, Scope Guard, and live SSE dashboard.",
   "author": {
     "name": "delvagestio",
     "url": "https://github.com/delvagestio"

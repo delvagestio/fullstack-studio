@@ -2,6 +2,8 @@ import { basename } from "node:path";
 import { COORDINATOR_ROLE, SPECIALIST_ROLES } from "./lib/agents.mjs";
 import { BRAND_ICONS } from "./lib/brand-icons.mjs";
 import { renderStudioStyles } from "./render-studio-styles.mjs";
+import { renderPromptHelpersScript } from "./ui/prompts.mjs";
+import { renderQuickSearchMarkup, renderQuickSearchScript } from "./ui/quick-search.mjs";
 
 const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none"><rect x="2" y="2" width="36" height="36" rx="9" fill="#FAF6F0" stroke="#1E293B" stroke-width="2.4"/><path d="M8.5 26L20 31.5L31.5 26V29.5L20 35L8.5 29.5V26Z" fill="#2563EB"/><path d="M8.5 19.5L20 25L31.5 19.5V23L20 28.5L8.5 23V19.5Z" fill="#F59E0B"/><path d="M20 8L31.5 13.5L20 19L8.5 13.5L20 8Z" fill="#0F7B6C"/><path d="M8.5 13.5L20 19L31.5 13.5V16.8L20 22.3L8.5 16.8V13.5Z" fill="#0B5D52"/></svg>`;
 const FAVICON_DATA_URI = `data:image/svg+xml;base64,${Buffer.from(FAVICON_SVG, "utf8").toString("base64")}`;
@@ -129,6 +131,11 @@ ${renderStudioStyles()}
           </div>
         </div>
         <div class="top-actions">
+          <button type="button" class="quick-search-trigger" id="quickSearchTriggerBtn" title="Quick search across all tabs (Ctrl+K)" aria-label="Quick search across workspace">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span>Search</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
           <nav class="segmented" id="mainSwitch" aria-label="Workspace views">
             <button type="button" data-view="roadmap" class="active" aria-current="page">Roadmap</button>
             <button type="button" data-view="workflow">Workflow</button>
@@ -206,7 +213,8 @@ ${renderStudioStyles()}
               </select>
             </div>
             <button type="button" class="btn-sm" id="resetFilters">Reset Filter</button>
-            <button type="button" class="btn-sm primary" id="copyBuildPromptBtn" style="margin-left:auto;" title="Copy universal build prompt for any AI coding agent">Copy Build Prompt</button>
+            <button type="button" class="btn-sm" id="copyTestPromptBtn" style="margin-left:auto;" title="Copy PRD-driven automated and pre-manual QA test prompt">Copy Test Prompt</button>
+            <button type="button" class="btn-sm primary" id="copyBuildPromptBtn" title="Copy universal build prompt for any AI coding agent">Copy Build Prompt</button>
           </div>
           <div class="crew-arena" id="subagentMonitor"></div>
           <div class="kanban-cols" id="kanbanCols"></div>
@@ -295,6 +303,8 @@ ${renderStudioStyles()}
       <div id="drawerBody"></div>
     </div>
   </div>
+
+${renderQuickSearchMarkup()}
 
   <div class="design-modal-backdrop" id="designModalBackdrop">
     <div class="design-modal" role="dialog" aria-modal="true" aria-labelledby="designModalTitle" tabindex="-1">
@@ -3027,124 +3037,9 @@ ${renderStudioStyles()}
       return out;
     }
 
-    function buildUniversalAgentPrompt(singleTask) {
-      const projectName = DATA.project || "Project";
-      const featMap = new Map((DATA.features || []).map((f) => [f.id, f.name]));
-      const lines = [
-        "Project: " + projectName + " (Fullstack Studio local workspace)",
-        "Execute this task in the local repository root containing .studio/ using any AI coding agent.",
-        "",
-        "Locate the Fullstack Studio CLI (set STUDIO_CLI to the first existing path):",
-        "- ~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs",
-        "- ~/.agents/skills/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs",
-        "- ~/.agents/skills/fullstack-studio/scripts/studio.mjs",
-        "- $CLAUDE_PLUGIN_ROOT/skills/fullstack-studio/scripts/studio.mjs",
-        "- $CODEX_PLUGIN_ROOT/skills/fullstack-studio/scripts/studio.mjs",
-        "- $CURSOR_PLUGIN_ROOT/skills/fullstack-studio/scripts/studio.mjs",
-        "",
-        "Before editing code, read .studio/PRD.md, .studio/DESIGN.md, .studio/erd.json, .studio/tasks.json, and .studio/prototypes/ (if present).",
-        ""
-      ];
+${renderPromptHelpersScript()}
 
-      if (singleTask) {
-        const epicObj = (DATA.features || []).find((f) => f.id === singleTask.feature);
-        const epicName = epicObj ? epicObj.name : (singleTask.feature || "");
-        const matchedStory = singleTask.story && epicObj && Array.isArray(epicObj.stories)
-          ? epicObj.stories.find((s) => s.id === singleTask.story || s.title === singleTask.story)
-          : null;
-        const startCmd = singleTask.status === "failed" ? "retry" : "start";
-        lines.push("Target Sub-task: " + singleTask.ref + " [" + singleTask.status + "] - " + singleTask.title);
-        lines.push("Milestone: " + (singleTask.phase || 1) + " | Epic: " + epicName + " | Layer: " + (singleTask.layer || "general"));
-        if (matchedStory && matchedStory.userStory) {
-          lines.push("User Story: " + matchedStory.userStory);
-        } else if (singleTask.story) {
-          lines.push("User Story: " + singleTask.story);
-        }
-        if (Array.isArray(singleTask.files) && singleTask.files.length) {
-          lines.push("Target Files: " + singleTask.files.join(", "));
-        }
-        if (Array.isArray(singleTask.acceptanceCriteria) && singleTask.acceptanceCriteria.length) {
-          lines.push("Acceptance Criteria:");
-          singleTask.acceptanceCriteria.forEach((c, idx) => {
-            lines.push((idx + 1) + ". " + c);
-          });
-        }
-        lines.push("");
-        lines.push("Steps:");
-        lines.push('1. Inspect context: node "<STUDIO_CLI>" context "' + singleTask.ref + '"');
-        lines.push('2. Mark active: node "<STUDIO_CLI>" ' + startCmd + ' "' + singleTask.ref + '" --compact');
-        lines.push("3. Implement the code and UI strictly following the .studio/ specifications and existing repo conventions.");
-        lines.push("4. Run real build, lint, or test commands to verify the changes.");
-        lines.push('5. Mark done: node "<STUDIO_CLI>" complete "' + singleTask.ref + '" --test-cmd "<cmd>" --compact');
-        lines.push("This automatically updates .studio/tasks.json and .studio/board.html.");
-      } else {
-        const qRaw = ((document.getElementById("globalSearch") && document.getElementById("globalSearch").value) || "").trim();
-        const q = qRaw.toLowerCase();
-        const pVal = (document.getElementById("filterPhase") && document.getElementById("filterPhase").value) || "all";
-        const lVal = (document.getElementById("filterLayer") && document.getElementById("filterLayer").value) || "all";
-        const fVal = (document.getElementById("filterFeature") && document.getElementById("filterFeature").value) || "all";
-        const wVal = (document.getElementById("filterWorker") && document.getElementById("filterWorker").value) || "all";
-        const kVal = (document.getElementById("filterKind") && document.getElementById("filterKind").value) || "all";
-
-        const activeFilters = [];
-        if (pVal !== "all") activeFilters.push("Milestone=" + pVal);
-        if (lVal !== "all") activeFilters.push("Layer=" + lVal);
-        if (fVal !== "all") activeFilters.push("Epic=" + (featMap.get(fVal) || fVal));
-        if (wVal !== "all") activeFilters.push("Worker=" + wVal);
-        if (kVal !== "all") activeFilters.push("Type=" + kVal);
-        if (selectedSpecialistRole !== "all") activeFilters.push("Role=" + getClientSpecialistMeta(selectedSpecialistRole).label);
-        if (selectedKanbanStatus !== "all") activeFilters.push("Status=" + selectedKanbanStatus);
-        if (qRaw) activeFilters.push('Search="' + qRaw + '"');
-
-        const filteredTasks = (DATA.tasks || []).filter((t) => {
-          if (pVal !== "all" && String(t.phase || 1) !== pVal) return false;
-          if (lVal !== "all" && t.layer !== lVal) return false;
-          if (fVal !== "all" && t.feature !== fVal) return false;
-          if (wVal !== "all" && (t.assignedTo || "") !== wVal) return false;
-          if (kVal !== "all" && (t.kind || "feature") !== kVal) return false;
-          if (selectedSpecialistRole !== "all" && getClientSpecialistMeta(t).id !== selectedSpecialistRole) return false;
-          if (selectedKanbanStatus !== "all" && t.status !== selectedKanbanStatus) return false;
-          if (q) {
-            const filesStr = Array.isArray(t.files) ? t.files.join(" ") : "";
-            const hay = (t.title + " " + t.ref + " " + (t.description || "") + " " + (t.assignedTo || "") + " " + (t.role || "") + " " + filesStr).toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        });
-
-        const pendingTasks = filteredTasks.filter((t) => t.status !== "done");
-        if (activeFilters.length) {
-          lines.push("Active Kanban Scope: " + activeFilters.join(", "));
-        } else {
-          lines.push("Active Kanban Scope: All tasks");
-        }
-
-        if (pendingTasks.length === 0) {
-          lines.push("All tasks in the current view are completed.");
-          lines.push('Verify release readiness with: node "<STUDIO_CLI>" check --stage 5 --strict --compact');
-        } else {
-          lines.push("Pending Sub-tasks (" + pendingTasks.length + "):");
-          pendingTasks.slice(0, 15).forEach((t) => {
-            lines.push("- [" + t.status + "] " + t.ref + " (" + (t.layer || "general") + "): " + t.title);
-          });
-          if (pendingTasks.length > 15) {
-            lines.push("... and " + (pendingTasks.length - 15) + " more");
-          }
-          lines.push("");
-          lines.push("Execution Loop:");
-          lines.push('1. Pick the next unblocked sub-task via node "<STUDIO_CLI>" next --compact (or follow the listed scope in order).');
-          lines.push('2. Run node "<STUDIO_CLI>" context "<ref>" and node "<STUDIO_CLI>" start "<ref>" --compact.');
-          lines.push("3. Implement according to the .studio/ specifications and existing repo conventions.");
-          lines.push("4. Verify with real build, lint, or test commands.");
-          lines.push('5. Mark done with node "<STUDIO_CLI>" complete "<ref>" --test-cmd "<cmd>" --compact (or fail "<ref>" --note "<reason>" if blocked).');
-          lines.push("6. Repeat until the active scope is complete.");
-        }
-      }
-
-      lines.push("");
-      lines.push("Guardrails: Respect .studio/scope.json. Never modify .env, secrets, or live auth/account schemas without explicit user approval.");
-      return lines.join("\\n");
-    }
+${renderQuickSearchScript()}
 
     function renderKanban() {
       renderSubagentMonitor();
@@ -3501,6 +3396,7 @@ ${renderStudioStyles()}
               '<button type="button" data-design-tab="screens" class="' + (designSubTab === "screens" ? "active" : "") + '" aria-pressed="' + (designSubTab === "screens" ? "true" : "false") + '">All Pages (' + pages.length + ')</button>' +
               '<button type="button" data-design-tab="system" class="' + (designSubTab === "system" ? "active" : "") + '" aria-pressed="' + (designSubTab === "system" ? "true" : "false") + '">Design System</button>' +
             '</div>' +
+            '<button type="button" class="btn-sm primary" id="copyDesignPromptBtn" title="Copy 1-Anchor-Screen-First Design Canvas prompt">Copy Design Prompt</button>' +
             figcraftPill +
             stitchLink +
           '</div>' +
@@ -3933,7 +3829,7 @@ ${renderStudioStyles()}
           ? '<div class="proto-minimap" id="protoMinimap" title="Click to jump across screens" aria-label="Canvas minimap">' +
               '<div class="proto-minimap-strip">' +
                 visiblePages.map((mp) => {
-                  const cls = "proto-minimap-block" + (mp.approved ? " approved" : "") + (mp.id === selectedProtoId ? " selected" : "");
+                  const cls = "proto-minimap-block" + (mp.staleApproval ? " stale" : (mp.approved ? " approved" : "")) + (mp.id === selectedProtoId ? " selected" : "");
                   return '<div class="' + cls + '" data-minimap-id="' + esc(mp.id) + '" title="' + esc(mp.title || mp.id) + '"></div>';
                 }).join("") +
               '</div>' +
@@ -3950,6 +3846,10 @@ ${renderStudioStyles()}
                     const noteLabel = provLabel + " Screen: " + (p.title || p.id) + " (" + (p.deviceType || "SCREEN") + ")";
                     const hasNote = Boolean(notes[noteKey]);
                     const isApproved = Boolean(p.approved);
+                    const isStale = Boolean(p.staleApproval);
+                    const approveCls = "proto-approve-btn" + (isStale ? " stale" : (isApproved ? " approved" : ""));
+                    const approveLabel = isStale ? "Changed · Re-approve" : (isApproved ? "Approved" : "Approve");
+                    const approveTitle = isStale ? "HTML changed since approval (SHA-256 mismatch): click to re-approve" : "";
                     const realIdx = designFocusIndex;
                     const m = getScreenMetrics(p);
                     const noteHtml = renderInlineNoteBlock(noteKey, noteLabel, openDesignEditors, "Write UI/UX changes for this screen...");
@@ -3957,7 +3857,7 @@ ${renderStudioStyles()}
                       '<div class="proto-artboard-head">' +
                         '<div class="proto-artboard-meta"><div class="proto-artboard-title" style="max-width:none;">' + formatMdInline(p.title, q) + '</div><div class="ref-txt">' + esc(provLabel + " · " + m.dev + " · " + m.w + "x" + m.h) + '</div></div>' +
                         '<div class="proto-artboard-actions">' +
-                          '<button type="button" class="proto-approve-btn ' + (isApproved ? "approved" : "") + '" data-approve-id="' + esc(p.id) + '" data-approved="' + (isApproved ? "1" : "0") + '" aria-pressed="' + (isApproved ? "true" : "false") + '">' + (isApproved ? "Approved" : "Approve") + '</button>' +
+                          '<button type="button" class="' + approveCls + '" data-approve-id="' + esc(p.id) + '" data-approved="' + (isApproved ? "1" : "0") + '" aria-pressed="' + (isApproved ? "true" : "false") + '"' + (approveTitle ? ' title="' + esc(approveTitle) + '"' : '') + '>' + approveLabel + '</button>' +
                           '<button type="button" class="design-note-btn ' + (hasNote || openDesignEditors.has(noteKey) ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' + (hasNote ? "Edit Note" : "+ Revise Note") + '</button>' +
                           '<button type="button" class="btn-sm" data-preview-idx="' + realIdx + '">Full Preview</button>' +
                           '<button type="button" class="btn-sm" data-canvas-mode="canvas">Back to Canvas</button>' +
@@ -3976,6 +3876,10 @@ ${renderStudioStyles()}
                       const noteLabel = provLabel + " Screen: " + (p.title || p.id) + " (" + (p.deviceType || "SCREEN") + ")";
                       const hasNote = Boolean(notes[noteKey]);
                       const isApproved = Boolean(p.approved);
+                      const isStale = Boolean(p.staleApproval);
+                      const approveCls = "proto-approve-btn" + (isStale ? " stale" : (isApproved ? " approved" : ""));
+                      const approveLabel = isStale ? "Changed · Re-approve" : (isApproved ? "Approved" : "Approve");
+                      const approveTitle = isStale ? "HTML changed since approval (SHA-256 mismatch): click to re-approve" : "";
                       const isSelected = p.id === selectedProtoId;
                       const m = getScreenMetrics(p);
                       const isNoteOpen = openDesignEditors.has(noteKey);
@@ -3985,10 +3889,10 @@ ${renderStudioStyles()}
                       const off = protoOffsets[p.id] && Number.isFinite(protoOffsets[p.id].x) && Number.isFinite(protoOffsets[p.id].y)
                         ? protoOffsets[p.id]
                         : { x: 0, y: 0 };
-                      const dotCls = "proto-artboard-dot" + (isApproved ? " approved" : (hasNote ? " has-note" : ""));
+                      const dotCls = "proto-artboard-dot" + (isStale ? " stale" : (isApproved ? " approved" : (hasNote ? " has-note" : "")));
                       return '<article class="proto-artboard' + (isSelected ? " selected" : "") + '" data-artboard-id="' + esc(p.id) + '" data-artboard-idx="' + idx + '" style="transform:translate(' + off.x + 'px,' + off.y + 'px);">' +
                         '<div class="proto-artboard-actions-float" role="toolbar" aria-label="Screen actions">' +
-                          '<button type="button" class="proto-approve-btn ' + (isApproved ? "approved" : "") + '" data-approve-id="' + esc(p.id) + '" data-approved="' + (isApproved ? "1" : "0") + '" aria-pressed="' + (isApproved ? "true" : "false") + '">' + (isApproved ? "Approved" : "Approve") + '</button>' +
+                          '<button type="button" class="' + approveCls + '" data-approve-id="' + esc(p.id) + '" data-approved="' + (isApproved ? "1" : "0") + '" aria-pressed="' + (isApproved ? "true" : "false") + '"' + (approveTitle ? ' title="' + esc(approveTitle) + '"' : '') + '>' + approveLabel + '</button>' +
                           '<button type="button" class="design-note-btn ' + (hasNote || isNoteOpen ? "active" : "") + '" data-inline-toggle="' + esc(noteKey) + '">' + (hasNote ? "Note" : "+ Note") + '</button>' +
                           '<button type="button" class="btn-sm" data-focus-open="' + idx + '">Focus</button>' +
                           '<button type="button" class="btn-sm primary" data-preview-idx="' + idx + '">Full</button>' +
@@ -4369,14 +4273,20 @@ ${renderStudioStyles()}
                 if (res && res.ok) {
                   btn.dataset.approved = nextVal ? "1" : "0";
                   btn.textContent = nextVal ? "Approved" : "Approve";
+                  btn.classList.remove("stale");
                   btn.classList.toggle("approved", nextVal);
+                  btn.removeAttribute("title");
                   btn.setAttribute("aria-pressed", nextVal ? "true" : "false");
                   const dp = (DATA.designPages || []).find((x) => x.id === id);
-                  if (dp) dp.approved = nextVal;
+                  if (dp) {
+                    dp.approved = nextVal;
+                    dp.staleApproval = false;
+                    if (res.approvedHash) dp.approvedHash = res.approvedHash;
+                  }
                   const dotEl = container.querySelector('[data-dot-id="' + cssEscapeAttr(id) + '"]');
-                  if (dotEl) dotEl.classList.toggle("approved", nextVal);
+                  if (dotEl) { dotEl.classList.remove("stale"); dotEl.classList.toggle("approved", nextVal); }
                   const mbEl = container.querySelector('[data-minimap-id="' + cssEscapeAttr(id) + '"]');
-                  if (mbEl) mbEl.classList.toggle("approved", nextVal);
+                  if (mbEl) { mbEl.classList.remove("stale"); mbEl.classList.toggle("approved", nextVal); }
                   announce("Screen '" + id + "' marked " + (nextVal ? "approved." : "unapproved."));
                 }
               })
@@ -4399,6 +4309,13 @@ ${renderStudioStyles()}
           });
         });
         bindInlineNoteActions(container, openDesignEditors, renderDesignView, "(Please revise this design screen)");
+      }
+
+      const copyDesignBtn = document.getElementById("copyDesignPromptBtn");
+      if (copyDesignBtn) {
+        copyDesignBtn.addEventListener("click", () => {
+          copyText(buildDesignCanvasPrompt(), copyDesignBtn);
+        });
       }
 
       const canvasPushBtn = document.getElementById("copyCanvasPushBtn");
@@ -6012,6 +5929,12 @@ ${renderStudioStyles()}
         syncHeaderAndCounts();
         rerenderCurrentView();
       });
+      const copyTestBtn = document.getElementById("copyTestPromptBtn");
+      if (copyTestBtn) {
+        copyTestBtn.addEventListener("click", () => {
+          copyText(buildAutomatedTestPrompt(), copyTestBtn);
+        });
+      }
       const copyBuildBtn = document.getElementById("copyBuildPromptBtn");
       if (copyBuildBtn) {
         copyBuildBtn.addEventListener("click", () => {
@@ -6019,12 +5942,14 @@ ${renderStudioStyles()}
         });
       }
 
+      initQuickSearch();
+
       document.getElementById("brandLogoBtn").addEventListener("click", () => {
         const done = DATA.tasks.filter((t) => t.status === "done").length;
         openGenericDrawer({
           ref: "FULLSTACK STUDIO · LOCAL & OFFLINE",
           title: DATA.project || "Project",
-          comment: "A visual workspace to track your project's PRD, Roadmap, Tech Stack, ERD, Kanban, and Stitch Design prototypes.",
+          comment: "A visual workspace to track your project's PRD, Roadmap, Tech Stack, ERD, Kanban, and Studio Prototype Canvas & Design prototypes.",
           noteKey: "studio:project",
           noteLabel: "General Project Note",
           extraHtml:
@@ -6073,6 +5998,19 @@ ${renderStudioStyles()}
       });
 
       document.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          const qsBd = document.getElementById("quickSearchBackdrop");
+          if (qsBd && qsBd.classList.contains("open")) closeQuickSearch();
+          else openQuickSearch();
+          return;
+        }
+        if (e.key === "Escape" && document.getElementById("quickSearchBackdrop")?.classList.contains("open")) {
+          e.preventDefault();
+          closeQuickSearch();
+          return;
+        }
+
         if (activeDialogTrap) {
           if (e.key === "Escape") {
             e.preventDefault();

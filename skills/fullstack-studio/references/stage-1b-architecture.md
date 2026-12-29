@@ -21,6 +21,9 @@ Run `node $STUDIO techstack templates --compact`, then `node $STUDIO techstack a
 
 Independent database picker: `mariadb` (`mariadb:11`, Drizzle `mysql2` / `sqlx::MySqlPool`), `postgresql` (`postgres:16`, Drizzle `pg` / `sqlx::PgPool`), `sqlite` (zero-Docker local MVP), or `none`. Starter Combo *(Only If Requested)* maps cleanly via this 5x4 picker.
 
+To generate runnable starter codebase files (auth guard, Drizzle/SQLx schema, Docker Compose, `.env.example`, dev-only `seed:dev`, and CI workflow) without overwriting existing files, run:
+`node $STUDIO scaffold --stack <id> --db <id> --compact` (or `node $STUDIO techstack scaffold --stack <id> --db <id> --compact`).
+
 ### Track A2 — Unrestricted Custom / Enterprise 7-Layer Consultation
 
 For enterprise builds, **users may pick any frontend, backend, API protocol, auth, database, cache/queue, or hosting stack in the world**. Walk layer by layer (**2–4 options per layer**), explaining role, pros/cons, and compatibility.

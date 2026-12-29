@@ -92,10 +92,54 @@ function collectCandidateSchemaFiles(rootDir) {
     walkSql(join(rootDir, dirName), 0);
   }
 
+  const cargoTomlFiles = [];
+  pushIfExists(cargoTomlFiles, join(rootDir, "Cargo.toml"));
+  for (const subRoot of ["apps", "packages", "services", "backend", "api"]) {
+    const subDir = join(rootDir, subRoot);
+    if (!existsSync(subDir)) continue;
+    pushIfExists(cargoTomlFiles, join(subDir, "Cargo.toml"));
+    for (const d of readdirSync(subDir, { withFileTypes: true })) {
+      if (d.isDirectory()) pushIfExists(cargoTomlFiles, join(subDir, d.name, "Cargo.toml"));
+    }
+  }
+
+  const pythonModelFiles = [];
+  const skipPyDirs = new Set(["node_modules", ".git", ".venv", "venv", "__pycache__", "dist", "build"]);
+  const walkPyModels = (dirPath, depth = 0) => {
+    if (!existsSync(dirPath) || depth > 3 || pythonModelFiles.length >= 25) return;
+    for (const entry of readdirSync(dirPath, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (pythonModelFiles.length >= 25) break;
+      if (entry.isDirectory()) {
+        if (!skipPyDirs.has(entry.name)) walkPyModels(join(dirPath, entry.name), depth + 1);
+      } else if (entry.isFile() && entry.name.endsWith(".py")) {
+        const lower = entry.name.toLowerCase();
+        const inModelsDir = /(?:^|[\\/])models[\\/]/i.test(dirPath + "/");
+        if (lower === "models.py" || lower.startsWith("models_") || (inModelsDir && lower !== "__init__.py")) {
+          pythonModelFiles.push(join(dirPath, entry.name));
+        }
+      }
+    }
+  };
+  walkPyModels(rootDir, 0);
+
+  const laravelMigrationFiles = [];
+  const laravelDir = join(rootDir, "database", "migrations");
+  if (existsSync(laravelDir)) {
+    for (const entry of readdirSync(laravelDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (laravelMigrationFiles.length >= 30) break;
+      if (entry.isFile() && entry.name.toLowerCase().endsWith(".php")) {
+        laravelMigrationFiles.push(join(laravelDir, entry.name));
+      }
+    }
+  }
+
   return {
     prismaFiles: [...new Set(prismaFiles)],
     drizzleFiles: [...new Set(drizzleFiles)],
     sqlFiles: [...new Set(sqlFiles)],
+    cargoTomlFiles: [...new Set(cargoTomlFiles)],
+    pythonModelFiles: [...new Set(pythonModelFiles)],
+    laravelMigrationFiles: [...new Set(laravelMigrationFiles)],
   };
 }
 
@@ -387,13 +431,211 @@ function parseDrizzleSchema(raw, relPath, out) {
   }
 }
 
+function detectSqlxEngineFromCargo(raw, relPath, out) {
+  const hasSqlx = /\bsqlx\s*=/m.test(raw);
+  if (!hasSqlx) return false;
+  if (!out.engine) {
+    if (/sqlx[\s\S]{0,160}["']mysql["']/i.test(raw)) out.engine = "MySQL / MariaDB";
+    else if (/sqlx[\s\S]{0,160}["']postgres["']/i.test(raw)) out.engine = "PostgreSQL";
+    else if (/sqlx[\s\S]{0,160}["']sqlite["']/i.test(raw)) out.engine = "SQLite";
+  }
+  out.sources.push(relPath);
+  return true;
+}
+
+function parsePythonModels(raw, relPath, out) {
+  const classBlocks = [];
+  const classRe = /^class\s+(\w+)(?:\s*\(([^)]*)\))?\s*:/gm;
+  let m;
+  while ((m = classRe.exec(raw)) !== null) {
+    const startIdx = m.index + m[0].length;
+    const rest = raw.slice(startIdx);
+    const nextClass = rest.search(/^class\s+\w+(?:\s*\([^)]*\))?\s*:/m);
+    const body = nextClass === -1 ? rest : rest.slice(0, nextClass);
+    classBlocks.push({ name: m[1], bases: m[2] || "", body });
+  }
+
+  for (const cb of classBlocks) {
+    const isDjango = /\bmodels\.Model\b/.test(cb.bases);
+    const tablenameMatch = /__tablename__\s*=\s*["']([^"']+)["']/.exec(cb.body);
+    const isSqlAlchemy = Boolean(tablenameMatch || /\b(?:Column|mapped_column)\s*\(/.test(cb.body));
+    if (!isDjango && !isSqlAlchemy) continue;
+
+    const tableName = tablenameMatch ? tablenameMatch[1] : cb.name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+    const columns = [];
+    const lines = cb.body.split(/\r?\n/);
+    for (const line of lines) {
+      if (isDjango) {
+        const dm = /^\s+(\w+)\s*=\s*models\.(\w+Field|ForeignKey|OneToOneField)\s*\((.*)\)\s*$/.exec(line);
+        if (!dm) continue;
+        const [, fieldName, fieldType, args] = dm;
+        const isFk = fieldType === "ForeignKey" || fieldType === "OneToOneField";
+        const isPk = /primary_key\s*=\s*True/.test(args);
+        const isUnique = /unique\s*=\s*True/.test(args) || fieldType === "OneToOneField";
+        const isNull = /null\s*=\s*True/.test(args);
+        const col = {
+          name: isFk && !fieldName.endsWith("_id") ? `${fieldName}_id` : fieldName,
+          type: isFk ? "bigint" : fieldType.replace(/Field$/, "").toLowerCase(),
+          ...(isPk ? { pk: true } : {}),
+          ...(isUnique ? { unique: true } : {}),
+          ...(isNull ? { nullable: true } : {}),
+          comment: `Auto-detected Django field in ${relPath}`,
+        };
+        if (isFk) {
+          const targetMatch = /^\s*["']?(?:[A-Za-z0-9_]+\.)?([A-Za-z0-9_]+)["']?/.exec(args);
+          if (targetMatch && targetMatch[1] !== "self") {
+            const targetTbl = targetMatch[1].replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+            col.fk = `${targetTbl}.id`;
+            out.relations.push({
+              from: targetTbl,
+              fromCol: "id",
+              to: tableName,
+              toCol: col.name,
+              cardinality: fieldType === "OneToOneField" ? "1:1" : "1:N",
+              label: `${targetTbl} -> ${tableName}`,
+              comment: `Auto-detected Django FK in ${relPath}`,
+            });
+          }
+        }
+        columns.push(col);
+      } else {
+        const sm = /^\s+(\w+)\s*(?::[^=]+)?=\s*(?:db\.)?(?:Column|mapped_column)\s*\((.*)\)\s*$/.exec(line);
+        if (!sm) continue;
+        const [, colName, args] = sm;
+        const typeMatch = /^(?:db\.)?([A-Za-z][A-Za-z0-9_]*)/.exec(args.trim());
+        const isPk = /primary_key\s*=\s*True/.test(args);
+        const isUnique = /unique\s*=\s*True/.test(args);
+        const isNull = /nullable\s*=\s*True/.test(args);
+        const fkMatch = /ForeignKey\s*\(\s*["']([^"']+)["']/.exec(args);
+        const col = {
+          name: colName,
+          type: typeMatch && typeMatch[1] !== "ForeignKey" ? typeMatch[1].toLowerCase() : "text",
+          ...(isPk ? { pk: true } : {}),
+          ...(isUnique ? { unique: true } : {}),
+          ...(isNull ? { nullable: true } : {}),
+          comment: `Auto-detected SQLAlchemy column in ${relPath}`,
+        };
+        if (fkMatch) {
+          const [refTbl, refCol = "id"] = fkMatch[1].split(".");
+          col.fk = `${refTbl}.${refCol}`;
+          out.relations.push({
+            from: refTbl,
+            fromCol: refCol,
+            to: tableName,
+            toCol: colName,
+            cardinality: "1:N",
+            label: `${refTbl} -> ${tableName}`,
+            comment: `Auto-detected SQLAlchemy FK in ${relPath}`,
+          });
+        }
+        columns.push(col);
+      }
+    }
+    if (isDjango && columns.length > 0 && !columns.some((c) => c.pk)) {
+      columns.unshift({ name: "id", type: "bigint", pk: true, comment: `Implicit Django PK in ${relPath}` });
+    }
+    if (columns.length > 0) {
+      out.tables.push({
+        id: tableName,
+        name: tableName,
+        comment: `Auto-detected ${isDjango ? "Django" : "SQLAlchemy"} table from ${relPath}`,
+        columns,
+      });
+    }
+  }
+}
+
+function parseLaravelMigration(raw, relPath, out) {
+  const createRe = /Schema::create\s*\(\s*["']([^"']+)["']\s*,\s*function\s*\(\s*Blueprint\s+\$\w+\s*\)\s*\{/g;
+  let m;
+  while ((m = createRe.exec(raw)) !== null) {
+    const tableName = m[1];
+    const body = extractBalancedBlock(raw, m.index + m[0].length - 1);
+    const columns = [];
+    const colMap = new Map();
+    const lines = body.split(/;\s*/);
+    for (const stmt of lines) {
+      const s = stmt.trim();
+      if (!s || s.startsWith("//")) continue;
+      if (/\$table->id\s*\(/.test(s)) {
+        const c = { name: "id", type: "bigint", pk: true, comment: `Auto-detected Laravel PK in ${relPath}` };
+        columns.push(c);
+        colMap.set("id", c);
+        continue;
+      }
+      const fkStmt = /\$table->foreign\s*\(\s*["']([^"']+)["']\s*\)->references\s*\(\s*["']([^"']+)["']\s*\)->on\s*\(\s*["']([^"']+)["']\s*\)/.exec(s);
+      if (fkStmt) {
+        const [, toCol, refCol, refTbl] = fkStmt;
+        const onDelete = /cascadeOnDelete|onDelete\s*\(\s*["']cascade["']\s*\)/i.test(s) ? "CASCADE" : /nullOnDelete|onDelete\s*\(\s*["']set null["']\s*\)/i.test(s) ? "SET NULL" : undefined;
+        const existing = colMap.get(toCol);
+        if (existing) existing.fk = `${refTbl}.${refCol}`;
+        out.relations.push({
+          from: refTbl,
+          fromCol: refCol,
+          to: tableName,
+          toCol,
+          cardinality: "1:N",
+          label: `${refTbl} -> ${tableName}`,
+          ...(onDelete ? { onDelete } : {}),
+          comment: `Auto-detected Laravel FK in ${relPath}`,
+        });
+        continue;
+      }
+      const colMatch = /\$table->(uuid|string|text|integer|bigInteger|unsignedBigInteger|boolean|decimal|float|double|timestamp|date|datetime|json|jsonb|foreignId)\s*\(\s*["']([^"']+)["']/.exec(s);
+      if (!colMatch) continue;
+      const [, lType, colName] = colMatch;
+      const isPk = /->primary\s*\(/.test(s);
+      const isUnique = /->unique\s*\(/.test(s);
+      const isNull = /->nullable\s*\(/.test(s);
+      const col = {
+        name: colName,
+        type: lType === "foreignId" || lType === "unsignedBigInteger" ? "bigint" : lType === "string" ? "varchar" : lType.toLowerCase(),
+        ...(isPk ? { pk: true } : {}),
+        ...(isUnique ? { unique: true } : {}),
+        ...(isNull ? { nullable: true } : {}),
+        comment: `Auto-detected Laravel column in ${relPath}`,
+      };
+      if (lType === "foreignId" && /->constrained\s*\(/.test(s)) {
+        const conMatch = /->constrained\s*\(\s*(?:["']([^"']+)["'])?\s*\)/.exec(s);
+        const inferredTbl = conMatch && conMatch[1] ? conMatch[1] : `${colName.replace(/_id$/, "")}s`;
+        const onDelete = /cascadeOnDelete|onDelete\s*\(\s*["']cascade["']\s*\)/i.test(s) ? "CASCADE" : /nullOnDelete|onDelete\s*\(\s*["']set null["']\s*\)/i.test(s) ? "SET NULL" : undefined;
+        col.fk = `${inferredTbl}.id`;
+        out.relations.push({
+          from: inferredTbl,
+          fromCol: "id",
+          to: tableName,
+          toCol: colName,
+          cardinality: "1:N",
+          label: `${inferredTbl} -> ${tableName}`,
+          ...(onDelete ? { onDelete } : {}),
+          comment: `Auto-detected Laravel FK in ${relPath}`,
+        });
+      }
+      columns.push(col);
+      colMap.set(colName, col);
+    }
+    if (columns.length > 0) {
+      out.tables.push({
+        id: tableName,
+        name: tableName,
+        comment: `Auto-detected Laravel migration table from ${relPath}`,
+        columns,
+      });
+    }
+  }
+}
+
 /**
- * Reverse-engineers database tables and relations from Prisma, Drizzle, and SQL migration files.
+ * Reverse-engineers database tables and relations from Prisma, Drizzle, SQL/SQLx, Django/SQLAlchemy, and Laravel migration files.
  */
 export function detectErdFromCode(paths) {
-  const { prismaFiles, drizzleFiles, sqlFiles } = collectCandidateSchemaFiles(paths.root);
+  const { prismaFiles, drizzleFiles, sqlFiles, cargoTomlFiles, pythonModelFiles, laravelMigrationFiles } = collectCandidateSchemaFiles(paths.root);
   const out = { engine: "", engineReason: "", sources: [], tables: [], relations: [] };
 
+  for (const abs of cargoTomlFiles) {
+    const rel = relative(paths.root, abs).replace(/\\/g, "/");
+    detectSqlxEngineFromCargo(readFileSync(abs, "utf8").replace(/^\uFEFF/, ""), rel, out);
+  }
   for (const abs of prismaFiles) {
     const rel = relative(paths.root, abs).replace(/\\/g, "/");
     out.sources.push(rel);
@@ -408,6 +650,18 @@ export function detectErdFromCode(paths) {
     const rel = relative(paths.root, abs).replace(/\\/g, "/");
     out.sources.push(rel);
     parseSqlSchema(readFileSync(abs, "utf8").replace(/^\uFEFF/, ""), rel, out);
+  }
+  for (const abs of pythonModelFiles) {
+    const rel = relative(paths.root, abs).replace(/\\/g, "/");
+    const prevCount = out.tables.length;
+    parsePythonModels(readFileSync(abs, "utf8").replace(/^\uFEFF/, ""), rel, out);
+    if (out.tables.length > prevCount) out.sources.push(rel);
+  }
+  for (const abs of laravelMigrationFiles) {
+    const rel = relative(paths.root, abs).replace(/\\/g, "/");
+    const prevCount = out.tables.length;
+    parseLaravelMigration(readFileSync(abs, "utf8").replace(/^\uFEFF/, ""), rel, out);
+    if (out.tables.length > prevCount) out.sources.push(rel);
   }
 
   const dedupTables = new Map();
@@ -440,7 +694,7 @@ export function detectErdFromCode(paths) {
   if (!out.engine) out.engine = "PostgreSQL";
   out.engineReason = out.sources.length > 0
     ? `Auto-detected from repository schema files (${out.sources.slice(0, 3).join(", ")})`
-    : "No existing Prisma, Drizzle, or SQL schema files were detected.";
+    : "No existing Prisma, Drizzle, SQL/SQLx, Django/SQLAlchemy, or Laravel migration files were detected.";
   out.tables = [...dedupTables.values()];
   out.relations = dedupRelations;
   return out;

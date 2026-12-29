@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { failExit, formatJsonOutput, nowIso, printVisualCard, readOptionalJson } from "./common.mjs";
 import { resolvePrdPath } from "./prd.mjs";
+import { cmdScaffold } from "./scaffold.mjs";
 
 export const DB_ENGINES = {
   mariadb: {
@@ -826,6 +827,11 @@ export function detectTechStack(paths, erdData, prdMarkdown, options = {}) {
  */
 export function cmdTechStack(paths, flags, helpers = {}, positional = []) {
   const subcmd = String(positional[0] || "").trim().toLowerCase();
+
+  if (subcmd === "scaffold") {
+    cmdScaffold(paths, flags, helpers);
+    return;
+  }
 
   if (subcmd === "templates" || flags.templates) {
     const out = {

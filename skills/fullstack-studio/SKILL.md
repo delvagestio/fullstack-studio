@@ -22,7 +22,7 @@ A six-stage engineering workflow from idea, rebuild, or existing repo to a relea
 4. **Atomic Kanban & DoD:** Run one Sub-task at a time (`milestone -> layer -> epic -> position`). Close code tasks with `--test-cmd` (or `--test-proof` / `--skip-tests --skip-reason`). Max 2 auto-retries after `fail` before escalating.
 5. **Stage 2A Prototypes:** Default to **Studio Prototype Canvas** (`.studio/prototypes/` via `design --sync-tokens`, optionally accelerated by **Foldline MCP** `reference`/`as-is` templates). Keep **FigCraft MCP** (local), **Google Stitch MCP** (cloud, consented), or manual wireframes + `signoff --stage 2a-manual` as optional alternatives.
 6. **Security & Watch:** Never hardcode secrets, scan `.env*`, or alter live auth schemas without approval; respect `.studio/scope.json`. On `.studio/` repos, keep `watch --open` healthy.
-7. **Token Hygiene:** Pass `--compact` (or `FULLSTACK_STUDIO_COMPACT=1`), load only the active stage file below, and pass context via `context <ref>` + `handoff add`.
+7. **Token & Model Hygiene:** Pass `--compact`, load only the active stage file, refresh session at ~60–70% context via `handoff add` + `context <ref>`, and pair UI-strong models with 2A vs reasoning models with 3–5.
 
 ## The 6-Stage Reference Map (Load On Demand)
 
@@ -55,6 +55,6 @@ Run up to 4 concurrent subagents only for same `phase` + `layer`, zero unmet dep
 
 `$STUDIO`: Antigravity `~/.gemini/config/plugins/fullstack-studio/skills/fullstack-studio/scripts/studio.mjs` · Claude/Codex/Cursor `$<HOST>_PLUGIN_ROOT/skills/fullstack-studio/scripts/studio.mjs` · standalone `~/.agents/skills/fullstack-studio/scripts/studio.mjs`. Run `node $STUDIO --help` for full flag lists.
 
-- **Plan:** `init`, `index [--changed]`, `prd [--diff]`, `plan [list|new]`, `design [--sync-tokens]`, `workflow`, `erd`, `techstack [templates|apply-template]`, `adr`, `vibepack`, `specs`
+- **Plan:** `init`, `index [--changed]`, `prd [--diff]`, `plan [list|new]`, `design [--sync-tokens]`, `workflow`, `erd`, `techstack [templates|apply-template]`, `scaffold`, `adr`, `vibepack`, `specs`
 - **Build:** `backlog import`, `epic|story|subtask add`, `link`, `context`, `next`, `start`, `complete`, `fail`, `retry`
 - **Verify & Ops:** `check --stage 1|2a..6|post-deploy --strict`, `checklist --sync-from-specs`, `signoff`, `gate`, `audit`, `review`, `scope`, `cr`, `handoff`, `notes`, `lesson`, `watch --open|stop`, `board [--export-md]`, `status`, `doctor`, `setup`
