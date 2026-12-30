@@ -658,7 +658,7 @@ function collectFiles(rootDir, currentDir = rootDir, out = []) {
 function getChangedGitPaths(root) {
   try {
     const changed = new Set();
-    const sRes = spawnSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" });
+    const sRes = spawnSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8", windowsHide: true });
     if (sRes.status === 0 && typeof sRes.stdout === "string") {
       for (const line of sRes.stdout.split(/\r?\n/)) {
         if (line.length >= 4) {
@@ -668,7 +668,7 @@ function getChangedGitPaths(root) {
         }
       }
     }
-    const dRes = spawnSync("git", ["diff", "--name-only", "HEAD"], { cwd: root, encoding: "utf8" });
+    const dRes = spawnSync("git", ["diff", "--name-only", "HEAD"], { cwd: root, encoding: "utf8", windowsHide: true });
     if (dRes.status === 0 && typeof dRes.stdout === "string") {
       for (const line of dRes.stdout.split(/\r?\n/)) {
         const clean = line.trim().replace(/\\/g, "/");
@@ -1197,6 +1197,7 @@ function runDoDTestCommand(cwd, cmd) {
     shell: true,
     encoding: "utf8",
     maxBuffer: 4 * 1024 * 1024,
+    windowsHide: true,
   });
   const durationMs = Date.now() - startedAt;
   const ok = !res.error && !res.signal && res.status === 0;

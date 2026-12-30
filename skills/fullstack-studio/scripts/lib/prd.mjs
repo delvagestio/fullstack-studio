@@ -998,6 +998,7 @@ function readGitFile(root, gitRef, relPosix) {
       cwd: root,
       encoding: "utf8",
       maxBuffer: 4 * 1024 * 1024,
+      windowsHide: true,
     });
     if (res.status === 0 && typeof res.stdout === "string") {
       return res.stdout.replace(/^\uFEFF/, "");

@@ -672,6 +672,7 @@ export function installAntiSlopCompanion(flags) {
     stdio: flags.json ? "pipe" : "inherit",
     encoding: "utf8",
     shell: process.platform === "win32",
+    windowsHide: true,
   });
   if (res.status !== 0) {
     const errMsg = `Failed to install miqdadbadjuber/anti-slop (exit ${res.status ?? "error"}). Run manually: ${displayCmd}`;

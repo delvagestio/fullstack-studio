@@ -203,6 +203,7 @@ export function auditGitEnvHygiene(paths) {
         encoding: "utf8",
         timeout: 5000,
         stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
       });
       for (const rawLine of String(stdout || "").split(/\r?\n/)) {
         const rel = rawLine.trim();
@@ -548,6 +549,7 @@ function runGitSafe(cwd, args) {
       encoding: "utf8",
       timeout: 5000,
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
     });
   } catch {
     return null;

@@ -57,6 +57,7 @@ function runGit(rootDir, args) {
     encoding: "utf8",
     timeout: 5000,
     stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
   });
 }
 
